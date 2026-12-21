@@ -1,0 +1,358 @@
+package com.wat.translator;
+
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Base64;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/** 调用阿里云百炼：文字翻译（qwen-mt）、判断语言（qwen-flash）、语音识别（qwen3-asr-flash） */
+final class AliClient {
+    private AliClient() {}
+
+    interface Cb<T> { void done(T result, String error); }
+
+    static final ExecutorService POOL = Executors.newFixedThreadPool(3);
+    static final Handler MAIN = new Handler(Looper.getMainLooper());
+
+    // 和电脑版扩展一样的场景说明（阿里云要求用英文写）
+    private static final String MT_DOMAIN = "The text is from a WhatsApp business chat between a Chinese supplier and overseas buyers (Africa, the Middle East, South Asia and elsewhere). Translate naturally, the way a native speaker would say it in a friendly business chat, not word for word. Keep all numbers, prices, sizes, quantities, units and currencies exactly as written. Translate greetings, blessings and religious expressions by their everyday meaning.";
+
+    private static final String[][] MT_TERMS_ZH = {
+        { "السلام عليكم", "您好（阿拉伯问候语，原意：愿您平安）" },
+        { "السلام عليكم ورحمة الله وبركاته", "您好（阿拉伯问候语，原意：愿您平安、蒙主慈悯与赐福）" },
+        { "وعليكم السلام", "您好（回礼：也愿您平安）" },
+        { "Assalamu alaikum", "您好（阿拉伯问候语，原意：愿您平安）" },
+        { "Salam alaikum", "您好（阿拉伯问候语，原意：愿您平安）" },
+        { "Wa alaikum salam", "您好（回礼：也愿您平安）" },
+        { "إن شاء الله", "但愿如此（原意：如果真主愿意）" },
+        { "Inshallah", "但愿如此（原意：如果真主愿意）" },
+        { "ما شاء الله", "太好了（赞叹语）" },
+        { "Mashallah", "太好了（赞叹语）" },
+        { "الحمد لله", "感谢真主（常用来表示「挺好的」）" },
+        { "Alhamdulillah", "感谢真主（常用来表示「挺好的」）" },
+        { "جزاك الله خيرا", "非常感谢（原意：愿真主回报你）" },
+        { "Jazakallah", "非常感谢（原意：愿真主回报你）" },
+        { "habibi", "朋友（亲切的称呼）" },
+        { "حبيبي", "朋友（亲切的称呼）" }
+    };
+
+    static class AliError extends Exception {
+        final int status;
+        AliError(int status, String msg) { super(msg); this.status = status; }
+    }
+
+    private static String base(Context c) throws AliError {
+        String key = Prefs.aliKey(c), ws = Prefs.aliWorkspace(c);
+        if (key.isEmpty()) throw new AliError(0, "请先在 App 里填写阿里云 API Key");
+        if (!ws.matches("[a-z0-9-]{3,64}")) throw new AliError(0, "请先在 App 里填写业务空间 ID");
+        String region = "ap-southeast-1".equals(Prefs.aliRegion(c)) ? "ap-southeast-1" : "cn-beijing";
+        return "https://" + ws + "." + region + ".maas.aliyuncs.com/compatible-mode/v1";
+    }
+
+    /** POST /chat/completions，返回回复文字 */
+    private static String chat(Context c, JSONObject body, int timeoutMs) throws Exception {
+        URL url = new URL(base(c) + "/chat/completions");
+        HttpURLConnection con = (HttpURLConnection) url.openConnection();
+        con.setConnectTimeout(15000);
+        con.setReadTimeout(timeoutMs);
+        con.setRequestMethod("POST");
+        con.setDoOutput(true);
+        con.setRequestProperty("Authorization", "Bearer " + Prefs.aliKey(c));
+        con.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+        byte[] out = body.toString().getBytes(StandardCharsets.UTF_8);
+        try (OutputStream os = con.getOutputStream()) { os.write(out); }
+        int status;
+        try {
+            status = con.getResponseCode();
+        } catch (java.io.IOException e) {
+            throw new AliError(0, "连不上阿里云，请检查网络");
+        }
+        InputStream is = status >= 400 ? con.getErrorStream() : con.getInputStream();
+        String text = is == null ? "" : readAll(is);
+        con.disconnect();
+        JSONObject data;
+        try { data = new JSONObject(text); } catch (Exception e) { data = new JSONObject(); }
+        if (status >= 400) {
+            JSONObject er = data.optJSONObject("error");
+            String detail = er != null ? er.optString("message", er.optString("code", "")) : data.optString("message", "");
+            if (status == 401 || status == 403) throw new AliError(status, "阿里云 Key 无效，或模型没开通（" + detail + "）");
+            if (status == 404) throw new AliError(status, "业务空间 ID 或站点不对（" + detail + "）");
+            if (status == 429) throw new AliError(status, "请求太频繁或额度不足，稍后再试");
+            if (status == 402 || detail.toLowerCase(Locale.ROOT).contains("arrear")) throw new AliError(status, "阿里云账户欠费，请充值");
+            throw new AliError(status, "阿里云出错 " + status + "（" + detail + "）");
+        }
+        JSONArray choices = data.optJSONArray("choices");
+        if (choices == null || choices.length() == 0) return "";
+        JSONObject msg = choices.getJSONObject(0).optJSONObject("message");
+        if (msg == null) return "";
+        Object content = msg.opt("content");
+        if (content instanceof String) return ((String) content).trim();
+        if (content instanceof JSONArray) {
+            StringBuilder sb = new StringBuilder();
+            JSONArray arr = (JSONArray) content;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject p = arr.optJSONObject(i);
+                if (p != null) sb.append(p.optString("text", ""));
+            }
+            return sb.toString().trim();
+        }
+        return "";
+    }
+
+    private static String readAll(InputStream is) throws java.io.IOException {
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = is.read(buf)) > 0) bo.write(buf, 0, n);
+        is.close();
+        return bo.toString("UTF-8");
+    }
+
+    // ---------------- 文字翻译 ----------------
+
+    private static String mtCall(Context c, String text, String target, boolean rich) throws Exception {
+        JSONObject opts = new JSONObject();
+        opts.put("source_lang", "auto");
+        opts.put("target_lang", Langs.mtName(target));
+        if (rich) {
+            opts.put("domains", MT_DOMAIN);
+            if (target.toLowerCase(Locale.ROOT).startsWith("zh")) {
+                JSONArray terms = new JSONArray();
+                for (String[] t : MT_TERMS_ZH) terms.put(new JSONObject().put("source", t[0]).put("target", t[1]));
+                opts.put("terms", terms);
+            }
+        }
+        JSONObject body = new JSONObject();
+        String model = Prefs.mtModel(c);
+        body.put("model", "qwen-mt-plus".equals(model) ? "qwen-mt-plus" : "qwen-mt-flash");
+        body.put("messages", new JSONArray().put(new JSONObject().put("role", "user").put("content", text)));
+        body.put("translation_options", opts);
+        return chat(c, body, 30000);
+    }
+
+    /** 翻译（同步，在后台线程调用）。先查手机里保存的译文 */
+    static String translateSync(Context c, String text, String target) throws Exception {
+        String key = "tr2|" + target + "|" + text;
+        String saved = Cache.get(c).read(key);
+        if (saved != null && !saved.isEmpty()) return saved;
+        String out;
+        try {
+            out = mtCall(c, text, target, true);
+        } catch (AliError e) {
+            if (e.status == 400) out = mtCall(c, text, target, false); // 个别模型不认场景说明时，用最简单的方式再翻
+            else throw e;
+        }
+        if (out == null || out.isEmpty()) throw new AliError(0, "阿里云没有返回译文");
+        Cache.get(c).write(key, out);
+        return out;
+    }
+
+    /** 只查手机里保存过的译文，不联网 */
+    static String cached(Context c, String text, String target) {
+        return Cache.get(c).read("tr2|" + target + "|" + text);
+    }
+
+    static void translate(Context c, String text, String target, Cb<String> cb) {
+        POOL.execute(() -> {
+            try {
+                String r = translateSync(c, text, target);
+                MAIN.post(() -> cb.done(r, null));
+            } catch (Exception e) {
+                String m = e.getMessage() == null ? e.toString() : e.getMessage();
+                MAIN.post(() -> cb.done(null, m));
+            }
+        });
+    }
+
+    // ---------------- 判断语言 ----------------
+
+    /** 按书写系统判断语言（不联网）；拉丁字母判断不了返回 "" */
+    static String scriptLang(String text) {
+        if (text == null) return "";
+        int n = 0, han = 0, kana = 0, hangul = 0, thai = 0, arabic = 0, cyr = 0, deva = 0, tamil = 0, beng = 0, hebrew = 0;
+        boolean persian = false, urdu = false;
+        for (int i = 0; i < text.length(); ) {
+            int cp = text.codePointAt(i);
+            i += Character.charCount(cp);
+            if (!Character.isLetter(cp)) continue;
+            n++;
+            if (cp >= 0x4E00 && cp <= 0x9FFF) han++;
+            else if (cp >= 0x3040 && cp <= 0x30FF) kana++;
+            else if (cp >= 0xAC00 && cp <= 0xD7AF) hangul++;
+            else if (cp >= 0x0E00 && cp <= 0x0E7F) thai++;
+            else if ((cp >= 0x0600 && cp <= 0x06FF) || (cp >= 0x0750 && cp <= 0x077F)) {
+                arabic++;
+                if ("پچژگ".indexOf(cp) >= 0) persian = true;
+                if ("ٹڈڑںھےۓ".indexOf(cp) >= 0) urdu = true;
+            } else if (cp >= 0x0400 && cp <= 0x04FF) cyr++;
+            else if (cp >= 0x0900 && cp <= 0x097F) deva++;
+            else if (cp >= 0x0B80 && cp <= 0x0BFF) tamil++;
+            else if (cp >= 0x0980 && cp <= 0x09FF) beng++;
+            else if (cp >= 0x0590 && cp <= 0x05FF) hebrew++;
+        }
+        if (n == 0) return "";
+        double t = n * 0.3;
+        if (kana > n * 0.1) return "ja";
+        if (hangul > t) return "ko";
+        if (han > t) return "zh-CN";
+        if (thai > t) return "th";
+        if (tamil > t) return "ta";
+        if (beng > t) return "bn";
+        if (deva > t) return "hi";
+        if (hebrew > t) return "he";
+        if (arabic > t) return persian ? (urdu ? "ur" : "fa") : "ar";
+        if (cyr > t) return "ru";
+        return "";
+    }
+
+    /** 判断语言（同步）：先按文字判断；拉丁字母再问一下阿里云（很便宜），结果保存 */
+    static String detectSync(Context c, String text) {
+        String local = scriptLang(text);
+        if (!local.isEmpty()) return local;
+        String key = "detect|" + text;
+        String saved = Cache.get(c).read(key);
+        if (saved != null) return saved;
+        try {
+            JSONObject body = new JSONObject();
+            body.put("model", "qwen-flash");
+            body.put("temperature", 0);
+            body.put("max_tokens", 5);
+            body.put("messages", new JSONArray()
+                .put(new JSONObject().put("role", "system").put("content", "Identify the language of the user's message. Reply with only its ISO 639-1 code in lowercase (e.g. en, ms, fr, pt, id, es). Treat Nigerian Pidgin as en and romanized Arabic as ar."))
+                .put(new JSONObject().put("role", "user").put("content", text.length() > 500 ? text.substring(0, 500) : text)));
+            String out = chat(c, body, 15000).toLowerCase(Locale.ROOT);
+            Matcher m = Pattern.compile("[a-z]{2}").matcher(out);
+            if (m.find()) {
+                String code = m.group();
+                for (String[] l : Langs.LIST) {
+                    if (l[0].equalsIgnoreCase(code)) { Cache.get(c).write(key, l[0]); return l[0]; }
+                }
+            }
+        } catch (Exception ignored) {}
+        return "";
+    }
+
+    // ---------------- 语音识别 ----------------
+
+    /** 返回 {文字, 语种} */
+    static String[] asrSync(Context c, byte[] audio, String mime) throws Exception {
+        if (audio.length > 10 * 1024 * 1024) throw new AliError(0, "语音太长（超过 10MB）");
+        String type = (mime != null && mime.matches("(?i)audio/[a-z0-9.+-]+.*")) ? mime.split(";")[0] : "audio/ogg";
+        String data = "data:" + type + ";base64," + Base64.encodeToString(audio, Base64.NO_WRAP);
+        JSONObject part = new JSONObject().put("type", "input_audio").put("input_audio", new JSONObject().put("data", data));
+        JSONObject body = new JSONObject();
+        body.put("model", "qwen3-asr-flash");
+        body.put("stream", false);
+        body.put("messages", new JSONArray().put(new JSONObject().put("role", "user").put("content", new JSONArray().put(part))));
+        // 识别结果和语种
+        URL url = new URL(base(c) + "/chat/completions");
+        HttpURLConnection con = (HttpURLConnection) url.openConnection();
+        con.setConnectTimeout(15000);
+        con.setReadTimeout(90000);
+        con.setRequestMethod("POST");
+        con.setDoOutput(true);
+        con.setRequestProperty("Authorization", "Bearer " + Prefs.aliKey(c));
+        con.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+        try (OutputStream os = con.getOutputStream()) { os.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
+        int status;
+        try { status = con.getResponseCode(); } catch (java.io.IOException e) { throw new AliError(0, "连不上阿里云，请检查网络"); }
+        InputStream is = status >= 400 ? con.getErrorStream() : con.getInputStream();
+        String text = is == null ? "" : readAll(is);
+        con.disconnect();
+        JSONObject res;
+        try { res = new JSONObject(text); } catch (Exception e) { res = new JSONObject(); }
+        if (status >= 400) {
+            JSONObject er = res.optJSONObject("error");
+            String detail = er != null ? er.optString("message", "") : "";
+            if (status == 401 || status == 403) throw new AliError(status, "阿里云语音识别没开通或 Key 无效（" + detail + "）");
+            throw new AliError(status, "阿里云语音识别出错 " + status + "（" + detail + "）");
+        }
+        JSONArray choices = res.optJSONArray("choices");
+        String out = "", lang = "";
+        if (choices != null && choices.length() > 0) {
+            JSONObject msg = choices.getJSONObject(0).optJSONObject("message");
+            if (msg != null) {
+                Object ct = msg.opt("content");
+                if (ct instanceof String) out = (String) ct;
+                else if (ct instanceof JSONArray) {
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 0; i < ((JSONArray) ct).length(); i++) {
+                        JSONObject p = ((JSONArray) ct).optJSONObject(i);
+                        if (p != null) sb.append(p.optString("text", ""));
+                    }
+                    out = sb.toString();
+                }
+                JSONArray ann = msg.optJSONArray("annotations");
+                if (ann != null) {
+                    for (int i = 0; i < ann.length(); i++) {
+                        JSONObject a = ann.optJSONObject(i);
+                        if (a != null && a.has("language")) { lang = a.optString("language", ""); break; }
+                    }
+                }
+            }
+        }
+        return new String[] { out.trim(), lang };
+    }
+
+    // ---------------- 数字检查 ----------------
+
+    /** 原文里 ≥10 的数字（或小数）在译文里找不到的那些；空 = 没问题 */
+    static List<String> missingNumbers(String src, String dst) {
+        Set<String> a = numbers(src.replaceAll("(\\d{1,2}|[一二三四五六七八九十]{1,3})\\s*月份?", " ").replaceAll("[\\d.一二三四五六七八九十]+\\s*折", " "));
+        Set<String> b = numbers(dst);
+        List<String> miss = new ArrayList<>();
+        for (String x : a) if (!b.contains(x)) miss.add(x);
+        return miss;
+    }
+
+    private static Set<String> numbers(String text) {
+        String t = text;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < t.length(); i++) {
+            char ch = t.charAt(i);
+            if (ch >= 0x0660 && ch <= 0x0669) sb.append((char) ('0' + ch - 0x0660));
+            else if (ch >= 0x06F0 && ch <= 0x06F9) sb.append((char) ('0' + ch - 0x06F0));
+            else if (ch >= 0xFF10 && ch <= 0xFF19) sb.append((char) ('0' + ch - 0xFF10));
+            else if (ch == 0x066B) sb.append('.');
+            else if (ch == 0x066C) sb.append(',');
+            else sb.append(ch);
+        }
+        t = sb.toString();
+        Set<String> out = new LinkedHashSet<>();
+        Matcher m = Pattern.compile("(\\d{1,3}(?:[,\\u00A0\\u202F ]\\d{3})+(?:\\.\\d+)?|\\d+(?:[.,]\\d+)?)\\s*(万|千|k\\b|K\\b|thousand|million)?").matcher(t);
+        while (m.find()) {
+            String s = m.group(1).replaceAll("[\\u00A0\\u202F ]", "");
+            if (s.matches("\\d+,\\d{1,2}")) s = s.replace(",", "."); else s = s.replace(",", "");
+            double v;
+            try { v = Double.parseDouble(s); } catch (Exception e) { continue; }
+            String u = m.group(2) == null ? "" : m.group(2).toLowerCase(Locale.ROOT);
+            if (u.equals("万")) v *= 10000;
+            else if (u.equals("千") || u.equals("k") || u.equals("thousand")) v *= 1000;
+            else if (u.equals("million")) v *= 1000000;
+            if (v >= 10 || v != Math.floor(v)) {
+                String key = (v == Math.floor(v)) ? String.valueOf((long) v) : String.valueOf(Math.round(v * 10000) / 10000.0);
+                out.add(key);
+            }
+        }
+        return out;
+    }
+}

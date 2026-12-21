@@ -1,0 +1,46 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.wat.translator'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.wat.translator"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    // 固定的签名文件：以后更新 App 可以直接覆盖安装，不用先卸载
+    signingConfigs {
+        fixed {
+            storeFile file("wat.keystore")
+            storePassword "wat-translator"
+            keyAlias "wat"
+            keyPassword "wat-translator"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.fixed
+        }
+        debug {
+            signingConfig signingConfigs.fixed
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
