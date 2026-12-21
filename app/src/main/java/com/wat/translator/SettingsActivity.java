@@ -48,6 +48,8 @@ public class SettingsActivity extends Activity {
         key.setHint("sk-...");
         key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         key.setSingleLine(true);
+        // setSingleLine 会把密码隐藏冲掉，要在它后面重新设成隐藏
+        key.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
         root.addView(key);
         root.addView(text("业务空间 ID（Workspace ID）", 13, "#111B21", false));
         ws = new EditText(this);
@@ -96,6 +98,16 @@ public class SettingsActivity extends Activity {
             "• 客户消息下面会自动显示中文；你打中文按发送，会先翻成客户的语言再发出去。\n" +
             "• 语音消息点「转文字」；或者在 WhatsApp 里长按语音 → 分享 → 「语音转文字（WA翻译助手）」。\n" +
             "• 和电脑上的 WhatsApp 网页版同一时间只能用一个，在哪边用就在哪边点「在此使用」。", 14, "#111B21", false));
+
+        Button done = new Button(this);
+        done.setText("完成，进入 WhatsApp");
+        done.setTextColor(0xFFFFFFFF);
+        done.setBackgroundColor(0xFF00A884);
+        done.setOnClickListener(v -> { save(); finish(); });
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        dlp.topMargin = 40;
+        dlp.bottomMargin = 60;
+        root.addView(done, dlp);
 
         ScrollView sv = new ScrollView(this);
         sv.addView(root);

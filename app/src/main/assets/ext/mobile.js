@@ -11,11 +11,71 @@
   html.classList.add("wat-mobile");
 
   // ---------- 按手机屏幕宽度排版 ----------
-  try {
-    var m = document.querySelector('meta[name="viewport"]');
-    if (!m) { m = document.createElement("meta"); m.name = "viewport"; (document.head || html).appendChild(m); }
-    m.content = "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover";
-  } catch (e) {}
+  // 已登录：按手机宽度排（列表/聊天分开）；
+  // 未登录（登录页是电脑宽屏排版）：整页按 1024 宽排好再缩小到刚好铺满屏幕，不会超出右边
+  var vpMode = "";
+  var LOGIN_W = 1024;
+  function setViewport() {
+    try {
+      var loggedIn = !!document.getElementById("side");
+      var mode = loggedIn ? "app" : "login";
+      if (mode === vpMode) return;
+      var m = document.querySelector('meta[name="viewport"]');
+      if (!m) { m = document.createElement("meta"); m.name = "viewport"; (document.head || html).appendChild(m); }
+      var sw = Math.min(screen.width || 400, screen.height || 800) || 400;
+      if (loggedIn) {
+        m.content = "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover";
+        html.style.setProperty("--wat-k", "1");
+      } else {
+        var sc = (sw / LOGIN_W).toFixed(4);
+        m.content = "width=" + LOGIN_W + ", initial-scale=" + sc + ", minimum-scale=" + sc + ", maximum-scale=2, user-scalable=yes";
+        html.style.setProperty("--wat-k", (LOGIN_W / sw).toFixed(3));
+      }
+      html.classList.toggle("wat-login", !loggedIn);
+      vpMode = mode;
+    } catch (e) {}
+  }
+  setViewport();
+  setInterval(setViewport, 800);
+
+  // ---------- 登录页：底部大按钮「用手机号关联」（本机装着 WhatsApp，扫不了自己的二维码） ----------
+  function findPhoneLink() {
+    var re = /(电话号码|手机号|phone number)/i;
+    var cands = document.querySelectorAll('[role="button"], button, a, span, div');
+    for (var i = 0; i < cands.length; i++) {
+      var c = cands[i];
+      if (c.closest(".wat-login-bar")) continue;
+      var t = (c.textContent || "").trim();
+      if (t.length > 0 && t.length < 30 && re.test(t)) {
+        // 只要最里层那个（它的子元素里没有再匹配的），再往上找能点的按钮/链接
+        var inner = Array.prototype.some.call(c.children, function (k) { return re.test(k.textContent || ""); });
+        if (inner) continue;
+        return c.closest('[role="button"], button, a') || c;
+      }
+    }
+    return null;
+  }
+  function ensureLoginBar() {
+    var bar = document.querySelector(".wat-login-bar");
+    var show = !document.getElementById("side") && !!document.body;
+    var link = show ? findPhoneLink() : null;
+    if (!show || !link) { if (bar) bar.remove(); return; }
+    if (bar) return;
+    bar = document.createElement("div");
+    bar.className = "wat-login-bar";
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "wat-login-btn";
+    b.textContent = "用手机号关联登录";
+    b.onclick = function () { var l = findPhoneLink(); if (l) l.click(); };
+    var tip = document.createElement("div");
+    tip.className = "wat-login-tip";
+    tip.textContent = "本机装着 WhatsApp，扫不了自己的二维码，点这里输入号码获取 8 位关联码";
+    bar.appendChild(tip);
+    bar.appendChild(b);
+    document.body.appendChild(bar);
+  }
+  setInterval(ensureLoginBar, 1000);
 
   // ---------- 找出“聊天列表”“聊天窗口”“左侧导航”三块，做上标记 ----------
   function tagLayout() {

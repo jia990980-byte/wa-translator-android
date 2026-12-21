@@ -92,6 +92,7 @@ html.wat-mobile .wat-panel, html.wat-mobile .wat-numwarn { width: min(88vw, 320p
 
 /* ---------- 右下角小齿轮（只在列表页） ---------- */
 .wat-gear {
+  zoom: var(--wat-k, 1);
   position: fixed; right: 16px; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 2500;
   width: 46px; height: 46px; border-radius: 50%; border: none;
   background: #fff; color: #54656f;
@@ -101,6 +102,7 @@ html.wat-mobile .wat-panel, html.wat-mobile .wat-numwarn { width: min(88vw, 320p
 }
 html.wat-chat-open .wat-gear { display: none; }
 .wat-gear-menu {
+  zoom: var(--wat-k, 1);
   position: fixed; right: 16px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 2600;
   background: #fff; border-radius: 14px; box-shadow: 0 8px 28px rgba(11, 20, 26, 0.18);
   overflow: hidden; display: flex; flex-direction: column; min-width: 196px; padding: 6px 0;
@@ -125,4 +127,24 @@ html.wat-chat-open .wat-gear { display: none; }
   .wat-gear, .wat-gear-menu { background: #1f2c33; color: #e9edef; }
   .wat-gear-menu button { color: #e9edef; }
   .wat-gear-menu button:active { background: #2a3942; }
+}
+
+/* ---------- 登录页底部「用手机号关联」 ---------- */
+.wat-login-bar {
+  zoom: var(--wat-k, 1);
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 2400;
+  padding: 12px 76px calc(16px + env(safe-area-inset-bottom)) 16px;
+  background: linear-gradient(rgba(255,255,255,0), #fff 28%);
+  font-family: system-ui, -apple-system, "PingFang SC", sans-serif;
+}
+.wat-login-tip { font-size: 12.5px; color: #667781; margin: 0 4px 8px; line-height: 1.45; }
+.wat-login-btn {
+  width: 100%; min-height: 48px; border: none; border-radius: 24px;
+  background: #1677ff; color: #fff; font-size: 16px; font-weight: 600; letter-spacing: 1px;
+  box-shadow: 0 4px 12px rgba(22, 119, 255, 0.3); font-family: inherit;
+}
+.wat-login-btn:active { transform: scale(0.98); }
+@media (prefers-color-scheme: dark) {
+  .wat-login-bar { background: linear-gradient(rgba(11,20,26,0), #0b141a 28%); }
+  .wat-login-tip { color: #8696a0; }
 }
