@@ -1076,7 +1076,7 @@
           enabled: callVoiceReady(),
           paused: callPaused,
           targetLang: aliLang(callTarget || "en"),
-          voice: settings.aliVoice || "Tina",
+          voice: (oneCall && oneCall.voice) || settings.aliVoice || "Tina",
           origVolume: Number(settings.callOrigVolume),
           callUi: callUiVisible,
           cfgStyle: settings.aliCfgStyle || "nested",
@@ -1091,6 +1091,20 @@
   // =====================================================================
   let callTarget = "";      // 当前客户的语言（和文字翻译用的同一套判断：记住的 > 固定的 > 区号/消息）
   let callPaused = false;
+  let oneCall = null;       // 手机 App 打电话前选的设置（只对这一通电话有效）
+
+  // 手机 App：打电话前选好的语言、声音、是否直接拨打
+  window.addEventListener("message", async (e) => {
+    if (e.source !== window || !e.data || e.data.__wat !== "call-prefs") return;
+    const p = e.data.prefs || {};
+    oneCall = { ...p, at: Date.now() };
+    if (p.lang && p.lang !== callTarget) { try { await setCustomerLangForCurrentChat(p.lang); } catch (_) {} callTarget = p.lang; }
+    callPaused = !!p.direct;
+    pushPageCtl();
+    updateCallPanel();
+  });
+  // 手机 App 读：当前客户语言、同传是否可用
+  window.__watInfo = () => ({ lang: callTarget || "en", ready: callVoiceReady(), voice: settings.aliVoice || "Tina" });
   let callUiVisible = false;
 
   function callVoiceReady() {
@@ -1109,7 +1123,15 @@
   function detectCallUi() {
     const found = [...document.querySelectorAll('button[aria-label], [role="button"][aria-label]')]
       .some((b) => HANGUP_LABELS.test(b.getAttribute("aria-label") || ""));
-    if (found !== callUiVisible) { callUiVisible = found; pushPageCtl(); }
+    if (found !== callUiVisible) {
+      const ended = callUiVisible && !found;
+      callUiVisible = found;
+      // 通话界面关掉了：打电话前选的“只对这一通电话”的设置作废
+      if (ended && oneCall) { oneCall = null; callPaused = false; }
+      pushPageCtl();
+    }
+    // 选了“直接拨打”但一直没出现通话界面（比如取消了）：1 分钟后作废
+    if (oneCall && !callUiVisible && oneCall.at && Date.now() - oneCall.at > 60000) { oneCall = null; callPaused = false; pushPageCtl(); }
   }
 
   // 刷新记录：页面脚本在打开时交来“上次关闭前”的情况，存到扩展里，设置页可以看
@@ -1185,6 +1207,7 @@
       if (m.state === "starting") { cv.err = ""; cv.live = { mine: false, cust: false }; cv.stage = {}; startCallRecord(); }
       if (m.state === "ended" || m.state === "off") {
         finishCallRecord();
+        if (m.state === "ended" && oneCall) { oneCall = null; callPaused = false; pushPageCtl(); } // 只对这一通电话有效
         clearTimeout(cv.hideTimer);
         cv.hideTimer = setTimeout(() => { if (cv.state === "ended" || cv.state === "off") removeCallPanel(); }, 5000);
       } else {

@@ -49,6 +49,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        // 状态栏：白底黑字，和 WhatsApp 一样
+        getWindow().setStatusBarColor(android.graphics.Color.WHITE);
+        getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         web = new WebView(this);
         setContentView(web);
 
@@ -126,7 +129,9 @@ public class MainActivity extends Activity {
         else web.loadUrl(WA);
 
         if (!Prefs.configured(this)) {
-            Toast.makeText(this, "先在右上角「设置」里填写阿里云 Key 和业务空间 ID，才能翻译", Toast.LENGTH_LONG).show();
+            // 第一次打开：先去设置页填阿里云
+            startActivity(new Intent(this, SettingsActivity.class));
+            Toast.makeText(this, "先填写阿里云 Key 和业务空间 ID，测试成功后返回", Toast.LENGTH_LONG).show();
         }
     }
 

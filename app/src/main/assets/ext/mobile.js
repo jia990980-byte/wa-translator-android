@@ -1,20 +1,279 @@
-// 手机 App 专用：返回键、屏幕宽度
+// 手机 App 专用：把 WhatsApp 网页版改成手机界面
+//   - 聊天列表、聊天窗口分开全屏显示，返回键回到列表
+//   - 聊天列表里每个客户后面显示：国家 + 当地时间
+//   - 点语音通话：先弹出「语音同传」面板，选对方听到的语言、用谁的声音
+//   - 右下角小齿轮：设置、通话记录、刷新
 (function () {
-  // 按手机返回键：聊天打开着就关掉聊天，回到列表
+  if (window.__watMobile) return;
+  window.__watMobile = true;
+  var N = window.WatNative;
+  var html = document.documentElement;
+  html.classList.add("wat-mobile");
+
+  // ---------- 按手机屏幕宽度排版 ----------
+  try {
+    var m = document.querySelector('meta[name="viewport"]');
+    if (!m) { m = document.createElement("meta"); m.name = "viewport"; (document.head || html).appendChild(m); }
+    m.content = "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover";
+  } catch (e) {}
+
+  // ---------- 找出“聊天列表”“聊天窗口”“左侧导航”三块，做上标记 ----------
+  function tagLayout() {
+    var side = document.getElementById("side");
+    if (!side) return false;
+    var a = side, found = null;
+    while (a && a.parentElement && a.parentElement !== document.body) {
+      var par = a.parentElement;
+      var kids = Array.prototype.filter.call(par.children, function (k) { return k !== a && k.nodeType === 1; });
+      var main = document.getElementById("main");
+      var chat = null, rail = null;
+      kids.forEach(function (k) {
+        var r = k.getBoundingClientRect();
+        if ((main && k.contains(main)) || (r.width >= 200 && r.height >= window.innerHeight * 0.5)) chat = chat || k;
+        else if (r.width > 0 && r.width < 120 && r.height >= window.innerHeight * 0.5) rail = rail || k;
+      });
+      if (chat) { found = { list: a, chat: chat, rail: rail, panes: par }; break; }
+      a = par;
+    }
+    if (!found) return false;
+    found.list.setAttribute("data-wat-pane", "list");
+    found.chat.setAttribute("data-wat-pane", "chat");
+    found.panes.setAttribute("data-wat-panes", "1");
+    if (found.rail) found.rail.setAttribute("data-wat-pane", "rail");
+    // 往上一路解除“最小宽度”，免得手机上要左右滑
+    var up = found.panes;
+    while (up && up !== document.body) { up.style.minWidth = "0"; up.style.maxWidth = "100vw"; up = up.parentElement; }
+    return true;
+  }
+
+  // ---------- 聊天窗口打开 / 回到列表 ----------
+  var chatOpen = false, lastTitle = "";
+  function setChatOpen(v) {
+    chatOpen = v;
+    html.classList.toggle("wat-chat-open", v);
+  }
+  function currentTitle() {
+    var h = document.querySelector("#main header");
+    if (!h) return "";
+    var s = h.querySelector("span[dir='auto']") || h.querySelector("span[title]");
+    return s ? (s.getAttribute("title") || s.textContent || "").trim() : "";
+  }
+  // 在列表里点了某个聊天 → 打开聊天窗口
+  document.addEventListener("click", function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var list = t.closest('[data-wat-pane="list"]');
+    if (!list) return;
+    if (t.closest('[role="listitem"], [role="row"], [role="gridcell"], [data-testid="cell-frame-container"]')) {
+      setTimeout(function () { if (document.getElementById("main")) { setChatOpen(true); lastTitle = currentTitle(); } }, 120);
+    }
+  }, true);
+  // 从别的地方打开了聊天（搜索、通知等）
+  setInterval(function () {
+    tagLayout();
+    var t = currentTitle();
+    if (t && t !== lastTitle) { lastTitle = t; setChatOpen(true); }
+    if (!document.getElementById("main") && chatOpen) setChatOpen(false);
+    html.classList.toggle("wat-has-side", !!document.getElementById("side"));
+  }, 700);
+
+  // 手机返回键
   window.__watBack = function () {
-    var sel = '#main header [data-icon="back"], #main header [data-icon="back-refreshed"], #main header [aria-label="返回"], #main header [aria-label="Back"], [data-icon="back"], [data-icon="back-refreshed"]';
-    var b = document.querySelector(sel);
-    if (b) { (b.closest('button,[role="button"]') || b).click(); return "ok"; }
-    if (document.querySelector('#main')) {
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true }));
+    if (closeSheet()) return "ok";
+    if (closeGearMenu()) return "ok";
+    if (chatOpen) {
+      setChatOpen(false);
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true }));
       return "ok";
     }
     return "";
   };
-  // 按手机屏幕宽度排版
-  try {
-    var m = document.querySelector('meta[name="viewport"]');
-    if (!m) { m = document.createElement('meta'); m.name = 'viewport'; (document.head || document.documentElement).appendChild(m); }
-    m.content = 'width=device-width, initial-scale=1, viewport-fit=cover';
-  } catch (e) {}
+
+  // ---------- 聊天列表：客户国家 + 当地时间 ----------
+  var chatsMap = {}, chatsAt = 0;
+  window.addEventListener("message", function (e) {
+    if (e.source !== window || !e.data || e.data.__wat !== "chats-info") return;
+    var m = {};
+    (e.data.list || []).forEach(function (x) { m[x.title] = x.pn; });
+    chatsMap = m;
+    chatsAt = Date.now();
+  });
+  function weekday(tz) {
+    try { return new Intl.DateTimeFormat("zh-CN", { timeZone: tz, weekday: "short" }).format(new Date()); } catch (e) { return ""; }
+  }
+  function annotateList() {
+    if (chatOpen) return;
+    if (Date.now() - chatsAt > 30000) { chatsAt = Date.now(); window.postMessage({ __wat: "chats-req", reqId: Date.now() }, "*"); }
+    var pane = document.querySelector('[data-wat-pane="list"]') || document.getElementById("side");
+    if (!pane) return;
+    var spans = pane.querySelectorAll("span[title]");
+    for (var i = 0; i < spans.length; i++) {
+      var s = spans[i];
+      var title = s.getAttribute("title") || "";
+      var pn = chatsMap[title];
+      var holder = s.parentElement;
+      if (!holder) continue;
+      var meta = holder.querySelector(":scope > .wat-row-meta");
+      if (!pn) { if (meta) meta.remove(); continue; }
+      var cc = typeof watTzCode === "function" ? watTzCode(pn) : "";
+      var t = cc ? watLocalTime(cc) : null;
+      if (!t) { if (meta) meta.remove(); continue; }
+      var text = t.country + " " + weekday(t.tz) + " " + t.time;
+      if (!meta) { meta = document.createElement("span"); meta.className = "wat-row-meta"; holder.appendChild(meta); }
+      if (meta.textContent !== text) meta.textContent = text;
+      meta.classList.toggle("wat-night", !!t.night);
+    }
+  }
+  setInterval(annotateList, 1500);
+
+  // ---------- 打语音电话前：语音同传面板 ----------
+  var VOICES = [
+    ["clone", "实时复刻（你的声音）", "通话里先学你的声音：第一句是标准音，之后就是你的声音"],
+    ["Tina", "温暖女声", ""], ["Serena", "温柔女声", ""], ["Maia", "知性女声", ""],
+    ["Ethan", "阳光男声", ""], ["Andre", "沉稳男声", ""], ["Harvey", "低沉男声", ""]
+  ];
+  var QUICK = ["en", "ar", "fr", "pt", "es", "ru", "hi", "ur", "ms", "id", "tr", "ja", "ko", "vi", "th"];
+  var bypass = false, sheet = null;
+
+  function isVoiceCallButton(el) {
+    if (!el) return false;
+    var label = (el.getAttribute("aria-label") || el.getAttribute("title") || "").trim();
+    if (/^(语音通话|语音电话|voice call|audio call)$/i.test(label)) return true;
+    if (el.querySelector && el.querySelector('[data-icon="voice-call"], [data-icon="audio-call"], [data-icon="voice-call-refreshed"], [data-icon="call-refreshed"]')) return true;
+    var txt = (el.textContent || "").trim();
+    return el.getAttribute("role") === "menuitem" && /^(语音通话|语音电话|voice call|audio call)$/i.test(txt);
+  }
+  document.addEventListener("click", function (e) {
+    if (bypass) return;
+    var t = e.target && e.target.closest && e.target.closest('button, [role="button"], [role="menuitem"], li');
+    if (!t || !isVoiceCallButton(t)) return;
+    var info = window.__watInfo && window.__watInfo();
+    if (!info || !info.ready) return; // 没开同传，就照常打电话
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+    showSheet(t, info);
+  }, true);
+
+  function el(tag, cls, text) {
+    var x = document.createElement(tag);
+    if (cls) x.className = cls;
+    if (text != null) x.textContent = text;
+    return x;
+  }
+  function langName(code) {
+    var l = (typeof WAT_LANGS !== "undefined" ? WAT_LANGS : []).find(function (x) { return x[0] === code || x[0].split("-")[0] === code; });
+    return l ? l[1].split(" ")[0] : code;
+  }
+
+  function showSheet(btn, info) {
+    closeSheet();
+    var lang = (info.lang || "en").split("-")[0];
+    if (lang === "zh") lang = "en";
+    var voice = info.voice || "Tina";
+    var showAll = false;
+    var back = el("div", "wat-sheet-mask");
+    var box = el("div", "wat-sheet");
+    back.appendChild(box);
+    function render() {
+      box.textContent = "";
+      box.appendChild(el("div", "wat-sheet-grip"));
+      var head = el("div", "wat-sheet-head");
+      head.appendChild(el("div", "wat-sheet-title", "语音同传"));
+      var x = el("button", "wat-sheet-x", "×"); x.type = "button"; x.setAttribute("aria-label", "关闭");
+      x.onclick = closeSheet;
+      head.appendChild(x);
+      box.appendChild(head);
+
+      box.appendChild(el("div", "wat-sheet-label", "对方听到"));
+      var chips = el("div", "wat-sheet-card wat-chips");
+      var codes = showAll ? (WAT_LANGS || []).map(function (l) { return l[0].split("-")[0]; }).filter(function (c, i, a) { return c !== "zh" && a.indexOf(c) === i; }) : QUICK.slice();
+      if (codes.indexOf(lang) < 0) codes.unshift(lang);
+      codes.forEach(function (c) {
+        var b = el("button", "wat-chip" + (c === lang ? " on" : ""), langName(c));
+        b.type = "button";
+        b.onclick = function () { lang = c; render(); };
+        chips.appendChild(b);
+      });
+      if (!showAll) {
+        var more = el("button", "wat-chip wat-chip-more", "更多语言 ›");
+        more.type = "button";
+        more.onclick = function () { showAll = true; render(); };
+        chips.appendChild(more);
+      }
+      box.appendChild(chips);
+
+      box.appendChild(el("div", "wat-sheet-label", "用谁的声音"));
+      var list = el("div", "wat-sheet-card wat-voices");
+      VOICES.forEach(function (v) {
+        var row = el("label", "wat-voice-row");
+        var r = el("input"); r.type = "radio"; r.name = "wat-voice"; r.checked = v[0] === voice;
+        r.onchange = function () { voice = v[0]; render(); };
+        row.appendChild(r);
+        row.appendChild(el("span", "wat-voice-name", v[1]));
+        list.appendChild(row);
+        if (v[2] && v[0] === voice) list.appendChild(el("div", "wat-voice-note", v[2]));
+      });
+      box.appendChild(list);
+      box.appendChild(el("div", "wat-sheet-foot", "只对这通电话有效，接通后自动开始同传。通话请戴耳机。"));
+
+      var btns = el("div", "wat-sheet-btns");
+      var direct = el("button", "wat-sheet-direct", "改为直接拨打"); direct.type = "button";
+      direct.onclick = function () { go(true); };
+      var call = el("button", "wat-sheet-call", "拨打"); call.type = "button";
+      call.onclick = function () { go(false); };
+      btns.appendChild(direct);
+      btns.appendChild(call);
+      box.appendChild(btns);
+    }
+    function go(isDirect) {
+      window.postMessage({ __wat: "call-prefs", prefs: { lang: lang, voice: voice, direct: isDirect } }, "*");
+      closeSheet();
+      setTimeout(function () {
+        bypass = true;
+        try { btn.click(); } finally { setTimeout(function () { bypass = false; }, 300); }
+      }, 150);
+    }
+    back.addEventListener("click", function (e) { if (e.target === back) closeSheet(); });
+    render();
+    document.body.appendChild(back);
+    sheet = back;
+  }
+  function closeSheet() {
+    if (!sheet) return false;
+    sheet.remove();
+    sheet = null;
+    return true;
+  }
+
+  // ---------- 右下角小齿轮：设置、通话记录、刷新 ----------
+  var gearMenu = null;
+  function closeGearMenu() {
+    if (!gearMenu) return false;
+    gearMenu.remove();
+    gearMenu = null;
+    return true;
+  }
+  function ensureGear() {
+    if (document.querySelector(".wat-gear") || !document.body) return;
+    var g = el("button", "wat-gear");
+    g.type = "button";
+    g.setAttribute("aria-label", "翻译设置");
+    g.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M19.14 12.94c.04-.3.06-.61.06-.94s-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96a7 7 0 0 0-1.62-.94l-.36-2.54a.48.48 0 0 0-.48-.41h-3.84a.47.47 0 0 0-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 0 0-.59.22L2.74 8.87a.47.47 0 0 0 .12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32a.48.48 0 0 0-.12-.61zM12 15.6a3.6 3.6 0 1 1 0-7.2 3.6 3.6 0 0 1 0 7.2z"/></svg>';
+    g.onclick = function () {
+      if (closeGearMenu()) return;
+      gearMenu = el("div", "wat-gear-menu");
+      [["翻译和同传设置", function () { N && N.openSettings(); }],
+       ["通话记录", function () { N && N.openCalls(); }],
+       ["刷新页面", function () { location.reload(); }]].forEach(function (it) {
+        var b = el("button", "", it[0]);
+        b.type = "button";
+        b.onclick = function () { closeGearMenu(); it[1](); };
+        gearMenu.appendChild(b);
+      });
+      document.body.appendChild(gearMenu);
+    };
+    document.body.appendChild(g);
+  }
+  setInterval(ensureGear, 1500);
 })();

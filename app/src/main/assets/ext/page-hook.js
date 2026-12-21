@@ -122,9 +122,40 @@
     }
   }
 
+  // 从聊天对象取手机号
+  function chatPn(chat) {
+    try {
+      const id = chat.id;
+      if (!id || chat.isGroup || id.server === "g.us") return "";
+      let pn = id.server === "c.us" ? id.user : "";
+      if (!pn && id.server === "lid") {
+        try { const w = window.require("WAWebLidMigrationUtils").toPn(id); if (w && w.user) pn = w.user; } catch (_) {}
+      }
+      if (!pn) { try { const c = chat.contact; if (c && c.phoneNumber && c.phoneNumber.user) pn = c.phoneNumber.user; } catch (_) {} }
+      return /^\d{6,16}$/.test(pn) ? pn : "";
+    } catch (_) { return ""; }
+  }
+
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data || e.data.__wat !== "chat-req") return;
     post({ __wat: "chat-info", reqId: e.data.reqId, ...activeChatInfo() });
+  });
+
+  // 所有聊天的名称和号码（手机 App 在聊天列表里显示客户国家、当地时间用）
+  window.addEventListener("message", (e) => {
+    if (e.source !== window || !e.data || e.data.__wat !== "chats-req") return;
+    const list = [];
+    try {
+      const { ChatCollection } = window.require("WAWebChatCollection");
+      const models = (ChatCollection.getModelsArray && ChatCollection.getModelsArray()) || ChatCollection._models || [];
+      for (const chat of models.slice(0, 800)) {
+        let title = "";
+        try { title = String(chat.formattedTitle || chat.name || (chat.contact && (chat.contact.name || chat.contact.pushname || chat.contact.verifiedName)) || ""); } catch (_) {}
+        const pn = chatPn(chat);
+        if (title && pn) list.push({ title: title.slice(0, 120), pn });
+      }
+    } catch (_) {}
+    post({ __wat: "chats-info", reqId: e.data.reqId, list });
   });
 
   // ---------- 语音消息：读取音频（和点“下载”按钮一样，不会给对方发“已播放”） ----------

@@ -60,6 +60,20 @@ final class Bridge {
     }
 
     @JavascriptInterface
+    public void openSettings() {
+        android.content.Intent i = new android.content.Intent(ctx, SettingsActivity.class);
+        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        ctx.startActivity(i);
+    }
+
+    @JavascriptInterface
+    public void openCalls() {
+        android.content.Intent i = new android.content.Intent(ctx, CallsActivity.class);
+        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        ctx.startActivity(i);
+    }
+
+    @JavascriptInterface
     public String storageGet() {
         try {
             JSONObject all = new JSONObject();
