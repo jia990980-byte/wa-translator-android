@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>通话记录 · WhatsApp 翻译助手</title>
+<style>
+  :root { --bg: #eef1ef; --card: #fff; --text: #1f2a28; --muted: #55625e; --line: #e1e6e4; --accent: #00796b; --mine: #00796b; --cust: #c62828; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111b21; --card: #1f2c33; --text: #e9edef; --muted: #a3b0ad; --line: #2f3b43; --accent: #21c063; --mine: #4fd1b5; --cust: #ff8a80; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; }
+  header { padding: 18px 24px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 22px; }
+  .muted { color: var(--muted); font-size: 13px; }
+  main { display: flex; gap: 20px; padding: 0 24px 24px; align-items: flex-start; flex-wrap: wrap; }
+  #list { flex: 1 1 280px; max-width: 360px; background: var(--card); border-radius: 14px; overflow: hidden; }
+  #list button { display: block; width: 100%; text-align: left; border: none; border-bottom: 1px solid var(--line); background: transparent; color: inherit; padding: 12px 14px; cursor: pointer; font: inherit; }
+  #list button:hover { background: rgba(0,121,107,0.06); }
+  #list button[aria-current="true"] { background: rgba(0,121,107,0.12); }
+  .li-name { font-weight: 700; }
+  .li-meta { font-size: 12px; color: var(--muted); }
+  #detail { flex: 999 1 480px; min-width: 0; background: var(--card); border-radius: 14px; padding: 20px; }
+  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .head h2 { margin: 0; font-size: 18px; }
+  .sum { margin: 16px 0; padding: 14px; border-radius: 10px; background: rgba(0,121,107,0.07); }
+  .sum h3 { margin: 0 0 6px; font-size: 14px; color: var(--accent); }
+  .sum div { margin: 3px 0; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .actions button { min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: inherit; cursor: pointer; font: inherit; }
+  .actions button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .actions button.danger { color: var(--cust); }
+  .lines { display: flex; flex-direction: column; gap: 10px; }
+  .line { border-bottom: 1px dashed var(--line); padding-bottom: 8px; }
+  .who-mine { color: var(--mine); font-weight: 700; }
+  .who-cust { color: var(--cust); font-weight: 700; }
+  .tr { color: var(--muted); }
+  .time { font-size: 11px; color: var(--muted); margin-left: 6px; }
+  .empty { padding: 40px 20px; text-align: center; color: var(--muted); }
+  #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #111b21; color: #fff; padding: 8px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: .95; }
+</style>
+</head>
+<body>
+<header>
+  <h1>通话记录</h1>
+  <span class="muted">每次语音同传通话的双语字幕和 AI 总结。只保存在这台电脑上，最多保留最近 200 次。</span>
+</header>
+<main>
+  <nav id="list" aria-label="通话列表"></nav>
+  <section id="detail"><div class="empty">还没有通话记录。用语音同传打一次电话后，这里会出现记录。</div></section>
+</main>
+<div id="toast" role="status"></div>
+<script src="calls.js"></script>
+</body>
+</html>

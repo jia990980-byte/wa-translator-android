@@ -118,6 +118,17 @@ final class AliClient {
         return "";
     }
 
+    /** 普通对话（给通话总结用） */
+    static String chatText(Context c, String model, String sys, String user) throws Exception {
+        JSONObject body = new JSONObject();
+        body.put("model", model);
+        body.put("temperature", 0.2);
+        body.put("messages", new JSONArray()
+            .put(new JSONObject().put("role", "system").put("content", sys))
+            .put(new JSONObject().put("role", "user").put("content", user)));
+        return chat(c, body, 60000);
+    }
+
     private static String readAll(InputStream is) throws java.io.IOException {
         ByteArrayOutputStream bo = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];

@@ -1,0 +1,235 @@
+package com.wat.translator;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+
+/**
+ * 网页里的翻译代码（电脑版扩展的同一份）和 App 原生部分之间的桥。
+ * 代替浏览器扩展的 chrome.storage / chrome.runtime。阿里云 Key 只在这里用，不交给网页。
+ */
+final class Bridge {
+    private final Context ctx;
+    private final WebView web;
+    private final Map<Integer, AliWs> ports = new HashMap<>();
+
+    /** 这些设置以 App 设置页为准，网页改不了 */
+    private static final String[] NATIVE_KEYS = { "aliKey", "aliWorkspace", "aliRegion", "mtModel", "callVoice", "aliVoice", "numberCheck", "callLog", "deepgramKey" };
+
+    Bridge(Context c, WebView w) {
+        ctx = c.getApplicationContext();
+        web = w;
+    }
+
+    private SharedPreferences page() {
+        return ctx.getSharedPreferences("watpage", Context.MODE_PRIVATE);
+    }
+
+    private static boolean isNativeKey(String k) {
+        for (String n : NATIVE_KEYS) if (n.equals(k)) return true;
+        return false;
+    }
+
+    /** 给网页看的设置（Key 只告诉“有没有”） */
+    static JSONObject nativeSettings(Context c) throws Exception {
+        JSONObject o = new JSONObject();
+        o.put("aliKey", Prefs.aliKey(c).isEmpty() ? "" : "（已在 App 里设置）");
+        o.put("aliWorkspace", Prefs.aliWorkspace(c));
+        o.put("aliRegion", Prefs.aliRegion(c));
+        o.put("mtModel", Prefs.mtModel(c));
+        o.put("callVoice", Prefs.sp(c).getBoolean("callVoice", false));
+        o.put("aliVoice", Prefs.sp(c).getString("aliVoice", "Tina"));
+        o.put("numberCheck", Prefs.numberCheck(c));
+        o.put("callLog", Prefs.sp(c).getBoolean("callLog", true));
+        o.put("deepgramKey", "");
+        return o;
+    }
+
+    @JavascriptInterface
+    public String version() {
+        try { return ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }
+    }
+
+    @JavascriptInterface
+    public String storageGet() {
+        try {
+            JSONObject all = new JSONObject();
+            for (Map.Entry<String, ?> e : page().getAll().entrySet()) {
+                Object v = e.getValue();
+                if (v instanceof String) {
+                    try { all.put(e.getKey(), new JSONTokener((String) v).nextValue()); } catch (Exception ex) { all.put(e.getKey(), v); }
+                }
+            }
+            JSONObject nat = nativeSettings(ctx);
+            Iterator<String> it = nat.keys();
+            while (it.hasNext()) { String k = it.next(); all.put(k, nat.get(k)); }
+            return all.toString();
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+
+    @JavascriptInterface
+    public void storageSet(String json) {
+        try {
+            JSONObject o = new JSONObject(json);
+            SharedPreferences.Editor ed = page().edit();
+            Iterator<String> it = o.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                if (isNativeKey(k)) continue;
+                Object v = o.get(k);
+                ed.putString(k, v == JSONObject.NULL ? "null" : (v instanceof String ? JSONObject.quote((String) v) : v.toString()));
+            }
+            ed.apply();
+        } catch (Exception ignored) {}
+    }
+
+    /** 网页发来的请求：翻译、判断语言、语音识别、通话总结 */
+    @JavascriptInterface
+    public void send(final int id, final String json) {
+        AliClient.POOL.execute(() -> {
+            JSONObject r = new JSONObject();
+            try {
+                JSONObject m = new JSONObject(json);
+                String type = m.optString("type");
+                switch (type) {
+                    case "translate": {
+                        String text = m.optString("text"), target = m.optString("target", "zh-CN");
+                        String out = AliClient.translateSync(ctx, text, target);
+                        r.put("ok", true).put("translated", out).put("detected", AliClient.scriptLang(text));
+                        break;
+                    }
+                    case "detect":
+                        r.put("ok", true).put("lang", AliClient.detectSync(ctx, m.optString("text")));
+                        break;
+                    case "ali-asr": {
+                        byte[] audio = Base64.decode(m.optString("b64"), Base64.DEFAULT);
+                        String[] res = AliClient.asrSync(ctx, audio, m.optString("mime", "audio/ogg"));
+                        r.put("ok", true).put("text", res[0]).put("lang", res[1]);
+                        break;
+                    }
+                    case "ali-ws-prep":
+                        if (!Prefs.configured(ctx)) throw new Exception("请先在 App 设置里填写阿里云 Key 和业务空间 ID");
+                        r.put("ok", true);
+                        break;
+                    case "call-summary":
+                        r.put("ok", true).put("summary", summarizeCall(m.optString("id")));
+                        break;
+                    case "dg-file":
+                        throw new Exception("手机版不用 Deepgram");
+                    default:
+                        throw new Exception("手机版不支持：" + type);
+                }
+            } catch (Exception e) {
+                try { r = new JSONObject().put("ok", false).put("error", e.getMessage() == null ? e.toString() : e.getMessage()); } catch (Exception ignored) {}
+            }
+            final String out = r.toString();
+            AliClient.MAIN.post(() -> js("window.__watReply && window.__watReply(" + id + "," + JSONObject.quote(out) + ")"));
+        });
+    }
+
+    // ---------------- 通话同传的连接（网页 ↔ App ↔ 阿里云） ----------------
+
+    @JavascriptInterface
+    public void portOpen(final int pid, String name) {
+        AliClient.MAIN.post(() -> {
+            if (!"ali-ws".equals(name)) { js("window.__watPortClosed && window.__watPortClosed(" + pid + ")"); return; }
+            AliWs ws = new AliWs(ctx, new AliWs.Sink() {
+                @Override public void send(JSONObject msg) {
+                    String s = msg.toString();
+                    AliClient.MAIN.post(() -> js("window.__watPortMsg && window.__watPortMsg(" + pid + "," + JSONObject.quote(s) + ")"));
+                }
+                @Override public void closed() {
+                    AliClient.MAIN.post(() -> { ports.remove(pid); js("window.__watPortClosed && window.__watPortClosed(" + pid + ")"); });
+                }
+            });
+            ports.put(pid, ws);
+        });
+    }
+
+    @JavascriptInterface
+    public void portPost(final int pid, final String json) {
+        AliClient.MAIN.post(() -> {
+            AliWs ws = ports.get(pid);
+            if (ws == null) return;
+            try { ws.onPageMessage(new JSONObject(json)); } catch (Exception ignored) {}
+        });
+    }
+
+    @JavascriptInterface
+    public void portClose(final int pid) {
+        AliClient.MAIN.post(() -> {
+            AliWs ws = ports.remove(pid);
+            if (ws != null) ws.pageGone();
+        });
+    }
+
+    void closeAll() {
+        for (AliWs ws : ports.values()) ws.pageGone();
+        ports.clear();
+    }
+
+    /** App 设置页改了设置后，通知网页 */
+    void notifySettingsChanged() {
+        try {
+            JSONObject nat = nativeSettings(ctx);
+            JSONObject ch = new JSONObject();
+            Iterator<String> it = nat.keys();
+            while (it.hasNext()) { String k = it.next(); ch.put(k, new JSONObject().put("newValue", nat.get(k))); }
+            js("window.__watStorageChanged && window.__watStorageChanged(" + JSONObject.quote(ch.toString()) + ")");
+        } catch (Exception ignored) {}
+    }
+
+    private void js(String code) {
+        try { web.evaluateJavascript(code, null); } catch (Exception ignored) {}
+    }
+
+    // ---------------- 通话总结（和电脑版一样：qwen-plus 写中文要点） ----------------
+
+    private JSONObject summarizeCall(String id) throws Exception {
+        String raw = page().getString("callLogs", "[]");
+        JSONArray list = new JSONArray(raw);
+        JSONObject rec = null;
+        int idx = -1;
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject x = list.optJSONObject(i);
+            if (x != null && id.equals(x.optString("id"))) { rec = x; idx = i; break; }
+        }
+        if (rec == null) throw new Exception("找不到这次通话记录");
+        StringBuilder sb = new StringBuilder();
+        JSONArray lines = rec.optJSONArray("lines");
+        if (lines != null) {
+            for (int i = 0; i < lines.length(); i++) {
+                JSONObject l = lines.optJSONObject(i);
+                if (l == null) continue;
+                if ("mine".equals(l.optString("kind"))) sb.append("我（中文）：").append(l.optString("src")).append("\n  →译给客户：").append(l.optString("trans")).append("\n");
+                else sb.append("客户：").append(l.optString("src")).append("\n  →中文：").append(l.optString("trans")).append("\n");
+            }
+        }
+        String transcript = sb.length() > 24000 ? sb.substring(sb.length() - 24000) : sb.toString();
+        String sys = "你是外贸业务助理。下面是一次 WhatsApp 语音通话的双语记录：“我”是中国卖家，“客户”是外国买家；语音识别可能有错字，请按意思理解。只输出一个 JSON 对象，不要别的文字，字段都用简体中文：{\"need\":\"客户要什么（产品、规格、颜色、款式等）\",\"qty\":\"数量\",\"price\":\"谈到的价格（双方的报价都写上，带币种）\",\"todo\":\"我接下来要做的事\",\"other\":\"其他重要信息（交期、付款、运输等）\"}。没提到的写“未提到”。";
+        String out = AliClient.chatText(ctx, "qwen-plus", sys, (rec.optString("country").isEmpty() ? "" : "客户国家：" + rec.optString("country") + "\n") + transcript);
+        JSONObject summary;
+        try { summary = new JSONObject(out.replaceAll("^```(?:json)?\\s*|\\s*```$", "")); }
+        catch (Exception e) { summary = new JSONObject().put("other", out); }
+        rec.put("summary", summary).put("summaryAt", System.currentTimeMillis()).put("summaryError", "");
+        list.put(idx, rec);
+        page().edit().putString("callLogs", list.toString()).apply();
+        return summary;
+    }
+
+    /** 小工具：解析 JSON 值 */
+    private static final class JSONTokener extends org.json.JSONTokener {
+        JSONTokener(String s) { super(s); }
+    }
+}

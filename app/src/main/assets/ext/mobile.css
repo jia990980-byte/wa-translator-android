@@ -1,0 +1,4 @@
+/* 手机 App 里的小调整：弹出框、同传窗口不超出屏幕 */
+.wat-app .wat-cv { width: min(92vw, 360px) !important; left: 4vw !important; right: auto !important; }
+.wat-app .wat-panel, .wat-app .wat-numwarn { width: min(86vw, 300px) !important; }
+.wat-app .wat-widget .wat-fab { width: 48px; height: 48px; }
