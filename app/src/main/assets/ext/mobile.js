@@ -78,32 +78,81 @@
   setInterval(ensureLoginBar, 1000);
 
   // ---------- 找出“聊天列表”“聊天窗口”“左侧导航”三块，做上标记 ----------
+  // 按位置判断：从 #side 一路往上找，哪一层旁边“右边有一块高高的区域”，那块就是聊天窗口，左边窄条是图标栏
   function tagLayout() {
     var side = document.getElementById("side");
     if (!side) return false;
-    var a = side, found = null;
+    var oldList = document.querySelector('[data-wat-pane="list"]');
+    var oldChat = document.querySelector('[data-wat-pane="chat"]');
+    if (oldList && oldChat && oldList.contains(side) && oldList.parentElement === oldChat.parentElement) {
+      fillWidth(side, oldList);
+      if (!document.querySelector('[data-wat-pane="rail"]') && !html.classList.contains("wat-chat-open")) findRail(oldList);
+      var m0 = document.getElementById("main");
+      if (m0 && oldChat.contains(m0)) fillWidth(m0, oldChat);
+      return true;
+    }
+    if (html.classList.contains("wat-chat-open")) return false; // 列表被藏着时量不准，等回到列表再量
+    var H = window.innerHeight || 600;
+    var a = side, found = null, rail = null;
     while (a && a.parentElement && a.parentElement !== document.body) {
       var par = a.parentElement;
-      var kids = Array.prototype.filter.call(par.children, function (k) { return k !== a && k.nodeType === 1; });
-      var main = document.getElementById("main");
-      var chat = null, rail = null;
-      kids.forEach(function (k) {
+      var ar = a.getBoundingClientRect();
+      var chat = null;
+      for (var i = 0; i < par.children.length; i++) {
+        var k = par.children[i];
+        if (k === a || k.nodeType !== 1 || /^(SCRIPT|STYLE)$/.test(k.tagName)) continue;
         var r = k.getBoundingClientRect();
-        if ((main && k.contains(main)) || (r.width >= 200 && r.height >= window.innerHeight * 0.5)) chat = chat || k;
-        else if (r.width > 0 && r.width < 120 && r.height >= window.innerHeight * 0.5) rail = rail || k;
-      });
-      if (chat) { found = { list: a, chat: chat, rail: rail, panes: par }; break; }
+        if (r.width < 40 || r.height < H * 0.5) continue;
+        if (r.left >= ar.right - 4 && !chat) chat = k;
+        else if (r.right <= ar.left + 4 && r.width < 130 && !rail) rail = k;
+      }
+      if (chat) { found = { list: a, chat: chat, panes: par }; break; }
       a = par;
     }
     if (!found) return false;
+    document.querySelectorAll("[data-wat-pane]").forEach(function (x) { x.removeAttribute("data-wat-pane"); });
     found.list.setAttribute("data-wat-pane", "list");
     found.chat.setAttribute("data-wat-pane", "chat");
     found.panes.setAttribute("data-wat-panes", "1");
-    if (found.rail) found.rail.setAttribute("data-wat-pane", "rail");
+    if (rail) rail.setAttribute("data-wat-pane", "rail");
+    fillWidth(side, found.list);
     // 往上一路解除“最小宽度”，免得手机上要左右滑
     var up = found.panes;
     while (up && up !== document.body) { up.style.minWidth = "0"; up.style.maxWidth = "100vw"; up = up.parentElement; }
     return true;
+  }
+  // 左边的竖排图标栏：可能和列表同级，也可能在更外层
+  function findRail(listPane) {
+    var H = window.innerHeight || 600;
+    var lr = listPane.getBoundingClientRect();
+    var a = listPane;
+    while (a && a.parentElement && a.parentElement !== document.body) {
+      var kids = a.parentElement.children;
+      for (var i = 0; i < kids.length; i++) {
+        var k = kids[i];
+        if (k === a || k.hasAttribute("data-wat-pane") || k.contains(listPane)) continue;
+        var r = k.getBoundingClientRect();
+        if (r.width >= 20 && r.width < 130 && r.height >= H * 0.5 && r.right <= lr.left + 4) {
+          k.setAttribute("data-wat-pane", "rail");
+          return k;
+        }
+      }
+      a = a.parentElement;
+    }
+    return null;
+  }
+  // 从里层元素到这一栏之间，每一层都撑满宽度（WhatsApp 给列表定了固定宽度）
+  function fillWidth(inner, pane) {
+    var x = inner;
+    while (x && x !== pane) {
+      if (x.style.maxWidth !== "none") {
+        x.style.setProperty("width", "100%", "important");
+        x.style.setProperty("max-width", "none", "important");
+        x.style.setProperty("min-width", "0", "important");
+        x.style.setProperty("flex", "1 1 auto", "important");
+      }
+      x = x.parentElement;
+    }
   }
 
   // ---------- 聊天窗口打开 / 回到列表 ----------
@@ -128,9 +177,53 @@
       setTimeout(function () { if (document.getElementById("main")) { setChatOpen(true); lastTitle = currentTitle(); } }, 120);
     }
   }, true);
+  function tidyChat() {
+    var panes = document.querySelector("[data-wat-panes]");
+    var chatPane = document.querySelector('[data-wat-pane="chat"]');
+    var m = document.getElementById("main");
+    if (m && chatPane && chatPane.contains(m)) fillWidth(m, chatPane);
+    if (panes) {
+      for (var i = 0; i < panes.children.length; i++) {
+        var k = panes.children[i];
+        if (k.hasAttribute("data-wat-pane")) continue;
+        var r = k.getBoundingClientRect();
+        if (r.width > 0 && r.width <= 3) k.setAttribute("data-wat-sep", "1");
+      }
+    }
+  }
+  // 诊断：记下聊天窗口打开时的排版
+  function snapshot() {
+    var out = [];
+    function line(e, pre) {
+      var r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+      out.push(pre + e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (e.getAttribute("data-wat-pane") ? "[" + e.getAttribute("data-wat-pane") + "]" : "") +
+        " x" + Math.round(r.left) + " w" + Math.round(r.width) + " h" + Math.round(r.height) + " " + cs.display + (cs.position !== "static" ? " " + cs.position : "") +
+        (cs.gridTemplateColumns && cs.gridTemplateColumns !== "none" ? " cols:" + cs.gridTemplateColumns.slice(0, 40) : "") + " kids" + e.children.length);
+    }
+    ["side", "main"].forEach(function (id) {
+      var e = document.getElementById(id);
+      out.push("== #" + id + (e ? "" : " 无"));
+      var d = 0;
+      while (e && e !== document.body && d < 12) {
+        line(e, "");
+        if (e.parentElement && e.parentElement.children.length > 1 && e.parentElement.children.length < 8) {
+          for (var i = 0; i < e.parentElement.children.length; i++) {
+            var k = e.parentElement.children[i];
+            if (k !== e) line(k, "   ↳ ");
+          }
+        }
+        e = e.parentElement; d++;
+      }
+    });
+    out.push("vw " + window.innerWidth + " sw " + screen.width + " doc " + document.documentElement.scrollWidth);
+    return out.join("\n");
+  }
+  var chatSnap = "";
   // 从别的地方打开了聊天（搜索、通知等）
   setInterval(function () {
     tagLayout();
+    tidyChat();
+    if (chatOpen && !chatSnap) chatSnap = snapshot();
     var t = currentTitle();
     if (t && t !== lastTitle) { lastTitle = t; setChatOpen(true); }
     if (!document.getElementById("main") && chatOpen) setChatOpen(false);
@@ -306,6 +399,24 @@
     return true;
   }
 
+  function showDiag() {
+    closeSheet();
+    var back = el("div", "wat-sheet-mask");
+    var box = el("div", "wat-sheet");
+    box.appendChild(el("div", "wat-sheet-grip"));
+    var head = el("div", "wat-sheet-head");
+    head.appendChild(el("div", "wat-sheet-title", "排版诊断"));
+    var x = el("button", "wat-sheet-x", "×"); x.type = "button"; x.onclick = closeSheet;
+    head.appendChild(x);
+    box.appendChild(head);
+    var pre = el("pre", "wat-diag", "【列表页】\n" + snapshot() + "\n\n【聊天页】\n" + (chatSnap || "（还没打开过聊天：先点开一个聊天，返回后再看）"));
+    box.appendChild(pre);
+    back.appendChild(box);
+    back.addEventListener("click", function (e) { if (e.target === back) closeSheet(); });
+    document.body.appendChild(back);
+    sheet = back;
+  }
+
   // ---------- 右下角小齿轮：设置、通话记录、刷新 ----------
   var gearMenu = null;
   function closeGearMenu() {
@@ -325,6 +436,7 @@
       gearMenu = el("div", "wat-gear-menu");
       [["翻译和同传设置", function () { N && N.openSettings(); }],
        ["通话记录", function () { N && N.openCalls(); }],
+       ["排版诊断（截图发给开发）", showDiag],
        ["刷新页面", function () { location.reload(); }]].forEach(function (it) {
         var b = el("button", "", it[0]);
         b.type = "button";
