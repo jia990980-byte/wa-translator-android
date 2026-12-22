@@ -185,7 +185,7 @@
     // 消息两边的大边距（电脑大屏用的）改小，客户消息靠左、你的消息靠右
     if (m) {
       var rows = m.querySelectorAll('[role="row"]');
-      for (var ri = Math.max(0, rows.length - 80); ri < rows.length; ri++) slimRow(rows[ri]);
+      for (var ri = 0; ri < rows.length; ri++) slimRow(rows[ri]);
       if (rows.length) {
         var up = rows[rows.length - 1].parentElement;
         while (up && up !== m) {
@@ -217,19 +217,9 @@
         }
       });
     }
-    // 顶部客户名字：被右边按钮挤没了，给它留出宽度
+    // 顶部：名字、头像、按钮都放进一行
     var hd = m && m.querySelector("header");
-    if (hd) {
-      var ts = hd.querySelector("span[dir='auto']") || hd.querySelector("span[title]");
-      var x = ts;
-      while (x && x.parentElement && x.parentElement !== hd) x = x.parentElement;
-      if (x && x !== hd && !x.dataset.watTitle) {
-        x.dataset.watTitle = "1";
-        x.style.setProperty("min-width", "120px", "important");
-        x.style.setProperty("flex", "1 1 auto", "important");
-        x.style.setProperty("overflow", "hidden", "important");
-      }
-    }
+    if (hd) fitHeader(hd);
     if (panes) {
       for (var i = 0; i < panes.children.length; i++) {
         var k = panes.children[i];
@@ -237,6 +227,58 @@
         var r = k.getBoundingClientRect();
         if (r.width > 0 && r.width <= 3) k.setAttribute("data-wat-sep", "1");
       }
+    }
+  }
+  function fitHeader(hd) {
+    var W = hd.getBoundingClientRect().width || window.innerWidth;
+    hd.style.setProperty("overflow", "hidden", "important");
+    hd.style.setProperty("padding-left", "8px", "important");
+    hd.style.setProperty("padding-right", "4px", "important");
+    // 1) 标签胶囊等宽按钮：只留图标
+    hd.querySelectorAll('button, [role="button"], [tabindex]').forEach(function (b) {
+      if (b.dataset.watCompact || b.querySelector("img") || b.querySelector("span[dir='auto'], span[title]") || b.querySelector("button, [role='button']") || b.querySelectorAll("svg").length > 2) return;
+      var bw = b.getBoundingClientRect().width;
+      if (bw < 60) return;
+      b.dataset.watCompact = "1";
+      b.style.setProperty("max-width", "44px", "important");
+      b.style.setProperty("min-width", "0", "important");
+      b.style.setProperty("padding", "0 4px", "important");
+      b.style.setProperty("overflow", "hidden", "important");
+      b.style.setProperty("border-width", "0", "important");
+      var icons = b.querySelectorAll("svg");
+      for (var i = 1; i < icons.length; i++) icons[i].style.setProperty("display", "none", "important");
+    });
+    // 2) 右边一排图标按钮之间别留太大空隙
+    hd.querySelectorAll('button, [role="button"]').forEach(function (b) {
+      if (b.dataset.watTight || b.querySelector("span[dir='auto'], span[title]")) return;
+      b.dataset.watTight = "1";
+      b.style.setProperty("margin-left", "0", "important");
+      b.style.setProperty("margin-right", "0", "important");
+      b.style.setProperty("flex-shrink", "0", "important");
+      var p = b.parentElement;
+      if (p && p !== hd) { p.style.setProperty("gap", "0", "important"); p.style.setProperty("margin", "0", "important"); p.style.setProperty("padding", "0", "important"); p.style.setProperty("min-width", "0", "important"); }
+    });
+    // 3) 名字那一块：占掉剩下的宽度，名字太长就显示省略号
+    var ts = null;
+    hd.querySelectorAll("span[dir='auto'], span[title]").forEach(function (sp) { if (!ts && (sp.textContent || "").trim() && !sp.closest("button, [role='button'][data-wat-compact]")) ts = sp; });
+    if (!ts) return;
+    var x = ts;
+    while (x && x !== hd) {
+      x.style.setProperty("min-width", "0", "important");
+      x.style.setProperty("max-width", "none", "important");
+      if (x !== ts) x.style.setProperty("overflow", "hidden", "important");
+      if (x.parentElement === hd) { x.style.setProperty("flex", "1 1 auto", "important"); break; }
+      x = x.parentElement;
+    }
+    ts.style.setProperty("white-space", "nowrap", "important");
+    ts.style.setProperty("overflow", "hidden", "important");
+    ts.style.setProperty("text-overflow", "ellipsis", "important");
+    ts.style.setProperty("display", "block", "important");
+    // 名字所在那一列别被压成 0：其它按钮固定宽度，名字列可伸缩
+    var nameBox = ts.parentElement;
+    for (var d = 0; d < 4 && nameBox && nameBox !== hd; d++) {
+      if (nameBox.getBoundingClientRect().width < 60) nameBox.style.setProperty("flex", "1 1 auto", "important");
+      nameBox = nameBox.parentElement;
     }
   }
   function slimRow(row) {
@@ -250,7 +292,7 @@
       if (parseFloat(cs.paddingRight) >= 20) e.style.setProperty("padding-right", "8px", "important");
       if (parseFloat(cs.marginLeft) >= 20 && cs.marginLeft !== "auto") e.style.setProperty("margin-left", "8px", "important");
       if (parseFloat(cs.marginRight) >= 20 && cs.marginRight !== "auto") e.style.setProperty("margin-right", "8px", "important");
-      if (d < 4) for (var i = 0; i < e.children.length && i < 6; i++) stack.push([e.children[i], d + 1]);
+      if (d < 7) for (var i = 0; i < e.children.length && i < 8; i++) stack.push([e.children[i], d + 1]);
     }
   }
   // 屏幕上贯穿上下的细竖线（藏起来那几栏留下的边线）
@@ -359,6 +401,8 @@
     });
     var rw = document.querySelector('#main [role="row"]');
     if (rw) { var rr = rw.getBoundingClientRect(); out.push("row x" + Math.round(rr.left) + " w" + Math.round(rr.width)); var x = rw; for (var q = 0; q < 6 && x; q++) { x = x.firstElementChild; if (x) { var xr = x.getBoundingClientRect(), xc = getComputedStyle(x); out.push("  ↓ x" + Math.round(xr.left) + " w" + Math.round(xr.width) + " pl" + xc.paddingLeft + " ml" + xc.marginLeft); } } }
+    var hdd = document.querySelector("#main header");
+    if (hdd) { out.push("== 头部 w" + Math.round(hdd.getBoundingClientRect().width)); for (var hc = 0; hc < hdd.children.length; hc++) { var hk = hdd.children[hc], hr = hk.getBoundingClientRect(); out.push("  " + hc + " x" + Math.round(hr.left) + " w" + Math.round(hr.width) + " kids" + hk.children.length + " " + (hk.textContent || "").trim().slice(0, 12)); } }
     out.push("chats " + chatsN + " rail " + !!document.querySelector('[data-wat-pane="rail"]'));
     out.push("vw " + window.innerWidth + " sw " + screen.width + " doc " + document.documentElement.scrollWidth);
     return out.join("\n");

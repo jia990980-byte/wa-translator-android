@@ -142,7 +142,7 @@ public class MainActivity extends Activity {
         String shim = asset("ext/shim.js");
         String content = asset("ext/content.js");
         String css = asset("ext/content.css") + "\n" + asset("ext/mobile.css");
-        return asset("ext/spoof.js") + "\n" + "(function(){ if (window.__watPageHook) return; window.__watPageHook = true;\n" + pageHook + "\n})();\n"
+        return asset("ext/spoof.js") + "\n" + "(function(){ if (window.__watAppHook) return; window.__watAppHook = true;\n" + pageHook + "\n})();\n"
             + "(function(){\n"
             + "  function go(){ if (window.__watContent) return; window.__watContent = true;\n"
             + "    var st = document.createElement('style'); st.id = 'wat-style'; st.textContent = " + JSONObject.quote(css) + ";\n"
