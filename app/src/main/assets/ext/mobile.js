@@ -528,7 +528,7 @@
   function fixPopups() {
     var W = window.innerWidth;
     document.querySelectorAll('[role="menu"], [role="listbox"], [role="dialog"], [role="application"]').forEach(function (m) {
-      if (m.closest(".wat-sheet-mask") || m.closest("#main footer")) return;
+      if (m.closest(".wat-sheet-mask") || m.closest("#main footer") || m.dataset.watZoom) return;
       var r = m.getBoundingClientRect();
       if (!r.width) return;
       // 比屏幕还宽（表情面板 560 宽）：先收窄到屏幕宽度
@@ -560,12 +560,24 @@
       x.addEventListener("blur", function () { x.setAttribute("inputmode", "none"); });
     }
     var app = x.closest('[role="application"]');
-    if (!app || app.dataset.watZoom) return;
-    var cw = app.clientWidth, mx = 0;
+    if (!app) return;
+    if (app.dataset.watZoom) {
+      // 缩放后自己对齐：左边留 8px（translate 会跟着缩放，所以要除以比例）
+      var kk = parseFloat(app.dataset.watZoom), rr = app.getBoundingClientRect();
+      var sh = 8 - rr.left;
+      if (Math.abs(sh) >= 1) {
+        var cur = parseFloat(app.dataset.watZx || "0") + sh / kk;
+        app.dataset.watZx = String(cur);
+        app.style.setProperty("translate", cur + "px 0", "important");
+      }
+      return;
+    }
+    var cw = Math.min(app.clientWidth, window.innerWidth - 16), mx = 0;
     app.querySelectorAll('[role="row"], [role="listitem"]').forEach(function (r, i) { if (i < 12) mx = Math.max(mx, r.scrollWidth); });
     if (!cw || mx <= cw + 4) return;
     var k = Math.max(0.6, cw / (mx + 8));
     app.dataset.watZoom = String(k);
+    app.dataset.watZx = String(parseFloat(app.dataset.watShift || "0"));
     app.style.setProperty("zoom", String(k));
     app.style.setProperty("width", Math.round(cw / k) + "px", "important");
     app.style.setProperty("max-width", "none", "important");
