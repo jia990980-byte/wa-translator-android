@@ -1,0 +1,491 @@
+importScripts("languages.js");
+
+const LANG_NAMES = Object.fromEntries(WAT_LANGS.map(([code, , en]) => [code, en]));
+const cache = new Map();
+const CACHE_MAX = 800;
+
+chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (msg && msg.type === "detect") {
+    detect(msg.text)
+      .then((lang) => sendResponse({ ok: true, lang }))
+      .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
+  if (msg && msg.type === "ali-sdp") {
+    aliAnswer(msg.sdp, msg.model)
+      .then((sdp) => sendResponse({ ok: true, sdp }))
+      .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
+  if (msg && msg.type === "ali-ws-prep") {
+    ensureOffscreen()
+      .then(() => sendResponse({ ok: true }))
+      .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
+  if (msg && msg.type === "ali-ws-url") {
+    aliWsSetup()
+      .then((url) => sendResponse({ ok: true, url }))
+      .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
+  if (msg && msg.type === "call-summary") {
+    summarizeCall(msg.id)
+      .then((summary) => sendResponse({ ok: true, summary }))
+      .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
+  if (msg && msg.type === "ali-asr") {
+    aliAsr(msg.b64, msg.mime)
+      .then((r) => sendResponse({ ok: true, ...r }))
+      .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
+  if (msg && msg.type === "dg-file") {
+    deepgramFile(msg.b64, msg.mime)
+      .then((r) => sendResponse({ ok: true, ...r }))
+      .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
+  if (!msg || msg.type !== "translate") return;
+  translate(msg.text, msg.target)
+    .then((r) => sendResponse({ ok: true, ...r }))
+    .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+  return true; // 异步响应
+});
+
+// =====================================================================
+// Deepgram 语音识别（语音消息转文字）
+// =====================================================================
+function b64ToBytes(b64) {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+// 语音消息：整段上传，自动判断语言
+async function deepgramFile(b64, mime) {
+  const { deepgramKey } = await chrome.storage.local.get({ deepgramKey: "" });
+  if (!deepgramKey) throw new Error("没有填写 Deepgram Key");
+  const body = b64ToBytes(b64);
+  const send = (model) => fetch(
+    "https://api.deepgram.com/v1/listen?model=" + model + "&detect_language=true&smart_format=true&punctuate=true",
+    { method: "POST", headers: { "Authorization": "Token " + deepgramKey.trim(), "Content-Type": mime || "audio/ogg" }, body }
+  );
+  let res = await send("nova-3");
+  if (res.status === 400) res = await send("nova-2"); // 个别语言 nova-3 不支持自动判断时退回 nova-2
+  if (!res.ok) {
+    let detail = "";
+    try { const j = await res.json(); detail = j.err_msg || j.message || ""; } catch (_) {}
+    if (res.status === 401 || res.status === 403) throw new Error("Deepgram Key 无效");
+    if (res.status === 402) throw new Error("Deepgram 余额不足");
+    throw new Error(`Deepgram 识别失败（${res.status}）${detail}`);
+  }
+  const data = await res.json();
+  const ch = data.results && data.results.channels && data.results.channels[0];
+  const alt = ch && ch.alternatives && ch.alternatives[0];
+  return { text: (alt && alt.transcript || "").trim(), lang: (ch && ch.detected_language) || "" };
+}
+
+// =====================================================================
+// 阿里云通话同传：用 API Key 把浏览器的连接请求（SDP Offer）换成应答（SDP Answer）。
+// Key 只在这里使用，不会传到 WhatsApp 页面里。
+// =====================================================================
+async function aliAnswer(offerSdp, modelOverride) {
+  const s = await chrome.storage.local.get({
+    aliKey: "", aliWorkspace: "", aliRegion: "cn-beijing", aliModel: "qwen3.8-livetranslate-flash-realtime"
+  });
+  const key = (s.aliKey || "").trim();
+  const ws = (s.aliWorkspace || "").trim().toLowerCase();
+  if (!key) throw new Error("没有填写阿里云 API Key（点菜单「设置」填）");
+  if (!/^[a-z0-9-]{3,64}$/.test(ws)) throw new Error("业务空间 ID（Workspace ID）没填或格式不对");
+  const region = s.aliRegion === "ap-southeast-1" ? "ap-southeast-1" : "cn-beijing";
+  const want = /^qwen[a-z0-9.\-]*livetranslate[a-z0-9.\-]*$/i.test(modelOverride || "") ? modelOverride : s.aliModel;
+  const model = /^[a-z0-9.\-]+$/i.test(want || "") ? want : "qwen3.8-livetranslate-flash-realtime";
+  const url = "https://" + ws + "." + region + ".maas.aliyuncs.com/api/v1/webrtc/realtime?model=" + encodeURIComponent(model);
+  let res;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + key, "Content-Type": "application/sdp" },
+      body: offerSdp
+    });
+  } catch (e) {
+    throw new Error("连不上阿里云（请检查业务空间 ID、地区和网络）");
+  }
+  const text = await res.text();
+  if (!res.ok) {
+    let detail = "";
+    try { const j = JSON.parse(text); detail = j.message || j.code || ""; } catch (_) { detail = text.slice(0, 120); }
+    if (res.status === 401 || res.status === 403) throw new Error("阿里云 API Key 无效，或没有开通这个模型（" + detail + "）");
+    if (res.status === 404) throw new Error("找不到服务：业务空间 ID 或地区不对（" + detail + "）");
+    if (res.status === 429) throw new Error("请求太频繁或额度不足（" + detail + "）");
+    throw new Error("阿里云返回错误 " + res.status + "（" + detail + "）");
+  }
+  if (!/^v=0/.test(text.trim())) throw new Error("阿里云返回的内容不对：" + text.slice(0, 120));
+  return text;
+}
+
+// =====================================================================
+// 阿里云通话同传（WebSocket 方式）
+// 页面通过 chrome.runtime.connect({name:"ali-ws"}) 连到这里；这里连阿里云的 WebSocket。
+// WebSocket 不能自己加请求头，所以用 declarativeNetRequest 给连接加上 Authorization（Key 只在扩展里）。
+// =====================================================================
+const WS_RULE_ID = 9001;
+
+// 扩展后台（service worker）自己开的 WebSocket 加不上请求头，所以连接放在一个隐藏的扩展页面（offscreen）里
+let offscreenCreating = null;
+async function ensureOffscreen() {
+  const url = chrome.runtime.getURL("offscreen.html");
+  if (chrome.runtime.getContexts) {
+    const ctx = await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"], documentUrls: [url] });
+    if (ctx.length) return;
+  }
+  if (!offscreenCreating) {
+    offscreenCreating = chrome.offscreen.createDocument({
+      url: "offscreen.html",
+      reasons: ["WEB_RTC"],
+      justification: "通话时和阿里云保持实时同传连接"
+    }).catch((e) => { if (!/single offscreen|already/i.test(String(e && e.message))) throw e; })
+      .finally(() => { offscreenCreating = null; });
+  }
+  await offscreenCreating;
+}
+
+async function aliWsSetup() {
+  const s = await chrome.storage.local.get({
+    aliKey: "", aliWorkspace: "", aliRegion: "cn-beijing", aliModel: "qwen3.8-livetranslate-flash-realtime"
+  });
+  const key = (s.aliKey || "").trim();
+  const ws = (s.aliWorkspace || "").trim().toLowerCase();
+  if (!key) throw new Error("没有填写阿里云 API Key（点菜单「设置」填）");
+  if (!/^[a-z0-9-]{3,64}$/.test(ws)) throw new Error("业务空间 ID 没填或格式不对");
+  if (/[\r\n]/.test(key)) throw new Error("API Key 格式不对");
+  const region = s.aliRegion === "ap-southeast-1" ? "ap-southeast-1" : "cn-beijing";
+  const model = /^qwen[a-z0-9.\-]*livetranslate[a-z0-9.\-]*$/i.test(s.aliModel || "") ? s.aliModel : "qwen3.8-livetranslate-flash-realtime";
+  const host = ws + "." + region + ".maas.aliyuncs.com";
+  const rule = {
+    id: WS_RULE_ID,
+    priority: 1,
+    action: { type: "modifyHeaders", requestHeaders: [{ header: "Authorization", operation: "set", value: "Bearer " + key }] },
+    condition: { urlFilter: "||" + host + "/api-ws/", resourceTypes: ["websocket"] }
+  };
+  // 规则已经一样就不再改动（两路同时连接时，改规则的瞬间另一路可能没带上 Key）
+  const existing = (await chrome.declarativeNetRequest.getSessionRules()).find((r) => r.id === WS_RULE_ID);
+  if (!existing || JSON.stringify(existing.action) !== JSON.stringify(rule.action) || existing.condition.urlFilter !== rule.condition.urlFilter) {
+    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [WS_RULE_ID], addRules: [rule] });
+  }
+  return "wss://" + host + "/api-ws/v1/realtime?model=" + encodeURIComponent(model);
+}
+
+// =====================================================================
+// 文字翻译：只用阿里云百炼的翻译模型（通义千问翻译 qwen-mt）。
+// 和通话同传用同一个 API Key、业务空间 ID。
+// =====================================================================
+async function aliConfig() {
+  const s = await chrome.storage.local.get({ aliKey: "", aliWorkspace: "", aliRegion: "cn-beijing", mtModel: "qwen-mt-flash" });
+  const key = (s.aliKey || "").trim();
+  const ws = (s.aliWorkspace || "").trim().toLowerCase();
+  if (!key) throw new Error("请先在「设置」里填写阿里云 API Key");
+  if (!/^[a-z0-9-]{3,64}$/.test(ws)) throw new Error("请先在「设置」里填写业务空间 ID");
+  const region = s.aliRegion === "ap-southeast-1" ? "ap-southeast-1" : "cn-beijing";
+  const model = ["qwen-mt-flash", "qwen-mt-plus"].includes(s.mtModel) ? s.mtModel : "qwen-mt-flash";
+  return { key, model, base: "https://" + ws + "." + region + ".maas.aliyuncs.com/compatible-mode/v1" };
+}
+
+async function aliChat(body) {
+  const c = await aliConfig();
+  if (!body.model) body.model = c.model;
+  let res;
+  try {
+    res = await fetch(c.base + "/chat/completions", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + c.key, "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    });
+  } catch (e) {
+    throw new Error("连不上阿里云，请检查网络");
+  }
+  let data = null;
+  try { data = await res.json(); } catch (_) {}
+  if (!res.ok) {
+    const er = (data && (data.error || data)) || {};
+    const detail = er.message || er.code || "";
+    if (res.status === 401 || res.status === 403) throw new Error("阿里云 Key 无效，或模型没开通（" + detail + "）");
+    if (res.status === 404) throw new Error("业务空间 ID 或站点不对（" + detail + "）");
+    if (res.status === 429) throw new Error("请求太频繁或额度不足，稍后再试");
+    if (res.status === 402 || /arrear|欠费|balance/i.test(detail)) throw new Error("阿里云账户欠费，请充值");
+    throw new Error("阿里云翻译出错 " + res.status + "（" + detail + "）");
+  }
+  const msg = data && data.choices && data.choices[0] && data.choices[0].message;
+  return ((msg && msg.content) || "").trim();
+}
+
+// 扩展里的语言代码 → 阿里云翻译用的语言名称
+function mtLang(code) {
+  const c = (code || "").toLowerCase();
+  if (c === "zh-cn" || c === "zh") return "Chinese";
+  if (c === "zh-tw") return "Traditional Chinese";
+  return LANG_NAMES[code] || LANG_NAMES[c.split("-")[0]] || code;
+}
+
+// ---------- 永久保存的翻译结果（存在本机浏览器的 IndexedDB 里，翻译过的消息以后不再花钱） ----------
+const STORE_MAX = 60000;   // 最多存 6 万条，超过就删掉最久没用过的 1 万条
+let dbPromise = null;
+function openDb() {
+  if (!dbPromise) {
+    dbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open("wat-cache", 1);
+      req.onupgradeneeded = () => {
+        const os = req.result.createObjectStore("t", { keyPath: "k" });
+        os.createIndex("at", "at");
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    }).catch((e) => { dbPromise = null; throw e; });
+  }
+  return dbPromise;
+}
+async function storeGet(k) {
+  try {
+    const db = await openDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction("t", "readwrite");
+      const os = tx.objectStore("t");
+      const r = os.get(k);
+      r.onsuccess = () => {
+        const v = r.result;
+        if (v) { v.at = Date.now(); os.put(v); } // 记下最近用过，删旧数据时留着它
+        resolve(v ? v.v : undefined);
+      };
+      r.onerror = () => resolve(undefined);
+    });
+  } catch (_) { return undefined; }
+}
+let putCount = 0;
+async function storePut(k, v) {
+  try {
+    const db = await openDb();
+    await new Promise((resolve) => {
+      const tx = db.transaction("t", "readwrite");
+      tx.objectStore("t").put({ k, v, at: Date.now() });
+      tx.oncomplete = tx.onerror = tx.onabort = () => resolve();
+    });
+    if (++putCount % 500 === 0) pruneStore(db);
+  } catch (_) {}
+}
+function pruneStore(db) {
+  try {
+    const tx = db.transaction("t", "readwrite");
+    const os = tx.objectStore("t");
+    const c = os.count();
+    c.onsuccess = () => {
+      let extra = c.result - STORE_MAX;
+      if (extra <= 0) return;
+      extra += 10000;
+      os.index("at").openCursor().onsuccess = (e) => {
+        const cur = e.target.result;
+        if (!cur || extra-- <= 0) return;
+        cur.delete();
+        cur.continue();
+      };
+    };
+  } catch (_) {}
+}
+
+// 告诉翻译模型这是什么场景（阿里云要求用英文写）
+const MT_DOMAIN = "The text is from a WhatsApp business chat between a Chinese supplier and overseas buyers (Africa, the Middle East, South Asia and elsewhere). Translate naturally, the way a native speaker would say it in a friendly business chat, not word for word. Keep all numbers, prices, sizes, quantities, units and currencies exactly as written. Translate greetings, blessings and religious expressions by their everyday meaning.";
+// 译成中文时，阿拉伯客户常用的问候、祝福语按实际意思翻
+const MT_TERMS_ZH = [
+  { source: "السلام عليكم", target: "您好（阿拉伯问候语，原意：愿您平安）" },
+  { source: "السلام عليكم ورحمة الله وبركاته", target: "您好（阿拉伯问候语，原意：愿您平安、蒙主慈悯与赐福）" },
+  { source: "وعليكم السلام", target: "您好（回礼：也愿您平安）" },
+  { source: "Assalamu alaikum", target: "您好（阿拉伯问候语，原意：愿您平安）" },
+  { source: "Salam alaikum", target: "您好（阿拉伯问候语，原意：愿您平安）" },
+  { source: "Wa alaikum salam", target: "您好（回礼：也愿您平安）" },
+  { source: "إن شاء الله", target: "但愿如此（原意：如果真主愿意）" },
+  { source: "Inshallah", target: "但愿如此（原意：如果真主愿意）" },
+  { source: "ما شاء الله", target: "太好了（赞叹语）" },
+  { source: "Mashallah", target: "太好了（赞叹语）" },
+  { source: "الحمد لله", target: "感谢真主（常用来表示「挺好的」）" },
+  { source: "Alhamdulillah", target: "感谢真主（常用来表示「挺好的」）" },
+  { source: "جزاك الله خيرا", target: "非常感谢（原意：愿真主回报你）" },
+  { source: "Jazakallah", target: "非常感谢（原意：愿真主回报你）" },
+  { source: "habibi", target: "朋友（亲切的称呼）" },
+  { source: "حبيبي", target: "朋友（亲切的称呼）" }
+];
+
+async function mtCall(text, target, rich) {
+  const opts = { source_lang: "auto", target_lang: mtLang(target) };
+  if (rich) {
+    opts.domains = MT_DOMAIN;
+    if (/^zh/i.test(target)) opts.terms = MT_TERMS_ZH;
+  }
+  return aliChat({ messages: [{ role: "user", content: text }], translation_options: opts });
+}
+
+async function translate(text, target) {
+  const key = `${target}|${text}`;
+  if (cache.has(key)) return cache.get(key);
+  // v2：加了生意聊天场景和问候语说明之后的译文（旧的“死板”译文不再使用）
+  const saved = await storeGet("tr2|" + key);
+  if (saved && saved.translated) {
+    if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
+    cache.set(key, saved);
+    return { ...saved, fromStore: true };
+  }
+  let translated;
+  try {
+    translated = await mtCall(text, target, true);
+  } catch (e) {
+    // 场景说明不被接受（个别模型不支持）时，用最简单的方式再翻一次
+    if (/出错 400|InvalidParameter|domains|terms/i.test(e.message)) translated = await mtCall(text, target, false);
+    else throw e;
+  }
+  if (!translated) throw new Error("阿里云没有返回译文");
+  const result = { translated, detected: scriptLang(text) };
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
+  cache.set(key, result);
+  storePut("tr2|" + key, result);
+  return result;
+}
+
+// 按文字的书写系统直接判断语言（不用联网）；拉丁字母等判断不了的返回 ""
+function scriptLang(text) {
+  const t = (text || "").replace(/[\s\d\p{P}\p{S}]/gu, "");
+  if (!t) return "";
+  const count = (re) => (t.match(re) || []).length;
+  const n = t.length;
+  const share = (re) => count(re) / n;
+  if (share(/[\u3040-\u30ff]/g) > 0.1) return "ja";
+  if (share(/[\uac00-\ud7af]/g) > 0.3) return "ko";
+  if (share(/[\u4e00-\u9fff]/g) > 0.3) return "zh-CN";
+  if (share(/[\u0e00-\u0e7f]/g) > 0.3) return "th";
+  if (share(/[\u0b80-\u0bff]/g) > 0.3) return "ta";
+  if (share(/[\u0980-\u09ff]/g) > 0.3) return "bn";
+  if (share(/[\u0900-\u097f]/g) > 0.3) return "hi";
+  if (share(/[\u1780-\u17ff]/g) > 0.3) return "km";
+  if (share(/[\u1000-\u109f]/g) > 0.3) return "my";
+  if (share(/[\u0590-\u05ff]/g) > 0.3) return "he";
+  if (share(/[\u0600-\u06ff\u0750-\u077f]/g) > 0.3) {
+    if (/[پچژگ]/.test(t)) return /[ٹڈڑںھےۓ]/.test(t) ? "ur" : "fa";
+    return "ar";
+  }
+  if (share(/[\u0400-\u04ff]/g) > 0.3) return /[іїєґ]/i.test(t) ? "uk" : "ru";
+  return "";
+}
+
+// 识别一段文字是什么语言：先按书写系统判断；拉丁字母的再问一下阿里云（很便宜），结果带缓存
+const DETECT_CODES = new Set(WAT_LANGS.map((l) => l[0].toLowerCase()));
+async function detect(text) {
+  const local = scriptLang(text);
+  if (local) return local;
+  const key = "detect|" + text;
+  if (cache.has(key)) return cache.get(key);
+  const saved = await storeGet(key);
+  if (typeof saved === "string" && saved) { cache.set(key, saved); return saved; }
+  let code = "";
+  try {
+    const out = await aliChat({
+      model: "qwen-flash",
+      messages: [
+        { role: "system", content: "Identify the language of the user's message. Reply with only its ISO 639-1 code in lowercase (e.g. en, ms, fr, pt, id, es). Treat Nigerian Pidgin as en and romanized Arabic as ar." },
+        { role: "user", content: text.slice(0, 500) }
+      ],
+      max_tokens: 5,
+      temperature: 0
+    });
+    const m = out.toLowerCase().match(/[a-z]{2}/);
+    if (m && DETECT_CODES.has(m[0])) code = m[0];
+  } catch (_) {}
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
+  cache.set(key, code);
+  if (code) storePut(key, code);
+  return code;
+}
+
+
+// =====================================================================
+// 通话记录总结：把一次通话的双语字幕交给通义千问，写成中文要点
+// =====================================================================
+async function summarizeCall(id) {
+  const s = await chrome.storage.local.get({ callLogs: [] });
+  const rec = (s.callLogs || []).find((x) => x.id === id);
+  if (!rec) throw new Error("找不到这次通话记录");
+  let transcript = rec.lines.map((l) => (l.kind === "mine" ? "我（中文）：" + l.src + "\n  →译给客户：" + l.trans : "客户：" + l.src + "\n  →中文：" + l.trans)).join("\n");
+  if (transcript.length > 24000) transcript = transcript.slice(-24000);
+  let raw;
+  try {
+    raw = await aliChat({
+    model: "qwen-plus",
+    temperature: 0.2,
+    messages: [
+      { role: "system", content: "你是外贸业务助理。下面是一次 WhatsApp 语音通话的双语记录：“我”是中国卖家，“客户”是外国买家；语音识别可能有错字，请按意思理解。只输出一个 JSON 对象，不要别的文字，字段都用简体中文：{\"need\":\"客户要什么（产品、规格、颜色、款式等）\",\"qty\":\"数量\",\"price\":\"谈到的价格（双方的报价都写上，带币种）\",\"todo\":\"我接下来要做的事\",\"other\":\"其他重要信息（交期、付款、运输等）\"}。没提到的写“未提到”。" },
+      { role: "user", content: (rec.country ? "客户国家：" + rec.country + "\n" : "") + transcript }
+    ]
+    });
+  } catch (e) {
+    const fresh = await chrome.storage.local.get({ callLogs: [] });
+    const list = fresh.callLogs || [];
+    const i = list.findIndex((x) => x.id === id);
+    if (i >= 0) { list[i] = { ...list[i], summaryError: e.message }; await chrome.storage.local.set({ callLogs: list }); }
+    throw e;
+  }
+  let summary;
+  try {
+    summary = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, ""));
+  } catch (_) {
+    summary = { other: raw };
+  }
+  const fresh = await chrome.storage.local.get({ callLogs: [] });
+  const list = fresh.callLogs || [];
+  const i = list.findIndex((x) => x.id === id);
+  if (i >= 0) {
+    list[i] = { ...list[i], summary, summaryAt: Date.now(), summaryError: "" };
+    await chrome.storage.local.set({ callLogs: list });
+  }
+  return summary;
+}
+
+
+// =====================================================================
+// 语音消息转文字：阿里云 qwen3-asr-flash（自动识别语种；支持阿拉伯语、法语、葡萄牙语、印地语、马来语、印尼语等）
+// =====================================================================
+async function aliAsr(b64, mime) {
+  const c = await aliConfig();
+  const type = /^audio\/[a-z0-9.+-]+$/i.test(mime || "") ? mime.split(";")[0] : "audio/ogg";
+  if (!b64) throw new Error("没有拿到语音");
+  if (b64.length > 13000000) throw new Error("语音太长（超过 10MB）");
+  let res;
+  try {
+    res = await fetch(c.base + "/chat/completions", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + c.key, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "qwen3-asr-flash",
+        stream: false,
+        messages: [{ role: "user", content: [{ type: "input_audio", input_audio: { data: "data:" + type + ";base64," + b64 } }] }]
+      })
+    });
+  } catch (_) {
+    throw new Error("连不上阿里云，请检查网络");
+  }
+  let data = null;
+  try { data = await res.json(); } catch (_) {}
+  if (!res.ok) {
+    const er = (data && (data.error || data)) || {};
+    const detail = er.message || er.code || "";
+    if (res.status === 401 || res.status === 403) throw new Error("阿里云语音识别没开通或 Key 无效（" + detail + "）");
+    if (res.status === 429) throw new Error("请求太频繁，稍后再试");
+    throw new Error("阿里云语音识别出错 " + res.status + "（" + detail + "）");
+  }
+  const msg = data && data.choices && data.choices[0] && data.choices[0].message;
+  let text = "";
+  if (msg) {
+    if (typeof msg.content === "string") text = msg.content;
+    else if (Array.isArray(msg.content)) text = msg.content.map((p) => p.text || "").join("");
+  }
+  const ann = msg && Array.isArray(msg.annotations) ? msg.annotations.find((a) => a && a.language) : null;
+  return { text: text.trim(), lang: (ann && ann.language) || "" };
+}

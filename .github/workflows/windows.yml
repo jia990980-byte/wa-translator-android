@@ -1,0 +1,59 @@
+name: 编译 Windows 版
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - 'windows/**'
+      - '.github/workflows/windows.yml'
+      - 'app/src/main/assets/ext/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 打包安装程序
+        working-directory: windows
+        run: |
+          npm ci --no-audit --no-fund
+          npm run dist
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: 试跑（打开 WhatsApp、设置页、通话记录页；不登录、不填账号）
+        shell: pwsh
+        working-directory: windows
+        run: |
+          $env:WAT_SMOKE = "$env:RUNNER_TEMP\smoke"
+          $p = Start-Process -FilePath "dist\win-unpacked\WA-translator.exe" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "试跑超时" }
+          Get-Content "$env:RUNNER_TEMP\smoke\status.json" -Encoding UTF8
+          $s = Get-Content "$env:RUNNER_TEMP\smoke\status.json" -Encoding UTF8 -Raw | ConvertFrom-Json
+          if (-not $s.ok) { throw "试跑没通过" }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: 试跑结果
+          path: |
+            ${{ runner.temp }}/smoke/status.json
+            ${{ runner.temp }}/smoke/*.png
+
+      # 固定的下载地址；不抢手机版的“最新版”位置
+      - name: 发布
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows
+          name: Windows 版（电脑上下载这个）
+          files: windows/dist/WA-translator-Setup.exe
+          make_latest: false

@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>设置</title>
+<style>
+  :root { --deep:#0c3d36; --jade:#0e9f78; --jade2:#17b696; --mint:#e4f5ef; --paper:#f2f6f5; --ink:#102a27; --sub:#5f7470; --field:#f3f7f6; --ok:#087f5b; --bad:#d0433a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.6 "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif; padding-bottom: 82px; }
+  .hero { background: var(--deep); color: #fff; padding: 18px 22px 18px; border-radius: 0 0 28px 28px; }
+  .hero h1 { margin: 0 0 12px; font-size: 22px; }
+  .say { display: table; padding: 7px 14px; font-size: 15px; }
+  .say.c { background: #fff; color: var(--ink); border-radius: 18px 18px 18px 5px; }
+  .say.m { background: #8ff0cb; color: #06352b; font-weight: 700; border-radius: 18px 18px 5px 18px; margin: 6px 0 0 auto; }
+  .hero p { margin: 10px 0 0; font-size: 12.5px; color: #a9cfc6; }
+  main { padding: 6px 14px 0; max-width: 560px; margin: 0 auto; }
+  details { background: #fff; border-radius: 20px; margin-top: 10px; overflow: hidden; }
+  summary { display: flex; align-items: center; gap: 13px; padding: 13px 14px; cursor: pointer; list-style: none; user-select: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary:hover { background: #f8fbfa; }
+  .tile { flex: none; width: 40px; height: 40px; border-radius: 13px; display: flex; align-items: center; justify-content: center; }
+  .tile svg { width: 22px; height: 22px; fill: #fff; }
+  .t { flex: 1; min-width: 0; line-height: 1.4; }
+  .t b { display: block; font-size: 16px; }
+  .t small { font-size: 12.5px; color: var(--sub); }
+  .t small.ok { color: var(--ok); } .t small.bad { color: var(--bad); }
+  .chev { flex: none; width: 9px; height: 9px; border-right: 2px solid #9db0ab; border-bottom: 2px solid #9db0ab; transform: rotate(45deg); margin: 0 6px 4px 0; transition: transform .18s; }
+  details[open] .chev { transform: rotate(225deg); margin-bottom: -4px; }
+  .body { padding: 0 16px 16px; }
+  label.l { display: block; font-size: 13px; color: var(--sub); margin: 12px 0 6px 4px; }
+  input[type=text], input[type=password] { width: 100%; height: 44px; border: 2px solid transparent; border-radius: 14px; background: var(--field); padding: 0 14px; font: inherit; color: var(--ink); outline: none; }
+  input[type=text]:focus, input[type=password]:focus { border-color: var(--jade); background: #fff; }
+  .seg { display: flex; background: var(--field); border-radius: 14px; padding: 4px; gap: 4px; }
+  .seg label { flex: 1; text-align: center; cursor: pointer; }
+  .seg input { position: absolute; opacity: 0; width: 0; height: 0; }
+  .seg span { display: block; border-radius: 11px; padding: 7px 4px; font-size: 13.5px; color: var(--sub); }
+  .seg input:checked + span { background: var(--jade); color: #fff; }
+  .seg input:focus-visible + span { outline: 2px solid var(--ink); }
+  .row { display: flex; align-items: center; gap: 12px; padding: 10px 0; cursor: pointer; }
+  .row span { flex: 1; line-height: 1.45; font-size: 15px; }
+  .row small { display: block; font-size: 12px; color: var(--sub); }
+  input.sw { -webkit-appearance: none; appearance: none; flex: none; width: 46px; height: 26px; border-radius: 13px; background: #c9d6d3; position: relative; cursor: pointer; margin: 0; transition: background .15s; }
+  input.sw::after { content: ""; position: absolute; width: 20px; height: 20px; border-radius: 50%; background: #fff; top: 3px; left: 3px; transition: left .15s; }
+  input.sw:checked { background: var(--jade); } input.sw:checked::after { left: 23px; }
+  button { border: 0; border-radius: 22px; min-height: 42px; padding: 0 18px; font: inherit; font-weight: 700; cursor: pointer; background: var(--mint); color: var(--ok); width: 100%; margin-top: 12px; }
+  button.primary { background: linear-gradient(135deg, var(--jade), var(--jade2)); color: #fff; }
+  button:active { transform: scale(.98); }
+  .out { margin: 8px 4px 0; font-size: 13px; color: var(--sub); min-height: 0; }
+  .out.ok { color: var(--ok); } .out.bad { color: var(--bad); }
+  .step { display: flex; gap: 10px; margin-top: 9px; font-size: 13.5px; }
+  .step i { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--mint); color: var(--ok); font-style: normal; font-weight: 700; font-size: 12px; display: flex; align-items: center; justify-content: center; }
+  .step i.w { background: #fff1e2; color: #c2610c; }
+  footer { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; padding: 10px 16px 14px; box-shadow: 0 -2px 10px rgba(12,61,54,.08); }
+  footer button { margin: 0 auto; display: block; max-width: 528px; min-height: 46px; }
+</style>
+</head>
+<body>
+<div class="hero">
+  <h1>设置</h1>
+  <div class="say c" dir="rtl">مرحبا، كم سعر الحقيبة؟</div>
+  <div class="say m">你好，这个箱子多少钱？</div>
+  <p>客户说他的话，你看到的是中文</p>
+</div>
+<main>
+  <details id="gAli">
+    <summary><span class="tile" style="background:#0e9f78"><svg viewBox="0 0 24 24"><path d="M14,3a7,7 0,0 0,-6.65 9.2L2,17.55V22h5v-2.5h2.5V17H12l0.9,-0.95A7,7 0,1 0,14 3zM16,10a2,2 0,1 1,0 -4a2,2 0,0 1,0 4z"/></svg></span><span class="t"><b>阿里云账号</b><small id="sAli"></small></span><i class="chev"></i></summary>
+    <div class="body">
+      <label class="l">站点</label>
+      <div class="seg"><label><input type="radio" name="aliRegion" value="cn-beijing"><span>国内站（北京）</span></label><label><input type="radio" name="aliRegion" value="ap-southeast-1"><span>国际站（新加坡）</span></label></div>
+      <label class="l" for="aliKey">API Key</label>
+      <input type="password" id="aliKey" placeholder="sk-..." autocomplete="off">
+      <label class="l" for="aliWorkspace">业务空间 ID（Workspace ID）</label>
+      <input type="text" id="aliWorkspace" placeholder="例如 ws-xxxxxxxx" autocomplete="off" spellcheck="false">
+      <label class="l">文字翻译模型</label>
+      <div class="seg"><label><input type="radio" name="mtModel" value="qwen-mt-flash"><span>快、便宜（推荐）</span></label><label><input type="radio" name="mtModel" value="qwen-mt-plus"><span>更准，贵约 3 倍</span></label></div>
+      <button id="testAli">测试连接</button>
+      <div class="out" id="aliOut" role="status"></div>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="tile" style="background:#f0655a"><svg viewBox="0 0 24 24"><path d="M6.62,10.79c1.44,2.83 3.76,5.14 6.59,6.59l2.2,-2.2c0.27,-0.27 0.67,-0.36 1.02,-0.24c1.12,0.37 2.33,0.57 3.57,0.57c0.55,0 1,0.45 1,1V20c0,0.55 -0.45,1 -1,1c-9.39,0 -17,-7.61 -17,-17c0,-0.55 0.45,-1 1,-1h3.5c0.55,0 1,0.45 1,1c0,1.25 0.2,2.45 0.57,3.57c0.11,0.35 0.03,0.74 -0.25,1.02z"/></svg></span><span class="t"><b>通话同传</b><small id="sCall"></small></span><i class="chev"></i></summary>
+    <div class="body">
+      <label class="row"><span>打电话时自动同传<small>在本软件里打 WhatsApp 电话时翻译，约 10 元/小时</small></span><input type="checkbox" class="sw" id="callVoice"></label>
+      <label class="l">念给客户听的声音</label>
+      <div class="seg"><label><input type="radio" name="aliVoice" value="Tina"><span>女声</span></label><label><input type="radio" name="aliVoice" value="Ethan"><span>男声</span></label><label><input type="radio" name="aliVoice" value="clone"><span>我的声音</span></label></div>
+      <div class="step"><i class="w">!</i><span>打电话请戴耳机，不然客户的声音会被麦克风又录进去。</span></div>
+    </div>
+  </details>
+
+  <details>
+    <summary id="openCalls"><span class="tile" style="background:#2f94d4"><svg viewBox="0 0 24 24"><path d="M12,2a10,10 0,1 0,0 20a10,10 0,1 0,0 -20zM11,7h2v4.6l3.7,2.2l-1,1.7L11,12.7z"/></svg></span><span class="t"><b>通话记录</b><small id="sLog"></small></span><i class="chev" style="transform:rotate(-45deg)"></i></summary>
+  </details>
+
+  <details>
+    <summary><span class="tile" style="background:#5b7c77"><svg viewBox="0 0 24 24"><path d="M3,17v2h6v-2zM3,5v2h10V5zM13,21v-2h8v-2h-8v-2h-2v6zM7,9v2H3v2h4v2h2V9zM21,13v-2H11v2zM15,9h2V7h4V5h-4V3h-2z"/></svg></span><span class="t"><b>发消息和收消息</b><small>自动翻译的开关</small></span><i class="chev"></i></summary>
+    <div class="body">
+      <label class="row"><span>回车时先翻译再发送<small>打中文按回车，发给客户的是他的语言</small></span><input type="checkbox" class="sw" id="enterTranslate"></label>
+      <label class="row"><span>自动翻译收到的消息</span><input type="checkbox" class="sw" id="autoTranslate"></label>
+      <label class="row"><span>检查数字和价格<small>翻译后对不上会提醒你</small></span><input type="checkbox" class="sw" id="numberCheck"></label>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="tile" style="background:#f29d1f"><svg viewBox="0 0 24 24"><path d="M12,22a2,2 0,0 0,2 -2h-4a2,2 0,0 0,2 2zM18,16v-5c0,-3.1 -1.64,-5.6 -4.5,-6.3V4a1.5,1.5 0,0 0,-3 0v0.7C7.63,5.4 6,7.9 6,11v5l-2,2v1h16v-1z"/></svg></span><span class="t"><b>新消息提醒</b><small id="sNotify"></small></span><i class="chev"></i></summary>
+    <div class="body">
+      <label class="row"><span>提醒新消息（带中文翻译）<small>点窗口的关闭按钮后，软件缩到右下角继续运行</small></span><input type="checkbox" class="sw" id="bgNotify"></label>
+      <label class="row"><span>开机自动启动</span><input type="checkbox" class="sw" id="autoStart"></label>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="tile" style="background:#7a63e8"><svg viewBox="0 0 24 24"><path d="M12,2a10,10 0,1 0,0 20a10,10 0,1 0,0 -20zM11,19.93c-3.95,-0.49 -7,-3.85 -7,-7.93c0,-0.62 0.08,-1.21 0.21,-1.79L9,15v1c0,1.1 0.9,2 2,2zM17.9,17.39c-0.26,-0.81 -1,-1.39 -1.9,-1.39h-1v-3c0,-0.55 -0.45,-1 -1,-1H8v-2h2c0.55,0 1,-0.45 1,-1V7h2c1.1,0 2,-0.9 2,-2v-0.41c2.93,1.19 5,4.06 5,7.41c0,2.08 -0.8,3.97 -2.1,5.39z"/></svg></span><span class="t"><b>静态 IP（代理）</b><small id="sProxy"></small></span><i class="chev"></i></summary>
+    <div class="body">
+      <label class="row"><span>使用代理<small>本软件里的 WhatsApp 从代理的 IP 出去</small></span><input type="checkbox" class="sw" id="proxyOn"></label>
+      <div class="seg"><label><input type="radio" name="proxySocks" value="1"><span>SOCKS5</span></label><label><input type="radio" name="proxySocks" value="0"><span>HTTP</span></label></div>
+      <label class="l" for="proxyHost">代理地址</label>
+      <input type="text" id="proxyHost" placeholder="例如 123.45.67.89" autocomplete="off" spellcheck="false">
+      <label class="l" for="proxyPort">端口</label>
+      <input type="text" id="proxyPort" placeholder="例如 8000" inputmode="numeric" autocomplete="off">
+      <label class="l" for="proxyUser">账号（没有就不填）</label>
+      <input type="text" id="proxyUser" autocomplete="off" spellcheck="false">
+      <label class="l" for="proxyPass">密码（没有就不填）</label>
+      <input type="password" id="proxyPass" autocomplete="off">
+      <button id="testProxy">保存并测试代理</button>
+      <div class="out" id="proxyOut" role="status"></div>
+      <div class="step"><i class="w">!</i><span>改完关掉设置窗口，WhatsApp 会自动重新载入。通话的声音一般不走代理。</span></div>
+    </div>
+  </details>
+
+  <details>
+    <summary><span class="tile" style="background:#3baf8f"><svg viewBox="0 0 24 24"><path d="M12,2a10,10 0,1 0,0 20a10,10 0,1 0,0 -20zM13,19h-2v-2h2zM15.07,11.25l-0.9,0.92C13.45,12.9 13,13.5 13,15h-2v-0.5c0,-1.1 0.45,-2.1 1.17,-2.83l1.24,-1.26c0.37,-0.36 0.59,-0.86 0.59,-1.41c0,-1.1 -0.9,-2 -2,-2s-2,0.9 -2,2H8c0,-2.21 1.79,-4 4,-4s4,1.79 4,4c0,0.88 -0.36,1.68 -0.93,2.25z"/></svg></span><span class="t"><b>怎么用</b><small>第一次用时看一下</small></span><i class="chev"></i></summary>
+    <div class="body">
+      <div class="step"><i>1</i><span>登录：主窗口出现二维码后，用手机 WhatsApp 打开 设置 → 已关联的设备 → 关联新设备，扫这个码。</span></div>
+      <div class="step"><i>2</i><span>收消息：客户的消息下面自动显示中文。</span></div>
+      <div class="step"><i>3</i><span>发消息：打中文按回车，先翻成客户的语言再发出去。</span></div>
+      <div class="step"><i>4</i><span>语音消息点「转文字」。</span></div>
+      <div class="step"><i class="w">!</i><span>本软件算一台「已关联的设备」，和手机 App 可以同时在线（最多 4 台）。</span></div>
+    </div>
+  </details>
+</main>
+<footer><button class="primary" id="done">完成，回到 WhatsApp</button></footer>
+<script src="settings.js"></script>
+</body>
+</html>
