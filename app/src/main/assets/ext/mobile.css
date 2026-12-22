@@ -190,6 +190,8 @@ html.wl-on .wat-gear, html.wl-on .wat-gear-menu { display: none !important; }
   display: flex; flex-direction: column; box-sizing: border-box;
 }
 .wl * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+.wl [hidden] { display: none !important; }
+.wl-steps em { font-style: normal; flex: 1; min-width: 0; }
 .wl button { font-family: inherit; }
 .wl-brand { display: flex; flex-direction: column; align-items: center; margin-top: 22px; }
 .wl-logo { width: 64px; height: 64px; border-radius: 18px; background: linear-gradient(135deg, #25d366, #128c7e); color: #fff;

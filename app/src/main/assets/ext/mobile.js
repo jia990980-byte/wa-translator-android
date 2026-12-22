@@ -18,21 +18,20 @@
   function setViewport() {
     try {
       var loggedIn = !!document.getElementById("side");
+      // 已登录，或者正在显示 App 自己的登录界面：按手机宽度；只有退回 WhatsApp 原登录页时才整页缩放
       var mode = (loggedIn || !window.__watLoginFallback) ? "app" : "login";
-      if (mode === vpMode) return;
+      var sw = Math.min(screen.width || 400, screen.height || 800) || 400;
+      var want = mode === "app"
+        ? "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"
+        : "width=" + LOGIN_W + ", initial-scale=" + (sw / LOGIN_W).toFixed(4) + ", minimum-scale=" + (sw / LOGIN_W).toFixed(4) + ", maximum-scale=2, user-scalable=yes";
       var m = document.querySelector('meta[name="viewport"]');
       if (!m) { m = document.createElement("meta"); m.name = "viewport"; (document.head || html).appendChild(m); }
-      var sw = Math.min(screen.width || 400, screen.height || 800) || 400;
-      if (loggedIn) {
-        m.content = "width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover";
-        html.style.setProperty("--wat-k", "1");
-      } else {
-        var sc = (sw / LOGIN_W).toFixed(4);
-        m.content = "width=" + LOGIN_W + ", initial-scale=" + sc + ", minimum-scale=" + sc + ", maximum-scale=2, user-scalable=yes";
-        html.style.setProperty("--wat-k", (LOGIN_W / sw).toFixed(3));
+      if (m.content !== want) m.content = want;   // WhatsApp 自己改回去也会再改过来
+      if (mode !== vpMode) {
+        html.style.setProperty("--wat-k", mode === "app" ? "1" : (LOGIN_W / sw).toFixed(3));
+        html.classList.toggle("wat-login", mode === "login");
+        vpMode = mode;
       }
-      html.classList.toggle("wat-login", mode === "login");
-      vpMode = mode;
     } catch (e) {}
   }
   setViewport();
@@ -120,8 +119,8 @@
       var chars = s.code.split("").map(function (c, i) { return (i === 4 ? '<i class="wl-dash">-</i>' : "") + "<b>" + esc(c) + "</b>"; }).join("");
       h = '<div class="wl-top"><div class="wl-title">输入关联码</div><div class="wl-desc">+' + esc(s.shownPhone) + ' · <button type="button" class="wl-link" data-a="edit">换号码</button></div></div>' +
           '<div class="wl-card"><div class="wl-code">' + chars + '</div><button type="button" class="wl-copy" data-a="copy">复制关联码</button>' +
-          '<div class="wl-steps"><p><span>1</span>打开手机上的 <b>WhatsApp Business</b></p><p><span>2</span>点 <b>⋮ → 已关联的设备 → 关联新设备</b></p>' +
-          '<p><span>3</span>在扫码页面点 <b>改用电话号码关联</b></p><p><span>4</span>输入上面的 8 位关联码，完成</p></div></div>' +
+          '<div class="wl-steps"><p><span>1</span><em>打开手机上的 <b>WhatsApp Business</b></em></p><p><span>2</span><em>点 <b>⋮ → 已关联的设备 → 关联新设备</b></em></p>' +
+          '<p><span>3</span><em>在扫码页面点 <b>改用电话号码关联</b></em></p><p><span>4</span><em>输入上面的 8 位关联码，完成</em></p></div></div>' +
           '<div class="wl-note">关联码几分钟内有效，过期会自动换新的</div>';
     } else {
       h = '<div class="wl-brand"><div class="wl-logo">' + WA_ICON + '<span>译</span></div><div class="wl-title">WA翻译助手</div><div class="wl-desc">关联你的 WhatsApp，聊天自动翻译</div></div>' +
@@ -138,7 +137,7 @@
       } else {
         h += '<div class="wl-card"><div class="wl-qr"><canvas id="wl-qrc" width="264" height="264"></canvas><div class="wl-qr-wait">二维码加载中…</div></div>' +
              '<div class="wl-hint wl-center">二维码会自动刷新</div><button type="button" class="wl-link wl-reload" data-a="reload" hidden>二维码过期了，点这里刷新</button>' +
-             '<div class="wl-steps"><p><span>1</span>用<b>另一台</b>装着 WhatsApp 的手机打开 WhatsApp</p><p><span>2</span>点 <b>⋮ → 已关联的设备 → 关联新设备</b></p><p><span>3</span>对准上面的二维码扫一下</p></div></div>';
+             '<div class="wl-steps"><p><span>1</span><em>用<b>另一台</b>装着 WhatsApp 的手机打开 WhatsApp</em></p><p><span>2</span><em>点 <b>⋮ → 已关联的设备 → 关联新设备</b></em></p><p><span>3</span><em>对准上面的二维码扫一下</em></p></div></div>';
       }
     }
     h += '<div class="wl-foot"><span>🔒 消息端到端加密</span><button type="button" data-a="settings">⚙ 翻译设置</button></div>';
