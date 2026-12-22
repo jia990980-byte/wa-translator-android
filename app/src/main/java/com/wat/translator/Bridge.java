@@ -242,6 +242,16 @@ final class Bridge {
 
     private JSONObject summarizeCall(String id) throws Exception { return summarizeCall(ctx, id); }
 
+    @JavascriptInterface
+    public void copy(String text) {
+        web.post(() -> {
+            try {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("WA翻译助手", text));
+            } catch (Exception ignored) {}
+        });
+    }
+
     /** 通话总结（通话同传挂断后在后台也会调用） */
     static JSONObject summarizeCall(Context ctx, String id) throws Exception {
         SharedPreferences pg = ctx.getSharedPreferences("watpage", Context.MODE_PRIVATE);

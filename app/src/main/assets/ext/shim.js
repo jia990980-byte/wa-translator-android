@@ -29,6 +29,15 @@
     listeners.forEach(function (f) { try { f(ch, "local"); } catch (e) {} });
   };
 
+  // 安卓内嵌网页不给写剪贴板（「复制」会没反应）：改走手机系统的剪贴板
+  try {
+    if (N.copy && navigator.clipboard) {
+      navigator.clipboard.writeText = function (t) {
+        try { N.copy(String(t)); return Promise.resolve(); } catch (e) { return Promise.reject(e); }
+      };
+    }
+  } catch (e) {}
+
   function readAll() {
     try { return JSON.parse(N.storageGet()); } catch (e) { return {}; }
   }
