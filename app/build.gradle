@@ -10,8 +10,8 @@ android {
         applicationId "com.wat.translator"
         minSdk 26
         targetSdk 34
-        versionCode 38
-        versionName "3.5.2"
+        versionCode 39
+        versionName "3.6.0"
     }
 
     // 固定的签名文件：以后更新 App 可以直接覆盖安装，不用先卸载
@@ -50,6 +50,6 @@ android {
 }
 
 dependencies {
-    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'androidx.webkit:webkit:1.18.0'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
 }

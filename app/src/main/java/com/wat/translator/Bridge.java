@@ -46,7 +46,8 @@ final class Bridge {
         o.put("aliWorkspace", Prefs.aliWorkspace(c));
         o.put("aliRegion", Prefs.aliRegion(c));
         o.put("mtModel", Prefs.mtModel(c));
-        o.put("callVoice", Prefs.sp(c).getBoolean("callVoice", false));
+        // App 里直接打电话时的同传：手机支持打电话才开（打电话前的面板里可以选「直接拨打」）
+        o.put("callVoice", MainActivity.callsOk && Prefs.sp(c).getBoolean("inAppInterp", true));
         o.put("aliVoice", Prefs.sp(c).getString("aliVoice", "Tina"));
         o.put("numberCheck", Prefs.numberCheck(c));
         o.put("callLog", Prefs.sp(c).getBoolean("callLog", true));

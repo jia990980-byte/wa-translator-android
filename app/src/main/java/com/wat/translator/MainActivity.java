@@ -45,7 +45,19 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCb;
     private PermissionRequest pendingPerm;
     private String injectScript = "";
-    private boolean startScriptSupported, askedNotif;
+    private boolean startScriptSupported, askedNotif, netReady;
+    private String proxySig = "";
+    private int authTries;
+    /** 这台手机的网页组件能不能在 App 里打电话 */
+    static volatile boolean callsOk;
+
+    /** 打电话要用到浏览器的「跨域隔离」能力：安卓网页组件 153 起，允许 App 给信任的网站单独打开 */
+    static boolean callsSupported() {
+        try {
+            return WebViewFeature.isFeatureSupported(WebViewFeature.CROSS_ORIGIN_ISOLATED_ALLOWLIST)
+                && WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);
+        } catch (Throwable e) { return false; }
+    }
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -96,6 +108,14 @@ public class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
 
+        // 只给 WhatsApp 官方网页打开打电话需要的能力
+        if (callsSupported()) {
+            try {
+                WebViewCompat.getProfile(web).setCrossOriginIsolatedAllowlist(Collections.singleton("https://web.whatsapp.com"));
+                callsOk = true;
+            } catch (Throwable ignore) {}
+        }
+
         bridge = new Bridge(this, web);
         web.addJavascriptInterface(bridge, "WatNative");
 
@@ -122,7 +142,28 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onReceivedHttpAuthRequest(WebView view, android.webkit.HttpAuthHandler handler, String host, String realm) {
+                // 代理要账号密码：只回给你在设置里填的那台代理服务器
+                String ph = NetProxy.host(MainActivity.this);
+                if (NetProxy.enabled(MainActivity.this) && host != null && (host.equalsIgnoreCase(ph) || host.startsWith(ph + ":"))) {
+                    if (++authTries <= 3 && !NetProxy.user(MainActivity.this).isEmpty()) {
+                        handler.proceed(NetProxy.user(MainActivity.this), NetProxy.pass(MainActivity.this));
+                        return;
+                    }
+                    Toast.makeText(MainActivity.this, "代理账号或密码不对，请到设置里检查", Toast.LENGTH_LONG).show();
+                }
+                handler.cancel();
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest req, android.webkit.WebResourceError err) {
+                if (req.isForMainFrame() && NetProxy.enabled(MainActivity.this))
+                    Toast.makeText(MainActivity.this, "通过代理打不开 WhatsApp，请到设置里测试代理", Toast.LENGTH_LONG).show();
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
+                authTries = 0;
                 if (!startScriptSupported && url != null && url.startsWith("https://web.whatsapp.com")) view.evaluateJavascript(injectScript, null);
             }
         });
@@ -149,8 +190,12 @@ public class MainActivity extends Activity {
             }
         });
 
-        // 恢复上次的网页；恢复不出来（空白）就重新打开 WhatsApp
-        if (saved == null || web.restoreState(saved) == null || web.getUrl() == null) web.loadUrl(WA);
+        // 先把代理设好再打开网页；恢复上次的网页，恢复不出来（空白）就重新打开 WhatsApp
+        proxySig = NetProxy.signature(this);
+        NetProxy.apply(this, () -> {
+            netReady = true;
+            if (saved == null || web.restoreState(saved) == null || web.getUrl() == null) web.loadUrl(WA);
+        });
 
         if (!Prefs.configured(this)) {
             // 第一次打开：先去设置页填阿里云
@@ -281,9 +326,19 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
-        // 网页是空白的（被系统回收过等）：重新打开 WhatsApp
-        String u = web.getUrl();
-        if (u == null || u.isEmpty() || u.startsWith("about:")) web.loadUrl(WA);
+        String sig = NetProxy.signature(this);
+        if (!sig.equals(proxySig)) {
+            // 代理设置改过：换好网络再重新打开
+            proxySig = sig;
+            authTries = 0;
+            netReady = false;
+            web.stopLoading();
+            NetProxy.apply(this, () -> { netReady = true; web.loadUrl(WA); });
+        } else if (netReady) {
+            // 网页是空白的（被系统回收过等）：重新打开 WhatsApp
+            String u = web.getUrl();
+            if (u == null || u.isEmpty() || u.startsWith("about:")) web.loadUrl(WA);
+        }
         if (Prefs.configured(this)) {
             KeepAlive.start(this);
             // 新消息提醒要用通知权限（第一次填完设置返回时也会问到）

@@ -23,7 +23,10 @@ public class SettingsActivity extends Activity {
     private EditText key, ws;
     private RadioGroup region, model;
     private CheckBox numCheck, callVoice, callLog, bgNotify;
-    private RadioGroup voice;
+    private RadioGroup voice, proxyType;
+    private CheckBox proxyOn;
+    private EditText proxyHost, proxyPort, proxyUser, proxyPass;
+    private TextView proxyOut;
 
     private static final int GREEN = 0xFF00A884, INK = 0xFF111B21, SUB = 0xFF667781, BG = 0xFFF2F4F5, LINE = 0xFFE3E7EA;
 
@@ -143,6 +146,17 @@ public class SettingsActivity extends Activity {
         c2.addView(callVoice);
         callLog = new CheckBox(this);
         root.addView(c2);
+        // 这台手机能不能在 App 里直接打电话
+        String wv = "";
+        try { wv = androidx.webkit.WebViewCompat.getCurrentWebViewPackage(this).versionName; } catch (Throwable ignore) {}
+        boolean calls = MainActivity.callsSupported();
+        TextView callState = text(calls
+            ? "✅ 这台手机支持在 App 里直接打 WhatsApp 电话。带同传按阿里云计费，约 10 元/小时；打电话前选「改为直接拨打」就不翻译、不花钱。"
+            : "⚠ 这台手机暂时不能在 App 里打电话：网页组件版本 " + wv + "，需要 153 以上。可以到应用商店更新「Android System WebView」。",
+            13, calls ? 0xFF008069 : 0xFFE65100);
+        callState.setPadding(dp(6), dp(8), dp(6), 0);
+        root.addView(callState);
+
         // 通话记录放在外面，不用展开就能点到
         LinearLayout.LayoutParams tl3 = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
         tl3.topMargin = dp(10);
@@ -172,6 +186,42 @@ public class SettingsActivity extends Activity {
         bt.topMargin = dp(10);
         cn.addView(battery, bt);
         root.addView(cn);
+
+        // 网络代理（静态 IP）
+        LinearLayout cp = card();
+        root.addView(fold("网络代理（静态 IP）", "只影响本 App 里的 WhatsApp · 默认关闭", cp));
+        proxyOn = check("使用代理", "打开后，本 App 里的 WhatsApp 网页从代理的 IP 出去");
+        cp.addView(proxyOn);
+        proxyType = new RadioGroup(this);
+        proxyType.addView(radio(31, "HTTP（推荐，支持账号密码）"));
+        proxyType.addView(radio(32, "SOCKS5（只支持不带账号密码的）"));
+        cp.addView(proxyType);
+        cp.addView(label("代理地址"));
+        proxyHost = input("例如 123.45.67.89");
+        proxyHost.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        cp.addView(proxyHost);
+        cp.addView(label("端口"));
+        proxyPort = input("例如 8000");
+        proxyPort.setInputType(InputType.TYPE_CLASS_NUMBER);
+        cp.addView(proxyPort);
+        cp.addView(label("账号（没有就不填）"));
+        proxyUser = input("");
+        cp.addView(proxyUser);
+        cp.addView(label("密码"));
+        proxyPass = input("");
+        proxyPass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        proxyPass.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
+        cp.addView(proxyPass);
+        Button testProxy = button("保存并测试代理", false);
+        testProxy.setOnClickListener(v -> { save(); runProxyTest(); });
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
+        pl.topMargin = dp(10);
+        cp.addView(testProxy, pl);
+        proxyOut = text(NetProxy.supported() ? "" : "⚠ 这台手机的网页组件不支持代理设置", 13, SUB);
+        proxyOut.setPadding(0, dp(8), 0, 0);
+        cp.addView(proxyOut);
+        cp.addView(step("!", "静态 IP 要向代理服务商购买。通话的声音画面一般不走代理；手机上的官方 WhatsApp 不受影响。"));
+        root.addView(cp);
 
         // ③ 选项
         root.addView(section("选项", null));
@@ -232,6 +282,24 @@ public class SettingsActivity extends Activity {
         callLog.setChecked(Prefs.sp(this).getBoolean("callLog", true));
         String v = Prefs.sp(this).getString("aliVoice", "Tina");
         voice.check("clone".equals(v) ? 21 : ("Ethan".equals(v) ? 23 : 22));
+        proxyOn.setChecked(Prefs.sp(this).getBoolean("proxyOn", false));
+        proxyType.check(NetProxy.socks(this) ? 32 : 31);
+        proxyHost.setText(NetProxy.host(this));
+        proxyPort.setText(Prefs.sp(this).getString("proxyPort", ""));
+        proxyUser.setText(NetProxy.user(this));
+        proxyPass.setText(NetProxy.pass(this));
+    }
+
+    private void runProxyTest() {
+        proxyOut.setText("测试中…");
+        proxyOut.setTextColor(SUB);
+        AliClient.POOL.execute(() -> {
+            String r = NetProxy.test(getApplicationContext());
+            runOnUiThread(() -> {
+                proxyOut.setText(r);
+                proxyOut.setTextColor(r.startsWith("✅") ? 0xFF008069 : 0xFFD9534F);
+            });
+        });
     }
 
     private void save() {
@@ -245,6 +313,12 @@ public class SettingsActivity extends Activity {
             .putBoolean("interpSpeakCust", callVoice.isChecked())
             .putBoolean("bgNotify", bgNotify.isChecked())
             .putBoolean("callLog", callLog.isChecked())
+            .putBoolean("proxyOn", proxyOn.isChecked())
+            .putBoolean("proxySocks", proxyType.getCheckedRadioButtonId() == 32)
+            .putString("proxyHost", proxyHost.getText().toString().trim())
+            .putString("proxyPort", proxyPort.getText().toString().trim())
+            .putString("proxyUser", proxyUser.getText().toString().trim())
+            .putString("proxyPass", proxyPass.getText().toString())
             .putString("aliVoice", voice.getCheckedRadioButtonId() == 21 ? "clone" : (voice.getCheckedRadioButtonId() == 23 ? "Ethan" : "Tina"))
             .apply();
     }
