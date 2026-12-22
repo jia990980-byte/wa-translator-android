@@ -23,7 +23,7 @@ html.wat-mobile.wat-chat-open [data-wat-pane="rdrawer"] { position: absolute !im
 html.wat-mobile.wat-chat-open [data-wat-pane="rdrawer"] > * { width: 100% !important; max-width: none !important; }
 
 /* ---------- 聊天气泡：最宽占屏幕八成，客户靠左、你靠右，一眼分得开 ---------- */
-html.wat-mobile #main [role="row"] > * > * > * > * > div { max-width: 80% !important; }
+html.wat-mobile #main [role="row"] > * > * > * > * > div:not(:has(img, video, canvas)) { max-width: 80% !important; }
 
 /* ---------- 左侧图标栏 → 底部导航栏（和手机 WhatsApp 一样） ---------- */
 html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] {
