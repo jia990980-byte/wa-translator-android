@@ -29,6 +29,30 @@
   def(Navigator.prototype, "platform", "Win32");
   def(Navigator.prototype, "vendor", "Google Inc.");
   def(Navigator.prototype, "maxTouchPoints", 0);
+  // ---------- App 退到后台 ----------
+  // 网页内核一旦认为自己“看不见了”，约 5 分钟后会把整页冻住、收不到消息。所以 App 让内核一直当作看得见，
+  // 这里再单独告诉 WhatsApp「现在没人在看」：后台收到的消息不会标成已读，你也不会一直显示在线
+  if (window.WatNative) {
+    var away = false;
+    try { away = !!window.WatNative.appHidden(); } catch (e) {}
+    var proto = Document.prototype;
+    var fake = function (key, val) {
+      var real = Object.getOwnPropertyDescriptor(proto, key);
+      if (!real) return;
+      try { Object.defineProperty(proto, key, { get: function () { return away ? val : real.get.call(this); }, configurable: true, enumerable: true }); } catch (e) {}
+    };
+    fake("visibilityState", "hidden"); fake("webkitVisibilityState", "hidden");
+    fake("hidden", true); fake("webkitHidden", true);
+    var hasFocus = proto.hasFocus;
+    proto.hasFocus = function () { return away ? false : hasFocus.call(this); };
+    window.__watHidden = function (h) {
+      h = !!h;
+      if (h === away) return;
+      away = h;
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event(h ? "blur" : "focus"));
+    };
+  }
   // 安卓内嵌浏览器没有「通知」接口：补一个，WhatsApp 发的新消息通知转给手机通知栏（App 会翻成中文）
   if (window.WatNative || typeof window.Notification === "undefined") {
     var seq = 0, live = {};

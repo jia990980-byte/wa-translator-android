@@ -54,6 +54,8 @@ public class MainActivity extends Activity {
     static volatile boolean callsOk;
     /** 主界面正开在前台（新消息用横幅提醒，不用手机弹窗） */
     static volatile boolean foreground;
+    /** 主界面看不看得见（给网页用） */
+    static volatile boolean visible;
 
     /** 打电话要用到浏览器的「跨域隔离」能力：安卓网页组件 153 起，允许 App 给信任的网站单独打开 */
     static boolean callsSupported() {
@@ -71,7 +73,14 @@ public class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         // 只有测试脚本用 adb 带 wat_debug 参数启动时，才允许连进来调试网页（平时关闭）
         if (getIntent() != null && getIntent().getBooleanExtra("wat_debug", false)) WebView.setWebContentsDebuggingEnabled(true);
-        web = new WebView(this);
+        web = new WebView(this) {
+            // 退到后台、锁屏时不告诉网页内核“看不见了”（否则约 5 分钟后网页被冻住，收不到消息）。
+            // WhatsApp 那边另外告诉它没人在看（spoof.js 的 __watHidden），不会标成已读
+            @Override
+            protected void onWindowVisibilityChanged(int v) {
+                super.onWindowVisibilityChanged(Prefs.sp(getContext()).getBoolean("bgNotify", true) ? VISIBLE : v);
+            }
+        };
         setContentView(web);
 
         WebSettings s = web.getSettings();
@@ -388,6 +397,23 @@ public class MainActivity extends Activity {
         // 通话中切到后台也不暂停网页（不然通话会断）
         foreground = false;
         super.onPause();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        setSeen(true);
+    }
+
+    @Override
+    protected void onStop() {
+        setSeen(false);
+        super.onStop();
+    }
+
+    private void setSeen(boolean seen) {
+        visible = seen;
+        if (!webGone) web.evaluateJavascript("window.__watHidden && window.__watHidden(" + !seen + ")", null);
     }
 
     @Override
