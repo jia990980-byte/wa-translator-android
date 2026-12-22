@@ -43,7 +43,7 @@
         <activity
             android:name=".CallsActivity"
             android:label="通话记录"
-            android:theme="@android:style/Theme.Material.Light"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
             android:exported="false" />
 
         <!-- 在 WhatsApp 里长按语音 → 分享 → 选这个 App：转成文字再翻成中文 -->

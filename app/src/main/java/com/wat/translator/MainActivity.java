@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> fileCb;
     private PermissionRequest pendingPerm;
     private String injectScript = "";
-    private boolean startScriptSupported;
+    private boolean startScriptSupported, askedNotif;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -156,9 +156,6 @@ public class MainActivity extends Activity {
             // 第一次打开：先去设置页填阿里云
             startActivity(new Intent(this, SettingsActivity.class));
             Toast.makeText(this, "先填写阿里云 Key 和业务空间 ID，测试成功后返回", Toast.LENGTH_LONG).show();
-        } else if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            // 新消息提醒要用通知
-            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 77);
         }
         openFromNotif(getIntent());
     }
@@ -287,7 +284,14 @@ public class MainActivity extends Activity {
         // 网页是空白的（被系统回收过等）：重新打开 WhatsApp
         String u = web.getUrl();
         if (u == null || u.isEmpty() || u.startsWith("about:")) web.loadUrl(WA);
-        if (Prefs.configured(this)) KeepAlive.start(this);
+        if (Prefs.configured(this)) {
+            KeepAlive.start(this);
+            // 新消息提醒要用通知权限（第一次填完设置返回时也会问到）
+            if (!askedNotif && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                askedNotif = true;
+                requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 77);
+            }
+        }
         bridge.notifySettingsChanged();
     }
 
@@ -305,6 +309,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (!isChangingConfigurations()) KeepAlive.lost(getApplicationContext());
         bridge.closeAll();
         web.destroy();
         super.onDestroy();

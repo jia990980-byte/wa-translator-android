@@ -119,8 +119,8 @@ public class InterpService extends Service {
                 String msg;
                 try {
                     JSONObject sum = Bridge.summarizeCall(c, id);
-                    String need = sum.optString("need", ""), price = sum.optString("price", ""), todo = sum.optString("todo", "");
-                    msg = (need.isEmpty() ? "" : "客户要：" + need + "\n") + (price.isEmpty() ? "" : "价格：" + price + "\n") + (todo.isEmpty() ? "" : "要做的：" + todo);
+                    String need = sum.optString("need", ""), qty = sum.optString("qty", ""), price = sum.optString("price", ""), todo = sum.optString("todo", "");
+                    msg = (need.isEmpty() ? "" : "客户要：" + need + "\n") + (qty.isEmpty() ? "" : "数量：" + qty + "\n") + (price.isEmpty() ? "" : "价格：" + price + "\n") + (todo.isEmpty() ? "" : "要做的：" + todo);
                 } catch (Exception e) {
                     msg = "总结没生成（" + e.getMessage() + "），可以在通话记录里点「重新总结」";
                 }

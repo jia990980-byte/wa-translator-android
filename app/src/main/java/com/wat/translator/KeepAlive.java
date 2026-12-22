@@ -17,6 +17,8 @@ import android.os.IBinder;
  */
 public class KeepAlive extends Service {
     static final String CH = "keep";
+    private static final int ID_ON = 8, ID_LOST = 7;
+    private static boolean on;
 
     static void start(Context c) {
         if (!Prefs.sp(c).getBoolean("bgNotify", true)) { stop(c); return; }
@@ -26,7 +28,28 @@ public class KeepAlive extends Service {
         } catch (Exception ignored) {} // 后台时不让启动：下次打开 App 再启动
     }
 
-    static void stop(Context c) { c.stopService(new Intent(c, KeepAlive.class)); }
+    static void stop(Context c) { on = false; c.stopService(new Intent(c, KeepAlive.class)); }
+
+    /** 主界面被划掉或被系统关掉：网页没了，收不到消息了。停掉常驻通知，并提醒用户重新打开 */
+    static void lost(Context c) {
+        if (!on) return;
+        stop(c);
+        MsgNotify.channel(c);
+        PendingIntent pi = PendingIntent.getActivity(c, 4, new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, MsgNotify.CH) : new Notification.Builder(c);
+        b.setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle("新消息提醒已停止")
+            .setContentText("App 被关掉了，点这里重新打开，继续接收客户消息")
+            .setAutoCancel(true)
+            .setContentIntent(pi);
+        try { ((NotificationManager) c.getSystemService(NOTIFICATION_SERVICE)).notify(ID_LOST, b.build()); } catch (Exception ignored) {}
+    }
+
+    @Override
+    public void onTaskRemoved(Intent root) {
+        lost(getApplicationContext());
+        super.onTaskRemoved(root);
+    }
 
     @Override public IBinder onBind(Intent i) { return null; }
 
@@ -34,7 +57,7 @@ public class KeepAlive extends Service {
     public int onStartCommand(Intent i, int flags, int startId) {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CH) == null) {
-            NotificationChannel ch = new NotificationChannel(CH, "后台接收消息", NotificationManager.IMPORTANCE_MIN);
+            NotificationChannel ch = new NotificationChannel(CH, "后台接收消息", NotificationManager.IMPORTANCE_LOW);
             ch.setShowBadge(false);
             nm.createNotificationChannel(ch);
         }
@@ -47,11 +70,14 @@ public class KeepAlive extends Service {
             .setContentIntent(pi);
         Notification n = b.build();
         try {
-            if (Build.VERSION.SDK_INT >= 29) startForeground(8, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
-            else startForeground(8, n);
+            if (Build.VERSION.SDK_INT >= 29) startForeground(ID_ON, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            else startForeground(ID_ON, n);
+            on = true;
+            nm.cancel(ID_LOST);
         } catch (Exception e) {
             stopSelf();
         }
-        return START_STICKY;
+        // 进程被杀后不要自己复活：那时网页不在，挂着「正在接收」是假的
+        return START_NOT_STICKY;
     }
 }

@@ -3,6 +3,7 @@ package com.wat.translator;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
@@ -131,9 +132,6 @@ public class SettingsActivity extends Activity {
         c2.addView(tryIt, tl2);
         Button logs = button("查看通话记录（双语字幕 + AI 总结）", false);
         logs.setOnClickListener(v -> startActivity(new Intent(this, CallsActivity.class)));
-        LinearLayout.LayoutParams tl3 = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
-        tl3.topMargin = dp(8);
-        c2.addView(logs, tl3);
         c2.addView(divider());
         c2.addView(label("念给客户听的声音"));
         voice = new RadioGroup(this);
@@ -145,15 +143,25 @@ public class SettingsActivity extends Activity {
         c2.addView(callVoice);
         callLog = new CheckBox(this);
         root.addView(c2);
+        // 通话记录放在外面，不用展开就能点到
+        LinearLayout.LayoutParams tl3 = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
+        tl3.topMargin = dp(10);
+        root.addView(logs, tl3);
 
         // 新消息提醒
-        root.addView(section("新消息提醒", "App 在后台时，客户发来消息也会提醒，并翻成中文"));
         LinearLayout cn = card();
+        root.addView(fold("新消息提醒", "App 在后台时也提醒，并翻成中文", cn));
         bgNotify = check("后台接收消息提醒", "通知栏会有一条常驻的小通知，保证 App 不被系统关掉");
         cn.addView(bgNotify);
         cn.addView(step("!", "荣耀/华为手机还要允许后台运行：点下面按钮选「允许」；再到 手机设置 → 应用 → 应用启动管理 → 找到 WA翻译助手 → 关掉「自动管理」，把三个开关都打开。"));
+        cn.addView(step("!", "清理后台时不要把本 App 划掉，划掉就收不到提醒了（可以在最近任务里把它锁住）。"));
         Button battery = button("允许后台运行", false);
         battery.setOnClickListener(v -> {
+            // 通知本身被关掉了：先带去打开通知
+            android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) {
+                try { startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); return; } catch (Exception ignored) {}
+            }
             try {
                 startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + getPackageName())));
             } catch (Exception e) {

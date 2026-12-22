@@ -54,7 +54,7 @@
     const box = $("detail");
     box.textContent = "";
     const rec = logs.find((x) => x.id === current);
-    if (!rec) { box.append(el("div", "empty", logs.length ? "在左边选一次通话" : "还没有通话记录。用语音同传打一次电话后，这里会出现记录。")); return; }
+    if (!rec) { box.append(el("div", "empty", logs.length ? "在上面选一次通话" : "还没有通话记录。用通话同传打一次电话后，这里会出现记录。")); return; }
 
     const head = el("div", "head");
     head.append(el("h2", null, title(rec)), el("span", "muted", fmtTime(rec.start) + " · " + fmtDur(rec.start, rec.end || rec.start)));
@@ -81,17 +81,9 @@
     copy.type = "button";
     copy.disabled = !rec.summary;
     copy.addEventListener("click", async () => { await navigator.clipboard.writeText(title(rec) + "\n" + summaryText(rec)); toast("已复制总结"); });
-    const exp = el("button", null, "导出全文");
+    const exp = el("button", null, "分享全文");
     exp.type = "button";
-    exp.addEventListener("click", () => {
-      const blob = new Blob([fullText(rec)], { type: "text/plain;charset=utf-8" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      const d = new Date(rec.start);
-      a.download = "通话记录_" + (rec.name || rec.pn || "客户").replace(/[\\/:*?"<>|]/g, "") + "_" + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "_" + pad(d.getHours()) + pad(d.getMinutes()) + ".txt";
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    });
+    exp.addEventListener("click", () => { window.WatShare.share(fullText(rec)); });
     const redo = el("button", null, "重新总结");
     redo.type = "button";
     redo.addEventListener("click", () => {

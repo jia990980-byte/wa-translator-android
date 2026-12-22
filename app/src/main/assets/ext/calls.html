@@ -40,16 +40,23 @@
   .empty { padding: 40px 20px; text-align: center; color: var(--muted); }
   #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #111b21; color: #fff; padding: 8px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   #toast.show { opacity: .95; }
+  /* 手机：标题由 App 顶栏显示；卡片占满宽度；四个按钮排两行两列 */
+  header h1 { display: none; }
+  header { padding: 12px 16px; }
+  main { padding: 0 12px 24px; gap: 12px; }
+  #list { max-width: none; flex-basis: 100%; }
+  #detail { flex-basis: 100%; padding: 16px; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; }
 </style>
 </head>
 <body>
 <header>
   <h1>通话记录</h1>
-  <span class="muted">每次语音同传通话的双语字幕和 AI 总结。只保存在这台电脑上，最多保留最近 200 次。</span>
+  <span class="muted">每次通话同传的双语字幕和 AI 总结。只保存在这台手机上，最多保留最近 100 次。</span>
 </header>
 <main>
   <nav id="list" aria-label="通话列表"></nav>
-  <section id="detail"><div class="empty">还没有通话记录。用语音同传打一次电话后，这里会出现记录。</div></section>
+  <section id="detail"><div class="empty">还没有通话记录。用通话同传打一次电话后，这里会出现记录。</div></section>
 </main>
 <div id="toast" role="status"></div>
 <script src="calls.js"></script>
