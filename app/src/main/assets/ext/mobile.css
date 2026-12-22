@@ -18,6 +18,8 @@ html.wat-mobile.wat-rail-hidden [data-wat-pane="rail"] { display: none !importan
 }
 html.wat-chat-open .wat-rail-tab, html.wat-login .wat-rail-tab { display: none; }
 html.wat-mobile.wat-chat-open [data-wat-sep] { display: none !important; }
+html.wat-mobile [data-wat-drawer] { left: 0 !important; right: auto !important; width: 100vw !important; max-width: 100vw !important; min-width: 0 !important; }
+html.wat-mobile [data-wat-drawer] > * { width: 100% !important; max-width: none !important; min-width: 0 !important; }
 html.wat-mobile.wat-chat-open [data-wat-pane="chat"] { overflow: hidden !important; }
 html.wat-mobile.wat-chat-open #main { width: 100% !important; max-width: 100vw !important; min-width: 0 !important; }
 /* 诊断文字 */

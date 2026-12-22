@@ -275,6 +275,30 @@
     });
   }
   setInterval(function () { if (chatOpen) hideThinLines(); }, 2500);
+
+  // ---------- 滑出来的抽屉（已归档、新聊天、个人资料、设置、客户资料…）铺满整屏 ----------
+  function fixDrawers() {
+    var root = document.querySelector("[data-wat-panes]");
+    if (!root) return;
+    var H = window.innerHeight, W = window.innerWidth;
+    var q = [[root, 0]];
+    while (q.length) {
+      var it = q.shift(), e = it[0], d = it[1];
+      for (var i = 0; i < e.children.length; i++) {
+        var k = e.children[i];
+        if (k.id === "side" || k.id === "main" || k.tagName === "SCRIPT" || k.tagName === "STYLE") continue;
+        if (d + 1 <= 7) q.push([k, d + 1]);
+        if (k.dataset.watDrawer) continue;
+        var cs = getComputedStyle(k);
+        if (cs.position !== "absolute" && cs.position !== "fixed") continue;
+        var r = k.getBoundingClientRect();
+        if (r.height < H * 0.6 || r.width <= 3 || r.width >= W - 2) continue;
+        if (k.hasAttribute("data-wat-pane") || k.querySelector("#side") || k.querySelector("#main") || k.querySelector("[data-wat-pane]")) continue;
+        k.dataset.watDrawer = "1";
+      }
+    }
+  }
+  setInterval(fixDrawers, 600);
   // 诊断：记下聊天窗口打开时的排版
   function snapshot() {
     var out = [];

@@ -36,7 +36,7 @@ import java.util.List;
 public class MainActivity extends Activity {
     private static final String WA = "https://web.whatsapp.com/";
     // WhatsApp 网页版只给电脑浏览器用，所以告诉它这是电脑上的 Chrome
-    private static final String UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+    private static final String UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
     private static final int REQ_FILE = 41, REQ_PERM = 42;
 
     private WebView web;
@@ -142,7 +142,7 @@ public class MainActivity extends Activity {
         String shim = asset("ext/shim.js");
         String content = asset("ext/content.js");
         String css = asset("ext/content.css") + "\n" + asset("ext/mobile.css");
-        return "(function(){ if (window.__watPageHook) return; window.__watPageHook = true;\n" + pageHook + "\n})();\n"
+        return asset("ext/spoof.js") + "\n" + "(function(){ if (window.__watPageHook) return; window.__watPageHook = true;\n" + pageHook + "\n})();\n"
             + "(function(){\n"
             + "  function go(){ if (window.__watContent) return; window.__watContent = true;\n"
             + "    var st = document.createElement('style'); st.id = 'wat-style'; st.textContent = " + JSONObject.quote(css) + ";\n"
