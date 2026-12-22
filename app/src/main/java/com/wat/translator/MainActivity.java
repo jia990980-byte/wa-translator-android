@@ -41,6 +41,8 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE = 41, REQ_PERM = 42;
 
     private WebView web;
+
+    private boolean webGone;
     private Bridge bridge;
     private ValueCallback<Uri[]> fileCb;
     private PermissionRequest pendingPerm;
@@ -139,6 +141,17 @@ public class MainActivity extends Activity {
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 if (!startScriptSupported && url != null && url.startsWith("https://web.whatsapp.com")) view.evaluateJavascript(injectScript, null);
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+                // 网页内核崩溃或被系统回收（内存紧张时会发生）：不处理整个 App 会闪退。重建界面，自动回到 WhatsApp
+                webGone = true;
+                if (view.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) view.getParent()).removeView(view);
+                view.destroy();
+                Toast.makeText(MainActivity.this, "手机内存不够，网页被系统关掉了，正在重新打开", Toast.LENGTH_LONG).show();
+                recreate();
+                return true;
             }
 
             @Override
@@ -359,14 +372,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle out) {
         super.onSaveInstanceState(out);
-        web.saveState(out);
+        if (!webGone) web.saveState(out);
     }
 
     @Override
     protected void onDestroy() {
         if (!isChangingConfigurations()) KeepAlive.lost(getApplicationContext());
         bridge.closeAll();
-        web.destroy();
+        if (!webGone) web.destroy();
         super.onDestroy();
     }
 }

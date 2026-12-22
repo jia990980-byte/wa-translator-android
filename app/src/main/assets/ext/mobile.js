@@ -278,7 +278,7 @@
     if (rd) {
       var open = root.classList.contains("three") || rd.innerHTML.length > 300;
       if (open !== rd.hasAttribute("data-wat-open")) {
-        if (open) rd.setAttribute("data-wat-open", "1"); else { rd.removeAttribute("data-wat-open"); dropAutoFocus(); }
+        if (open) rd.setAttribute("data-wat-open", "1"); else rd.removeAttribute("data-wat-open");
         html.classList.toggle("wat-rd-open", open);
       }
     }
@@ -289,26 +289,35 @@
   }
 
   // ---------- 聊天窗口打开 / 回到列表：WhatsApp 打开聊天时才有 #main ----------
-  var chatOpen = false, lastFooterTouch = 0, lastTitleSeen = "";
-  document.addEventListener("touchstart", function (e) { if (e.target && e.target.closest && e.target.closest("#main footer")) lastFooterTouch = Date.now(); }, true);
+  var chatOpen = false;
   function chatTitleNow() {
     var h = document.querySelector("#main header");
     var sp = h && (h.querySelector("span[dir='auto']") || h.querySelector("span[title]"));
     return sp ? (sp.textContent || "").trim() : "";
   }
-  function dropAutoFocus() {
-    // 只收起 WhatsApp 自己放进去的光标；你刚点过输入框就不动
-    var started = Date.now();
-    [200, 600, 1200, 2000, 3000, 4500].forEach(function (ms) {
-      setTimeout(function () {
-        var a = document.activeElement;
-        if (a && a.isContentEditable && a.closest("#main footer") && lastFooterTouch < started) {
-          a.blur();
-          if (N && N.hideKeyboard) N.hideKeyboard();
-        }
-      }, ms);
-    });
+  // ---------- 键盘：只有你点了输入框才弹 ----------
+  // WhatsApp 网页版打开聊天时会自己把光标放进输入框。以前是事后取消光标、收键盘，网页又放回去，键盘就一下一下闪。
+  // 现在改成：没点过的输入框标上 inputmode=none（有光标也不弹键盘），你点了才去掉，之后不再干预。
+  var BOX = '#main footer [contenteditable="true"]';
+  var kbChat = null;   // 你点过输入框的那个聊天
+  function kbAllowed() { var t = chatTitleNow(); return kbChat !== null && (!t || t === kbChat); }
+  function guardBox(box) {
+    if (!box) return;
+    if (kbAllowed()) box.removeAttribute("inputmode");
+    else if (box.getAttribute("inputmode") !== "none") box.setAttribute("inputmode", "none");
   }
+  document.addEventListener("focusin", function (e) {
+    if (e.target && e.target.matches && e.target.matches(BOX)) guardBox(e.target);
+  }, true);
+  document.addEventListener("touchstart", function (e) {
+    var box = document.querySelector(BOX), p = e.touches && e.touches[0];
+    if (!box || !p) return;
+    var r = box.getBoundingClientRect();
+    // 输入框上面盖着「输入消息」几个字，所以按点到的位置判断
+    if (p.clientX < r.left - 8 || p.clientX > r.right + 8 || p.clientY < r.top - 14 || p.clientY > r.bottom + 14) return;
+    kbChat = chatTitleNow();
+    box.removeAttribute("inputmode");
+  }, true);
   function emojiPanelOpen() {
     return Array.prototype.some.call(document.querySelectorAll("input"), function (x) {
       return x.getBoundingClientRect().width > 0 && /表情|emoji/i.test((x.placeholder || "") + (x.getAttribute("aria-label") || ""));
@@ -317,9 +326,9 @@
   function syncChat() {
     var v = !!document.getElementById("main");
     if (v !== chatOpen) { chatOpen = v; html.classList.toggle("wat-chat-open", v); }
-    var t = v ? chatTitleNow() : "";
-    if (t && t !== lastTitleSeen) dropAutoFocus();
-    lastTitleSeen = t;
+    if (!v) { kbChat = null; return; }
+    var box = document.querySelector(BOX);
+    if (box && document.activeElement !== box) guardBox(box);
   }
 
   // 消息两边的大边距（电脑大屏用的 57/62px）改小：客户消息贴左、你的消息贴右
@@ -364,12 +373,28 @@
       }
     });
   }
+  // 图片、视频原来按电脑屏幕排（常常 330 见方），手机上限制在屏宽七成、屏高四分之一左右
+  function shrinkMedia(row) {
+    var list = row.querySelectorAll('div[style*="width"][style*="height"]');
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i], w = parseFloat(e.style.width), h = parseFloat(e.style.height);
+      if (!(w >= 150 && h >= 80) || e.dataset.watSmall === w + "x" + h) continue;
+      if (e.parentElement.closest("[data-wat-small]")) continue;
+      e.dataset.watSmall = w + "x" + h;
+      // 0.92 是整条消息的缩小比例（mobile.css），这里按最后看到的大小来算
+      var k = Math.min(1, window.innerWidth * 0.7 / (w * 0.92), screen.height * 0.26 / (h * 0.92));
+      if (k < 1) e.style.setProperty("zoom", k.toFixed(3), "important");
+      else e.style.removeProperty("zoom");
+    }
+  }
   function tidyChat() {
     var m = document.getElementById("main");
     if (!m) return;
     compactHeader(m);
+    var name = m.querySelector("header span[dir='auto']");
+    if (name && !name.dataset.watName) name.dataset.watName = "1";
     var rows = m.querySelectorAll('[role="row"]');
-    for (var i = 0; i < rows.length; i++) slimRow(rows[i]);
+    for (var i = 0; i < rows.length; i++) { slimRow(rows[i]); shrinkMedia(rows[i]); }
   }
 
   // 打开着的抽屉/资料页：找它左上角的「返回/关闭」按钮
@@ -621,6 +646,7 @@
       if (!t) { if (meta) meta.remove(); continue; }
       var text = t.country + " " + weekday(t.tz) + " " + t.time;
       if (!meta) { meta = document.createElement("span"); meta.className = "wat-row-meta"; holder.appendChild(meta); }
+      if (!holder.dataset.watHolder) holder.dataset.watHolder = "1";
       if (meta.textContent !== text) meta.textContent = text;
       meta.classList.toggle("wat-night", !!t.night);
     }

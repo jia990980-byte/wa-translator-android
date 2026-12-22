@@ -92,7 +92,10 @@ html.wat-mobile #main header button[aria-label="Add to list"] { border: 0 !impor
 .wat-diag { font: 10.5px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-all; background: #fff; border-radius: 12px; padding: 10px; margin: 8px 0 0; color: #111b21; }
 
 /* 聊天列表：客户国家 + 当地时间（名字后面一行小字） */
-.wat-row-meta { margin-left: 6px; font-size: 12.5px; color: #8696a0; white-space: nowrap; font-weight: 400; flex: 0 0 auto; letter-spacing: 0.1px; }
+/* 名字单独占一行，国家和当地时间放到名字下面的小字，不再挤掉名字 */
+html.wat-mobile [data-wat-holder] { flex-wrap: wrap !important; }
+html.wat-mobile [data-wat-holder] > span[dir="auto"], html.wat-mobile [data-wat-holder] > span[title] { font-size: 15.5px !important; }
+.wat-row-meta { flex: 0 0 100%; order: 9; margin: 0; font-size: 11px; line-height: 13px; color: #8696a0; white-space: nowrap; font-weight: 400; }
 .wat-row-meta.wat-night { color: #d9730d; }
 
 /* 弹出框、同传窗口不超出屏幕 */
@@ -288,3 +291,18 @@ html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] [data-wat-nav] button
 html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] [data-wat-nav] [role="button"]:active { background: #e4f5ef !important; }
 html.wat-mobile .wat-fab { background: linear-gradient(140deg, #17b696, #0c3d36) !important; border: 2.5px solid #fff; box-shadow: 0 5px 14px rgba(12, 61, 54, 0.34) !important; }
 html.wat-mobile .wat-fab.wat-off { background: #8a9c98 !important; }
+
+/* ---------- 键盘弹出后剩下的高度不到 512（WhatsApp 网页版的最小高度）时，输入框会被顶到键盘后面：取消最小高度 ---------- */
+html.wat-mobile:not(.wat-login) [data-wat-root],
+html.wat-mobile:not(.wat-login) .two,
+html.wat-mobile:not(.wat-login) .three { min-height: 0 !important; height: 100% !important; top: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important; }
+
+/* ---------- 聊天记录整体缩小一号（图片、视频在 mobile.js 里另外缩） ---------- */
+html.wat-mobile #main [role="row"] { zoom: 0.92; }
+
+/* ---------- 聊天顶部：图标收窄，名字优先，长名字换成两行 ---------- */
+html.wat-mobile #main header { padding-left: 4px !important; padding-right: 0 !important; }
+html.wat-mobile #main header > :last-child, html.wat-mobile #main header > :last-child div { gap: 0 !important; }
+html.wat-mobile #main header > :last-child button,
+html.wat-mobile #main header > :last-child [role="button"] { min-width: 0 !important; margin: 0 !important; padding-left: 5px !important; padding-right: 5px !important; }
+html.wat-mobile #main header [data-wat-name] { display: -webkit-box !important; -webkit-box-orient: vertical !important; -webkit-line-clamp: 2 !important; white-space: normal !important; overflow: hidden !important; word-break: break-word !important; font-size: 15px !important; line-height: 18px !important; }
