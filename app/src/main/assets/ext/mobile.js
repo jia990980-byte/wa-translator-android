@@ -479,11 +479,17 @@
       document.body.appendChild(mk);
     }
   }, 1500);
-  document.addEventListener("click", function (e) {
-    if (!html.classList.contains("wat-more-open")) return;
-    var rail = document.querySelector('[data-wat-pane="rail"]');
-    if (!rail || !rail.contains(e.target)) setMore(false);
-  }, true);
+  // 抽屉打开时点外面：只收起抽屉，不让这一下点到后面的聊天
+  ["pointerdown", "mousedown", "click", "touchstart"].forEach(function (ev) {
+    document.addEventListener(ev, function (e) {
+      if (!html.classList.contains("wat-more-open")) return;
+      var rail = document.querySelector('[data-wat-pane="rail"]');
+      if (rail && rail.contains(e.target)) return;
+      if (e.target.closest && e.target.closest(".wat-menu-btn")) return;
+      e.preventDefault(); e.stopPropagation();
+      if (ev === "click") setMore(false);
+    }, true);
+  });
 
   // 列表顶上的「开启后台同步」提示条：App 用不上，自动关掉
   setInterval(function () {

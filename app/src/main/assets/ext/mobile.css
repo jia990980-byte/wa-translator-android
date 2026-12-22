@@ -35,18 +35,23 @@ html.wat-mobile #main [role="row"] > * > * > * > * > div:not(:has(img, video, ca
 html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] {
   display: flex !important; position: fixed !important; left: 0 !important; top: 0 !important; bottom: 0 !important; right: auto !important;
   width: 236px !important; min-width: 0 !important; height: 100% !important; z-index: 3000 !important;
-  background: #fff !important; border: none !important; box-shadow: 4px 0 24px rgba(11, 20, 26, 0.18) !important;
+  background: #fff !important; border: none !important; box-shadow: none !important;
+  flex-direction: column !important; justify-content: flex-start !important; align-items: stretch !important;
   padding: calc(14px + env(safe-area-inset-top)) 0 env(safe-area-inset-bottom) !important; box-sizing: border-box !important;
   transform: translateX(-110%); transition: transform 0.2s ease-out !important; border-radius: 0 18px 18px 0 !important;
 }
-html.wat-mobile.wat-more-open:not(.wat-chat-open) [data-wat-pane="rail"] { transform: translateX(0); }
+html.wat-mobile.wat-more-open:not(.wat-chat-open) [data-wat-pane="rail"] { transform: translateX(0); box-shadow: 0 0 0 100vmax rgba(11, 20, 26, 0.32), 4px 0 24px rgba(11, 20, 26, 0.18) !important; }
+html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] [data-wat-nav] div:has(button),
+html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] [data-wat-nav] span:has(button),
+html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] [data-wat-nav] div:has([role="button"]),
+html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] [data-wat-nav] span:has([role="button"]) { width: 100% !important; height: auto !important; justify-content: flex-start !important; }
 html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] > div { flex-direction: column !important; width: 100% !important; height: auto !important; padding: 0 10px !important; align-items: stretch !important; justify-content: flex-start !important; overflow-y: auto !important; }
 html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] > div > div,
 html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] > div > div > div { display: contents !important; }
 html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] > div > div > div > div { margin: 0 !important; padding: 0 !important; }
 html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] > div > div > div > div:empty,
 html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] hr { display: none !important; }
-html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] [data-wat-nav] { display: flex !important; width: 100% !important; margin: 1px 0 !important; }
+html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] [data-wat-nav] { display: flex !important; width: 100% !important; height: auto !important; margin: 1px 0 !important; }
 html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] [data-wat-nav] button,
 html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] [data-wat-nav] [role="button"] {
   width: 100% !important; height: 50px !important; display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: flex-start !important;
@@ -54,7 +59,7 @@ html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] [data-wat-nav] [role=
 }
 html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] [data-wat-nav] button::after,
 html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] [data-wat-nav] [role="button"]::after {
-  content: attr(aria-label); font-size: 15.5px; color: #111b21; white-space: nowrap; font-family: system-ui, -apple-system, "PingFang SC", sans-serif;
+  content: attr(aria-label); position: static !important; font-size: 15.5px; color: #111b21; white-space: nowrap; font-family: system-ui, -apple-system, "PingFang SC", sans-serif;
 }
 .wat-drawer-title { display: none; }
 html.wat-mobile:not(.wat-chat-open) .wat-drawer-title { display: block; font-size: 13px; color: #667781; padding: 6px 14px 10px; order: -1; }
@@ -68,7 +73,7 @@ html.wat-mobile:not(.wat-chat-open):not(.wat-layer-open):not(.wl-on) .wat-menu-b
 .wat-menu-btn:active { background: rgba(11, 20, 26, 0.08) !important; }
 html.wat-mobile:not(.wat-chat-open):not(.wat-layer-open) [data-wat-pane="list"] header:first-of-type { padding-left: 52px !important; }
 .wat-drawer-mask { display: none; }
-html.wat-mobile.wat-more-open:not(.wat-chat-open) .wat-drawer-mask { display: block; position: fixed; inset: 0; z-index: 2990; background: rgba(11, 20, 26, 0.32); animation: wat-fade 0.15s ease-out; }
+
 
 /* ---------- 聊天页顶部：名字占剩下的宽度，右边按钮挨紧，标签按钮只留图标 ---------- */
 html.wat-mobile #main header { padding-left: 4px !important; padding-right: 2px !important; }
