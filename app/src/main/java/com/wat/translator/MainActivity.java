@@ -364,9 +364,23 @@ public class MainActivity extends Activity {
             if (!askedNotif && Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 askedNotif = true;
                 requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 77);
+            } else {
+                askBackground();
             }
         }
         bridge.notifySettingsChanged();
+    }
+
+    /** 手机默认会暂停后台的 App，锁屏就收不到消息：提醒用户去放开（只问一次） */
+    private void askBackground() {
+        if (!Prefs.sp(this).getBoolean("bgNotify", true) || Prefs.sp(this).getBoolean("askedBg", false)) return;
+        Prefs.sp(this).edit().putBoolean("askedBg", true).apply();
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("让锁屏时也能收到消息")
+            .setMessage("手机默认会暂停后台的 App，锁屏或切到别的 App 时就收不到客户消息。\n\n要在手机里放开两个地方，点「去设置」，照着 ①② 两个按钮做一遍就行。")
+            .setPositiveButton("去设置", (d, w) -> startActivity(new Intent(this, SettingsActivity.class).putExtra("openNotify", true)))
+            .setNegativeButton("以后再说", null)
+            .show();
     }
 
     @Override

@@ -28,7 +28,9 @@ public class SettingsActivity extends Activity {
     private TextView testOut, a11yState;
     private EditText key, ws;
     private RadioGroup region, model;
-    private CompoundButton numCheck, callVoice, callLog, bgNotify;
+    private CompoundButton numCheck, callVoice, callLog, bgNotify, wakeLock;
+    private Button battery;
+    private TextView health;
     private RadioGroup voice, proxyType;
     private CompoundButton proxyOn;
     private EditText proxyHost, proxyPort, proxyUser, proxyPass;
@@ -159,9 +161,8 @@ public class SettingsActivity extends Activity {
         bgNotify = Ui.toggle(this, "后台接收消息提醒", "通知栏会有一条常驻小通知，保证 App 不被系统关掉");
         bgNotify.setOnCheckedChangeListener((v, on) -> refresh());
         cn.addView(bgNotify);
-        cn.addView(step("!", "荣耀/华为手机还要允许后台运行：点下面按钮选「允许」；再到 手机设置 → 应用 → 应用启动管理 → WA翻译助手 → 关掉「自动管理」，三个开关都打开。"));
-        cn.addView(step("!", "清理后台时不要把本 App 划掉，划掉就收不到提醒了（可以在最近任务里锁住它）。"));
-        Button battery = Ui.button(this, "允许后台运行", false);
+        cn.addView(step("!", "锁屏也要收到消息：下面 ① ② 都要做一次。VPN 软件也要做 ②，它一停就没网了。"));
+        battery = Ui.button(this, "① 允许后台运行", false);
         battery.setOnClickListener(v -> {
             // 通知本身被关掉了：先带去打开通知
             android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
@@ -175,6 +176,18 @@ public class SettingsActivity extends Activity {
             }
         });
         cn.addView(battery, full(44, 12));
+        Button launch = Ui.button(this, "② 应用启动管理（荣耀/华为）", false);
+        launch.setOnClickListener(v -> openLaunchManager());
+        cn.addView(launch, full(44, 8));
+        cn.addView(step("!", "② 里找到 WA翻译助手，关掉「自动管理」，「自启动、关联启动、后台活动」三个都打开。清理后台时不要划掉本 App。"));
+        wakeLock = Ui.toggle(this, "锁屏时保持接收", "更稳，会多耗一些电");
+        wakeLock.setChecked(Prefs.sp(this).getBoolean("wakeLock", true));
+        wakeLock.setOnCheckedChangeListener((v, on) -> Prefs.sp(this).edit().putBoolean("wakeLock", on).apply());
+        cn.addView(wakeLock);
+        health = notice("", Ui.MINT, INK);
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        hl.topMargin = dp(10);
+        cn.addView(health, hl);
         Button testNotify = Ui.button(this, "试一下提醒", false);
         testNotify.setOnClickListener(v -> {
             android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
@@ -260,6 +273,10 @@ public class SettingsActivity extends Activity {
         setContentView(page);
         load();
         if (!Prefs.configured(this)) setOpen(gAli, true, false);
+        if (getIntent().getBooleanExtra("openNotify", false)) {
+            setOpen(gNotify, true, false);
+            sv.post(() -> sv.smoothScrollTo(0, root.getTop() + gNotify.card.getTop()));
+        }
         refresh();
         if (getIntent().getBooleanExtra("wat_demo", false)) { // 只用于截图：打开示例悬浮窗
             InterpA11y.showDemo();
@@ -346,6 +363,36 @@ public class SettingsActivity extends Activity {
     }
 
     /** 每个分组标题下面那行：现在是什么状态 */
+    /** 荣耀、华为的「应用启动管理」；进不去就打开本 App 的系统设置页 */
+    private void openLaunchManager() {
+        String[][] pages = {
+            { "com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity" },
+            { "com.hihonor.systemmanager", "com.hihonor.systemmanager.appcontrol.activity.StartupAppControlActivity" },
+            { "com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity" },
+            { "com.huawei.systemmanager", "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity" },
+        };
+        for (String[] pg : pages) {
+            try {
+                startActivity(new Intent().setClassName(pg[0], pg[1]));
+                Toast.makeText(this, "找到 WA翻译助手 → 关掉「自动管理」→ 三个开关都打开", Toast.LENGTH_LONG).show();
+                return;
+            } catch (Exception ignored) {}
+        }
+        Toast.makeText(this, "请到：手机设置 → 应用 → 应用启动管理 → WA翻译助手 → 三个开关都打开", Toast.LENGTH_LONG).show();
+        try {
+            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName())));
+        } catch (Exception ignored) {}
+    }
+
+    /** 电池有没有放开、最近后台有没有被暂停 */
+    private void refreshBackground() {
+        if (battery == null) return;
+        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        boolean free = pm.isIgnoringBatteryOptimizations(getPackageName());
+        battery.setText(free ? "① 允许后台运行  ✓ 已允许" : "① 允许后台运行");
+        health.setText(BgHealth.summary(this));
+    }
+
     /** 打开手机系统里本 App 的通知设置（channel 不为空就直接到那一类） */
     private void openNotifySettings(String channel) {
         if (Build.VERSION.SDK_INT < 26) return;
@@ -389,6 +436,7 @@ public class SettingsActivity extends Activity {
         a11yState.setText(on ? "无障碍服务已打开，可以用了" : "无障碍服务还没打开");
         a11yState.setTextColor(on ? Ui.OK : Ui.WARN);
         refresh();
+        refreshBackground();
     }
 
     @Override

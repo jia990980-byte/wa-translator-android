@@ -507,6 +507,7 @@
 
   // 手机返回键：面板 → 菜单 → 资料页/抽屉 → 关闭聊天 → 退到后台
   window.__watBack = function () {
+    if (closeViewer()) return "ok";
     if (closeSheet()) return "ok";
     if (closeGearMenu()) return "ok";
     if (html.classList.contains("wat-more-open")) { setMore(false); return "ok"; }
@@ -682,6 +683,95 @@
     });
   }
   setInterval(fitDialogs, 300);
+  // ---------- 点开图片/视频的大图页面：黑底白图标，左右滑动翻页 ----------
+  var viewerEl = null;
+  var V_CLOSE = '[aria-label="关闭"], [aria-label="Close"], [data-icon="x-viewer"], [data-icon="x"], [data-icon="x-refreshed"]';
+  function bigMedia(box) {
+    var W = window.innerWidth;
+    return Array.prototype.some.call(box.querySelectorAll("img, video"), function (m) {
+      var r = m.getBoundingClientRect();
+      return r.width >= W * 0.45 && r.height >= 120;
+    });
+  }
+  // 铺满屏幕、里面有「关闭」和一张大图、又不是聊天界面本身的那一层
+  function findViewer() {
+    var W = window.innerWidth, H = window.innerHeight;
+    var marks = document.querySelectorAll('[data-animate-media-viewer], [data-icon="x-viewer"], [aria-label="下载"], [aria-label="Download"], [data-icon="download"], [data-icon="download-refreshed"]');
+    for (var i = 0; i < marks.length; i++) {
+      if (marks[i].closest("#main, #side")) continue;
+      for (var p = marks[i]; p && p !== document.body; p = p.parentElement) {
+        if (p.id === "app" || p.querySelector("#main, #side")) break;
+        var r = p.getBoundingClientRect();
+        if (r.width < W * 0.95 || r.height < H * 0.7) continue;
+        if (p.querySelector(V_CLOSE) && bigMedia(p)) return p;
+      }
+    }
+    return null;
+  }
+  function lum(color) {
+    var m = String(color).match(/[\d.]+/g);
+    if (!m || m.length < 3 || (m.length > 3 && +m[3] < 0.3)) return null;
+    return (0.299 * m[0] + 0.587 * m[1] + 0.114 * m[2]) / 255;
+  }
+  // 浅色底改成透明（露出黑底），深色字和图标改成白色；里面弹出的菜单保持原样
+  function paintViewer(v) {
+    var all = v.querySelectorAll("*");
+    for (var i = 0; i < all.length && i < 800; i++) {
+      var e = all[i];
+      if (e.dataset.watPaint) continue;
+      e.dataset.watPaint = "1";
+      var pop = e.closest('[role="menu"], [role="listbox"], [role="dialog"], [role="application"]');
+      if (pop && pop !== v && v.contains(pop)) continue;
+      var cs = getComputedStyle(e), bg = lum(cs.backgroundColor), fg = lum(cs.color);
+      if ((bg !== null && bg > 0.6 && e.offsetHeight > 8) || /gradient\(.*25[0-5], 25[0-5], 25[0-5]/.test(cs.backgroundImage)) e.setAttribute("data-wat-dk", "1");
+      if (fg !== null && fg < 0.65) e.setAttribute("data-wat-lt", "1");
+    }
+  }
+  var V_PREV = /^(上一个|上一张|Previous)$/i, V_NEXT = /^(下一个|下一张|Next)$/i;
+  function viewerArrow(dir) {
+    if (!viewerEl) return null;
+    var x = Array.prototype.find.call(viewerEl.querySelectorAll("[aria-label], [data-icon]"), function (n) {
+      var l = n.getAttribute("aria-label") || "", ic = n.getAttribute("data-icon") || "";
+      return dir < 0 ? V_PREV.test(l) || /^(chevron-left|media-left)/.test(ic) : V_NEXT.test(l) || /^(chevron-right|media-right)/.test(ic);
+    });
+    return x && (x.closest('button, [role="button"]') || x);
+  }
+  function tendViewer() {
+    if (viewerEl && !(viewerEl.isConnected && viewerEl.getBoundingClientRect().width && viewerEl.querySelector(V_CLOSE))) {
+      viewerEl.removeAttribute("data-wat-viewer");
+      viewerEl = null;
+    }
+    if (!viewerEl) viewerEl = findViewer();
+    if (html.classList.contains("wat-viewer-open") !== !!viewerEl) html.classList.toggle("wat-viewer-open", !!viewerEl);
+    if (!viewerEl) return;
+    viewerEl.setAttribute("data-wat-viewer", "1");
+    paintViewer(viewerEl);
+    [viewerArrow(-1), viewerArrow(1)].forEach(function (b) { if (b) b.setAttribute("data-wat-arrow", "1"); });
+  }
+  setInterval(tendViewer, 250);
+  function closeViewer() {
+    var x = viewerEl && viewerEl.isConnected && viewerEl.querySelector(V_CLOSE);
+    if (!x) return false;
+    (x.closest('button, [role="button"]') || x).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+    return true;
+  }
+  var swipe = null;
+  document.addEventListener("touchstart", function (e) {
+    swipe = null;
+    if (!viewerEl || e.touches.length !== 1 || !viewerEl.contains(e.target) || inSideScroller(e.target, viewerEl)) return;
+    if (e.target.closest('button, [role="button"], [role="slider"], input')) return;
+    swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }, { capture: true, passive: true });
+  document.addEventListener("touchend", function (e) {
+    var s0 = swipe;
+    swipe = null;
+    if (!s0 || (window.visualViewport && window.visualViewport.scale > 1.05)) return; // 放大看细节时不翻页
+    var dx = e.changedTouches[0].clientX - s0.x, dy = e.changedTouches[0].clientY - s0.y;
+    if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * 0.6) return;
+    var b = viewerArrow(dx < 0 ? 1 : -1);
+    if (b) b.click();
+  }, { capture: true, passive: true });
+
   // 表情面板：内容按电脑宽度排（540），按比例缩到屏幕里；搜索框默认不弹键盘，你点它才弹
   function fitEmoji() {
     var x = Array.prototype.find.call(document.querySelectorAll("input"), function (i) { return /表情|emoji/i.test((i.placeholder || "") + (i.getAttribute("aria-label") || "")) && i.getBoundingClientRect().width > 0; });

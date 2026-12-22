@@ -8,8 +8,12 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.net.wifi.WifiManager;
 import android.os.Build;
+import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
+import android.os.PowerManager;
 
 /**
  * 常驻后台：App 退到后台时手机系统容易把它关掉，客户发消息就收不到提醒。
@@ -19,6 +23,45 @@ public class KeepAlive extends Service {
     static final String CH = "keep";
     private static final int ID_ON = 8, ID_LOST = 7;
     private static boolean on;
+
+    private PowerManager.WakeLock wake;
+    private WifiManager.WifiLock wifi;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            BgHealth.tick(KeepAlive.this);
+            handler.postDelayed(this, 30_000);
+        }
+    };
+
+    /** 锁屏后手机会让处理器睡觉，和 WhatsApp 的连接就断了：默认让它保持清醒（设置里可以关） */
+    private void hold(boolean want) {
+        try {
+            if (want) {
+                if (wake == null) {
+                    wake = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "wat:keep");
+                    wake.setReferenceCounted(false);
+                }
+                if (!wake.isHeld()) wake.acquire();
+                if (wifi == null) {
+                    wifi = ((WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE)).createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "wat:keep");
+                    wifi.setReferenceCounted(false);
+                }
+                if (!wifi.isHeld()) wifi.acquire();
+            } else {
+                if (wake != null && wake.isHeld()) wake.release();
+                if (wifi != null && wifi.isHeld()) wifi.release();
+            }
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    public void onDestroy() {
+        handler.removeCallbacks(tick);
+        hold(false);
+        BgHealth.stopped(this);
+        super.onDestroy();
+    }
 
     static void start(Context c) {
         if (!Prefs.sp(c).getBoolean("bgNotify", true)) { stop(c); return; }
@@ -74,6 +117,10 @@ public class KeepAlive extends Service {
             else startForeground(ID_ON, n);
             on = true;
             nm.cancel(ID_LOST);
+            hold(Prefs.sp(this).getBoolean("wakeLock", true));
+            BgHealth.started(this);
+            handler.removeCallbacks(tick);
+            handler.post(tick);
         } catch (Exception e) {
             stopSelf();
         }

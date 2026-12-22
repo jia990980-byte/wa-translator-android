@@ -93,34 +93,69 @@
     return text.slice(0, 500);
   }
   var seen = null, told = {}, since = Date.now() / 1000;
+  // 看一个聊天：多了未读、消息还没提醒过，就交给手机
+  function consider(nv, c, first) {
+    var id = "";
+    try { id = String(c.id._serialized || c.id.toString()); } catch (e) { return; }
+    var t = +c.t || 0, u = +c.unreadCount || 0, p = seen[id], now = Date.now() / 1000;
+    seen[id] = { t: t, u: u };
+    if (first) return;
+    if (p && p.u > 0 && u === 0) { try { nv.chatRead(chatName(c)); } catch (e) {} return; }
+    if (u <= 0 || (p && u <= p.u && t <= p.t)) return;
+    // 手机把 App 暂停过的话，醒来时补提醒（6 小时内、还没看的）
+    if (t <= (told[id] || 0) || t < since - 5 || now - t > 6 * 3600) return;
+    if (/@(newsletter|broadcast)$/.test(id) || c.archive) return;
+    var mute = +c.muteExpiration || (c.mute && +c.mute.expiration) || 0;
+    if (mute === -1 || mute > now) return;
+    var m = lastMsg(c);
+    if (m && m.id && m.id.fromMe) return;
+    told[id] = t;
+    try { nv.newMessage(id, chatName(c), msgText(c, m, t)); } catch (e) {}
+  }
   function scanNew() {
     var nv = window.WatNative;
     if (!nv || !nv.newMessage || typeof window.require !== "function") return;
     var cc = chats(), models = [];
+    if (!cc) return;
     try { models = (cc.getModelsArray && cc.getModelsArray()) || cc._models || []; } catch (e) { return; }
     if (!models.length) return;
     var first = !seen;
     if (first) seen = {};
-    var now = Date.now() / 1000;
-    for (var i = 0; i < models.length; i++) {
-      var c = models[i], id = "";
-      try { id = String(c.id._serialized || c.id.toString()); } catch (e) { continue; }
-      var t = +c.t || 0, u = +c.unreadCount || 0, p = seen[id];
-      seen[id] = { t: t, u: u };
-      if (first) continue;
-      if (p && p.u > 0 && u === 0) { try { nv.chatRead(chatName(c)); } catch (e) {} continue; }
-      if (u <= 0 || (p && u <= p.u && t <= p.t)) continue;
-      if (t <= (told[id] || 0) || t < since - 5 || now - t > 90) continue;
-      if (/@(newsletter|broadcast)$/.test(id) || c.archive) continue;
-      var mute = +c.muteExpiration || (c.mute && +c.mute.expiration) || 0;
-      if (mute === -1 || mute > now) continue;
-      var m = lastMsg(c);
-      if (m && m.id && m.id.fromMe) continue;
-      told[id] = t;
-      try { nv.newMessage(id, chatName(c), msgText(c, m, t)); } catch (e) {}
-    }
+    for (var i = 0; i < models.length; i++) consider(nv, models[i], first);
+    hook(cc);
   }
-  if (window.WatNative) setInterval(function () { try { scanNew(); } catch (e) {} }, 1500);
+  // 聊天数据一变马上看（手机在后台时网页的定时器会被放慢，靠定时扫不及时）
+  var hooked = null, pending = [], waiting = false;
+  function flush() {
+    waiting = false;
+    var list = pending; pending = [];
+    var nv = window.WatNative;
+    if (!nv || !seen) return;
+    for (var i = 0; i < list.length; i++) consider(nv, list[i], false);
+  }
+  function changed(c) {
+    if (!seen || !c || !c.id) return;
+    if (pending.indexOf(c) < 0) pending.push(c);
+    if (waiting) return;
+    waiting = true;
+    setTimeout(flush, 250); // 等网页把这条消息的内容写完
+  }
+  function hook(cc) {
+    if (hooked === cc || typeof cc.on !== "function") return;
+    hooked = cc;
+    try { cc.on("change:unreadCount change:t add", changed); } catch (e) {}
+  }
+  // 给 App 报个平安：网页还在跑、和 WhatsApp 连着没有（设置里的「后台检查」用）
+  var beatAt = 0;
+  function beat() {
+    var nv = window.WatNative, now = Date.now();
+    if (!nv || !nv.beat || now - beatAt < 10000) return;
+    beatAt = now;
+    var st = "";
+    try { st = String(window.require("WAWebSocketModel").Socket.state || ""); } catch (e) {}
+    nv.beat(st);
+  }
+  if (window.WatNative) setInterval(function () { try { scanNew(); } catch (e) {} try { beat(); } catch (e) {} }, 1500);
   // 点提醒打开那个聊天：先点聊天列表里那一行（和你手点一样），列表里没有再调网页内部接口
   window.__watOpenChat = function (id, title) {
     var spans = document.querySelectorAll("#pane-side span[title]");

@@ -111,7 +111,13 @@ final class MsgNotify {
         return han * 2 < t.length();
     }
 
+    private static long rangAt;
+
     private static void ring(Context c) {
+        // 一下子补回来好几条时，只响一次
+        long now = SystemClock.elapsedRealtime();
+        if (now - rangAt < 3000) return;
+        rangAt = now;
         try {
             AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
             int mode = am.getRingerMode();

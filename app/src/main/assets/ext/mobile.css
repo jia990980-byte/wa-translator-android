@@ -316,3 +316,11 @@ html.wat-mobile #main .wat-translation .wat-btn { display: block; margin: 4px 0 
 .wat-banner span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; word-break: break-word; }
 @keyframes wat-drop { from { transform: translateY(-24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .wat-banner.wat-on { animation: none; } }
+
+/* ---------- 点开图片的大图页面：黑底白图标 ---------- */
+html.wat-mobile [data-wat-viewer] { background: #000 !important; color: #fff !important; }
+html.wat-mobile [data-wat-viewer] [data-wat-dk] { background-color: transparent !important; background-image: none !important; box-shadow: none !important; border-color: rgba(255, 255, 255, 0.2) !important; }
+html.wat-mobile [data-wat-viewer] [data-wat-lt] { color: #fff !important; }
+html.wat-mobile [data-wat-viewer] [data-wat-arrow] { scale: 0.68; opacity: 0.8; border-radius: 50% !important; background-color: rgba(255, 255, 255, 0.18) !important; box-shadow: none !important; }
+html.wat-mobile [data-wat-viewer] *::-webkit-scrollbar { display: none !important; }
+html.wat-mobile.wat-viewer-open .wat-widget, html.wat-mobile.wat-viewer-open .wat-menu-btn { display: none !important; }
