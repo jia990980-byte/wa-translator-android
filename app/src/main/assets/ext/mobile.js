@@ -309,16 +309,6 @@
       }, ms);
     });
   }
-  // 表情面板的搜索框会自己抢焦点，键盘一弹就把表情盖住：不是你亲手点的就收起
-  var lastTouchEl = null, lastTouchAt = 0;
-  document.addEventListener("touchstart", function (e) { lastTouchEl = e.target; lastTouchAt = Date.now(); }, true);
-  document.addEventListener("focusin", function (e) {
-    var t = e.target;
-    if (!t || t.tagName !== "INPUT" || !t.closest || !t.closest("#main")) return;
-    if (lastTouchEl && (lastTouchEl === t || (t.contains && t.contains(lastTouchEl)) || (lastTouchEl.closest && lastTouchEl.closest("label") && lastTouchEl.closest("label").contains(t)))) return;
-    // 不去掉焦点（去掉的话 WhatsApp 会把表情面板关掉），只把系统键盘收起来；想搜表情就点一下搜索框
-    [60, 300, 700].forEach(function (ms) { setTimeout(function () { if (document.activeElement === t && N && N.hideKeyboard) N.hideKeyboard(); }, ms); });
-  }, true);
   function emojiPanelOpen() {
     return Array.prototype.some.call(document.querySelectorAll("#main input"), function (x) { return x.getBoundingClientRect().width > 0; });
   }
