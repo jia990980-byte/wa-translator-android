@@ -175,8 +175,8 @@ public class SettingsActivity extends Activity {
             }
         });
         cn.addView(battery, full(44, 12));
-        Button tryIt = Ui.button(this, "试一下提醒", false);
-        tryIt.setOnClickListener(v -> {
+        Button testNotify = Ui.button(this, "试一下提醒", false);
+        testNotify.setOnClickListener(v -> {
             android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) {
                 Toast.makeText(this, "手机没有允许本 App 发通知，请在这里打开", Toast.LENGTH_LONG).show();
@@ -186,7 +186,7 @@ public class SettingsActivity extends Activity {
             Prefs.sp(this).edit().putBoolean("bgNotify", bgNotify.isChecked()).apply();
             MsgNotify.incoming(this, "test", 0, null, "测试客户", "Hello, how much is this suitcase?", null);
         });
-        cn.addView(tryIt, full(44, 8));
+        cn.addView(testNotify, full(44, 8));
         Button banner = Ui.button(this, "提醒的横幅和声音", false);
         banner.setOnClickListener(v -> { MsgNotify.channel(this); openNotifySettings(MsgNotify.CH); });
         cn.addView(banner, full(44, 8));
