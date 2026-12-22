@@ -274,5 +274,5 @@ html.wat-mobile #main .wat-btn { display: inline-block !important; align-self: f
 
 /* 翻译小圆钮：放高一点，不挡 WhatsApp 的「回到底部」按钮；资料页、浮层打开时藏起来 */
 html.wat-mobile .wat-widget { bottom: 150px !important; right: 12px !important; }
-html.wat-mobile.wat-rd-open .wat-widget, html.wat-mobile:not(.wat-chat-open) .wat-widget { display: none !important; }
+html.wat-mobile.wat-rd-open .wat-widget, html.wat-mobile.wat-emoji-open .wat-widget, html.wat-mobile:not(.wat-chat-open) .wat-widget { display: none !important; }
 

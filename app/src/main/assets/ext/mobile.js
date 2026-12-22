@@ -552,6 +552,7 @@
   // 表情面板：内容按电脑宽度排（540），按比例缩到屏幕里；搜索框默认不弹键盘，你点它才弹
   function fitEmoji() {
     var x = Array.prototype.find.call(document.querySelectorAll("input"), function (i) { return /表情|emoji/i.test((i.placeholder || "") + (i.getAttribute("aria-label") || "")) && i.getBoundingClientRect().width > 0; });
+    if (!!x !== html.classList.contains("wat-emoji-open")) html.classList.toggle("wat-emoji-open", !!x);
     if (!x) return;
     if (!x.dataset.watIm) {
       x.dataset.watIm = "1";
