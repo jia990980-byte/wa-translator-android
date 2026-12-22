@@ -42,9 +42,9 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          ram-size: 4096M
+          ram-size: 6144M
           heap-size: 576M
           disk-size: 6000M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -memory 4096 -cores 4 -noaudio -no-boot-anim -no-snapshot
+          emulator-options: -no-window -gpu swangle_indirect -memory 6144 -cores 4 -noaudio -no-boot-anim -no-snapshot
           script: bash .github/emu/loop.sh ${{ github.event.inputs.minutes }}
