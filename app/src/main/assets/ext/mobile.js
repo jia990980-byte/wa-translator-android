@@ -121,10 +121,28 @@
   }
 
   // ---------- 聊天窗口打开 / 回到列表：WhatsApp 打开聊天时才有 #main ----------
-  var chatOpen = false;
+  var chatOpen = false, lastTouch = 0, lastTitleSeen = "";
+  document.addEventListener("touchstart", function () { lastTouch = Date.now(); }, true);
+  function chatTitleNow() {
+    var h = document.querySelector("#main header");
+    var sp = h && (h.querySelector("span[dir='auto']") || h.querySelector("span[title]"));
+    return sp ? (sp.textContent || "").trim() : "";
+  }
+  function dropAutoFocus() {
+    // 只收起 WhatsApp 自己放进去的光标；你刚点过输入框就不动
+    [150, 450, 900].forEach(function (ms) {
+      setTimeout(function () {
+        var a = document.activeElement;
+        if (a && a.isContentEditable && a.closest("#main footer") && Date.now() - lastTouch > 600) a.blur();
+      }, ms);
+    });
+  }
   function syncChat() {
     var v = !!document.getElementById("main");
     if (v !== chatOpen) { chatOpen = v; html.classList.toggle("wat-chat-open", v); }
+    var t = v ? chatTitleNow() : "";
+    if (t && t !== lastTitleSeen) dropAutoFocus();
+    lastTitleSeen = t;
   }
 
   // 消息两边的大边距（电脑大屏用的 57/62px）改小：客户消息贴左、你的消息贴右
@@ -142,9 +160,28 @@
       if (d < 6) for (var i = 0; i < e.children.length && i < 6; i++) stack.push([e.children[i], d + 1]);
     }
   }
+  function compactHeader(m) {
+    var g = m.querySelector("header > :last-child");
+    if (!g) return;
+    g.querySelectorAll("button").forEach(function (b) {
+      if (b.dataset.watCompact) return;
+      var svgs = b.querySelectorAll("svg");
+      if (b.getBoundingClientRect().width < 56 || svgs.length < 2) return;
+      b.dataset.watCompact = "1";
+      b.style.setProperty("border", "0", "important");
+      b.style.setProperty("width", "auto", "important");
+      b.style.setProperty("padding", "0 7px", "important");
+      for (var i = 1; i < svgs.length; i++) {
+        var w = svgs[i];
+        while (w.parentElement && w.parentElement !== b && w.parentElement.children.length === 1) w = w.parentElement;
+        w.style.setProperty("display", "none", "important");
+      }
+    });
+  }
   function tidyChat() {
     var m = document.getElementById("main");
     if (!m) return;
+    compactHeader(m);
     var rows = m.querySelectorAll('[role="row"]');
     for (var i = 0; i < rows.length; i++) slimRow(rows[i]);
   }
