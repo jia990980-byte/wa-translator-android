@@ -198,7 +198,8 @@
   function loginTick() {
     var loggedIn = !!document.getElementById("side");
     var box = document.querySelector(".wl");
-    var onLogin = !loggedIn && !!document.body && !!(waQrCanvas() || waPhoneInput() || findPhoneLink());
+    // 关联码页面上既没有二维码也没有号码框，也要算登录页
+    var onLogin = !loggedIn && !!document.body && !!(waQrCanvas() || waPhoneInput() || findPhoneLink() || LOGIN.step !== "form" || waReadCode());
     if (!onLogin || LOGIN.fallback) { if (box) box.remove(); html.classList.remove("wl-on"); return; }
     if (!box) {
       box = document.createElement("div");
