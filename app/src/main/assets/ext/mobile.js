@@ -310,7 +310,9 @@
     });
   }
   function emojiPanelOpen() {
-    return Array.prototype.some.call(document.querySelectorAll("#main input"), function (x) { return x.getBoundingClientRect().width > 0; });
+    return Array.prototype.some.call(document.querySelectorAll("input"), function (x) {
+      return x.getBoundingClientRect().width > 0 && /表情|emoji/i.test((x.placeholder || "") + (x.getAttribute("aria-label") || ""));
+    });
   }
   function syncChat() {
     var v = !!document.getElementById("main");
