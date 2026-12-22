@@ -186,10 +186,25 @@
     if (m) {
       var rows = m.querySelectorAll('[role="row"]');
       for (var ri = Math.max(0, rows.length - 80); ri < rows.length; ri++) slimRow(rows[ri]);
+      if (rows.length) {
+        var up = rows[rows.length - 1].parentElement;
+        while (up && up !== m) {
+          if (!up.dataset.watSlimUp) {
+            up.dataset.watSlimUp = "1";
+            var ucs = getComputedStyle(up);
+            if (parseFloat(ucs.paddingLeft) >= 20) up.style.setProperty("padding-left", "6px", "important");
+            if (parseFloat(ucs.paddingRight) >= 20) up.style.setProperty("padding-right", "6px", "important");
+            if (parseFloat(ucs.marginLeft) >= 20) up.style.setProperty("margin-left", "0", "important");
+          }
+          up = up.parentElement;
+        }
+      }
       // 头部的「目录」「标签」按钮在手机上太占地方
       m.querySelectorAll("header button, header [role='button']").forEach(function (b) {
         var lb = (b.getAttribute("aria-label") || b.getAttribute("title") || "") + " " + (b.querySelector("[data-icon]") ? b.querySelector("[data-icon]").getAttribute("data-icon") : "");
-        if (/目录|商品|catalog|标签|label|business/i.test(lb)) b.style.setProperty("display", "none", "important");
+        var bw = b.getBoundingClientRect().width;
+        var hasArrow = !!b.querySelector('[data-icon*="down"], [data-icon*="chevron"], [data-icon*="arrow"], [data-icon*="caret"]');
+        if (/目录|商品|catalog|标签|label|business|客户|联系人|contact/i.test(lb) || bw >= 70 || hasArrow) b.style.setProperty("display", "none", "important");
       });
     }
     // 顶部客户名字：被右边按钮挤没了，给它留出宽度
@@ -200,7 +215,7 @@
       while (x && x.parentElement && x.parentElement !== hd) x = x.parentElement;
       if (x && x !== hd && !x.dataset.watTitle) {
         x.dataset.watTitle = "1";
-        x.style.setProperty("min-width", "96px", "important");
+        x.style.setProperty("min-width", "120px", "important");
         x.style.setProperty("flex", "1 1 auto", "important");
         x.style.setProperty("overflow", "hidden", "important");
       }
@@ -229,20 +244,35 @@
     }
   }
   // 屏幕上贯穿上下的细竖线（藏起来那几栏留下的边线）
+  function tallThings() {
+    var H = window.innerHeight, W = window.innerWidth, out = [];
+    var all = document.body ? document.body.getElementsByTagName("*") : [];
+    for (var i = 0; i < all.length; i++) {
+      var e = all[i];
+      if (e.closest && e.closest(".wat-sheet-mask")) continue;
+      var r = e.getBoundingClientRect();
+      if (r.height < H * 0.6 || r.width >= W - 4 || r.width === 0) continue;
+      out.push(e);
+    }
+    return out;
+  }
   function hideThinLines() {
-    var H = window.innerHeight, W = window.innerWidth;
-    for (var x = 2; x < W - 2; x += 3) {
-      var els = document.elementsFromPoint(x, H * 0.45);
-      for (var i = 0; i < els.length; i++) {
-        var e = els[i];
-        if (e === document.body || e === html || e.dataset.watLine) continue;
-        var r = e.getBoundingClientRect();
-        if (r.width > 0 && r.width <= 3 && r.height >= H * 0.6 && !(e.id === "main" || e.querySelector("#main"))) {
-          e.dataset.watLine = "1";
-          e.style.setProperty("display", "none", "important");
+    tallThings().forEach(function (e) {
+      if (e.dataset.watLine) return;
+      var r = e.getBoundingClientRect();
+      if (r.width <= 3 && !(e.id === "main" || e.querySelector("#main"))) {
+        e.dataset.watLine = "1";
+        e.style.setProperty("display", "none", "important");
+      } else {
+        // 竖线也可能是一块透明区域的左右边框
+        var cs = getComputedStyle(e);
+        if ((parseFloat(cs.borderLeftWidth) > 0 || parseFloat(cs.borderRightWidth) > 0) && !e.querySelector("#main") && !e.closest("#main")) {
+          e.dataset.watLine = "b";
+          e.style.setProperty("border-left-width", "0", "important");
+          e.style.setProperty("border-right-width", "0", "important");
         }
       }
-    }
+    });
   }
   setInterval(function () { if (chatOpen) hideThinLines(); }, 2500);
   // 诊断：记下聊天窗口打开时的排版
@@ -269,16 +299,24 @@
         e = e.parentElement; d++;
       }
     });
+    out.push("== 高元素");
+    tallThings().slice(0, 30).forEach(function (e) {
+      var r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+      out.push(e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + "." + String(e.className || "").slice(0, 18) + " x" + Math.round(r.left) + " w" + Math.round(r.width) +
+        " bl" + cs.borderLeftWidth + " br" + cs.borderRightWidth + " pl" + cs.paddingLeft + " " + cs.position + (cs.pointerEvents === "none" ? " pe-none" : "") + (e.dataset.watLine ? " 已藏" : ""));
+    });
+    var rw = document.querySelector('#main [role="row"]');
+    if (rw) { var rr = rw.getBoundingClientRect(); out.push("row x" + Math.round(rr.left) + " w" + Math.round(rr.width)); var x = rw; for (var q = 0; q < 6 && x; q++) { x = x.firstElementChild; if (x) { var xr = x.getBoundingClientRect(), xc = getComputedStyle(x); out.push("  ↓ x" + Math.round(xr.left) + " w" + Math.round(xr.width) + " pl" + xc.paddingLeft + " ml" + xc.marginLeft); } } }
     out.push("chats " + chatsN + " rail " + !!document.querySelector('[data-wat-pane="rail"]'));
     out.push("vw " + window.innerWidth + " sw " + screen.width + " doc " + document.documentElement.scrollWidth);
     return out.join("\n");
   }
-  var chatSnap = "";
+  var chatSnap = "", snapAt = 0;
   // 从别的地方打开了聊天（搜索、通知等）
   setInterval(function () {
     tagLayout();
     tidyChat();
-    if (chatOpen && !chatSnap) chatSnap = snapshot();
+    if (chatOpen && Date.now() - snapAt > 4000) { snapAt = Date.now(); chatSnap = snapshot(); }
     var t = currentTitle();
     if (t && t !== lastTitle) { lastTitle = t; setChatOpen(true); }
     if (!document.getElementById("main") && chatOpen) setChatOpen(false);
