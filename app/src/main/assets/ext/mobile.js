@@ -97,6 +97,9 @@
     return "";
   }
   function waReadError() {
+    // WhatsApp 弹出的提示框（比如「尝试次数太多」）
+    var body = document.body ? document.body.innerText : "";
+    if (/Too many attempts|尝试次数过多|尝试次数太多|次数过多/i.test(body)) return "关联次数太多，WhatsApp 暂时不让这个号码关联新设备，请过几个小时再试";
     var inp = waPhoneInput();
     if (!inp) return "";
     var box = inp.closest("form") || inp.parentElement && inp.parentElement.parentElement && inp.parentElement.parentElement.parentElement;
@@ -218,7 +221,11 @@
       if (code && code !== s.code) { s.code = code; s.step = "code"; renderLogin(); return; }
       if (s.step === "wait") {
         var er = waReadError();
-        if (er) { s.step = "form"; s.err = "WhatsApp 提示：" + er; renderLogin(); return; }
+        if (er) {
+          s.step = "form"; s.err = /^关联次数太多/.test(er) ? er : "WhatsApp 提示：" + er; renderLogin();
+          var ok = waButtonByText(/^(OK|确定|好)$/i); if (ok) ok.click();   // 关掉 WhatsApp 自己的提示框
+          return;
+        }
         if (Date.now() > s.waitUntil) { LOGIN.fallback = true; window.__watLoginFallback = true; loginTick(); }   // 读不到关联码：直接显示 WhatsApp 原来的页面
       }
     }
