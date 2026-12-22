@@ -87,14 +87,25 @@ public class SettingsActivity extends Activity {
         // 通话同传
         gCall = group(R.drawable.ic_phone, Ui.CORAL, "通话同传", true);
         LinearLayout c2 = gCall.body;
-        String wv = "";
-        try { wv = androidx.webkit.WebViewCompat.getCurrentWebViewPackage(this).versionName; } catch (Throwable ignore) {}
+        String wv = "", wvPkg = "com.google.android.webview";
+        try {
+            android.content.pm.PackageInfo pi = androidx.webkit.WebViewCompat.getCurrentWebViewPackage(this);
+            wv = pi.versionName;
+            wvPkg = pi.packageName;
+        } catch (Throwable ignore) {}
         boolean calls = MainActivity.callsSupported();
         c2.addView(heading("在本 App 里打电话"));
         c2.addView(notice(calls
             ? "这台手机可以直接打。带同传按阿里云计费，约 10 元/小时；打电话前选「改为直接拨打」就不翻译、不花钱。"
             : "这台手机暂时打不了：网页组件版本 " + wv + "，需要 153 以上。到应用商店更新「Android System WebView」试试。",
             calls ? Ui.MINT : 0xFFFFF1E2, calls ? Ui.OK : Ui.WARN));
+        if (!calls) {
+            final String pkg = wvPkg;
+            Button update = Ui.button(this, "去应用商店更新", false);
+            update.setOnClickListener(v -> openStore(pkg));
+            c2.addView(update, full(44, 10));
+            c2.addView(text("更新不了也没关系：用官方 WhatsApp 打电话，照样能同传（见下面），还更便宜。", 12.5f, SUB));
+        }
 
         c2.addView(heading("用官方 WhatsApp 打电话"));
         c2.addView(text("约 1.5–3 元/小时", 12.5f, SUB));
@@ -236,6 +247,15 @@ public class SettingsActivity extends Activity {
         if (getIntent().getBooleanExtra("wat_demo", false)) { // 只用于截图：打开示例悬浮窗
             InterpA11y.showDemo();
             moveTaskToBack(true);
+        }
+    }
+
+    private void openStore(String pkg) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=" + pkg)));
+        } catch (Exception e) {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=" + pkg))); }
+            catch (Exception ignored) { android.widget.Toast.makeText(this, "打不开应用商店", android.widget.Toast.LENGTH_SHORT).show(); }
         }
     }
 
