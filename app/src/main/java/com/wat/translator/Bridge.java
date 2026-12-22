@@ -59,6 +59,17 @@ final class Bridge {
         try { return ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }
     }
 
+    /** 收起安卓键盘（网页里取消光标后，系统键盘不会自己收起） */
+    @JavascriptInterface
+    public void hideKeyboard() {
+        web.post(() -> {
+            try {
+                android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) ctx.getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.hideSoftInputFromWindow(web.getWindowToken(), 0);
+            } catch (Exception ignore) {}
+        });
+    }
+
     /** 复制文字到剪贴板（登录页「复制关联码」用） */
     @JavascriptInterface
     public void copyText(String text) {

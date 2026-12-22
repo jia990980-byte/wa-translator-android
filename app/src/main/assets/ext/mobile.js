@@ -289,7 +289,10 @@
     [200, 600, 1200, 2000, 3000, 4500].forEach(function (ms) {
       setTimeout(function () {
         var a = document.activeElement;
-        if (a && a.isContentEditable && a.closest("#main footer") && lastFooterTouch < started) a.blur();
+        if (a && a.isContentEditable && a.closest("#main footer") && lastFooterTouch < started) {
+          a.blur();
+          if (N && N.hideKeyboard) N.hideKeyboard();
+        }
       }, ms);
     });
   }
