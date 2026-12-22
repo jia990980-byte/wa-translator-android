@@ -245,3 +245,25 @@ html.wat-mobile #main .wat-btn { display: inline-block !important; align-self: f
 /* 翻译小圆钮：放高一点，不挡 WhatsApp 的「回到底部」按钮；资料页、浮层打开时藏起来 */
 html.wat-mobile .wat-widget { bottom: 150px !important; right: 12px !important; }
 html.wat-mobile.wat-rd-open .wat-widget, html.wat-mobile:not(.wat-chat-open) .wat-widget { display: none !important; }
+
+/* 底部导航「更多」：不常用的按钮收起来，点「更多」才展开成第二排 */
+html.wat-mobile:not(.wat-chat-open):not(.wat-more-open) [data-wat-pane="rail"] [data-wat-nav="more"] { display: none !important; }
+.wat-more-btn { display: none; }
+html.wat-mobile:not(.wat-chat-open) .wat-more-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  width: 52px; height: 48px; border: none; background: transparent; color: #54656f; border-radius: 14px;
+  font-size: 10.5px; font-family: system-ui, -apple-system, "PingFang SC", sans-serif; -webkit-tap-highlight-color: transparent; order: 20;
+}
+html.wat-mobile:not(.wat-chat-open) .wat-more-btn svg { width: 19px; height: 19px; }
+html.wat-more-open .wat-more-btn { background: #e7f6f1; color: #008069; }
+html.wat-mobile.wat-more-open:not(.wat-chat-open) [data-wat-pane="rail"] {
+  height: calc(124px + env(safe-area-inset-bottom)) !important; box-shadow: 0 -6px 20px rgba(11, 20, 26, 0.10) !important; border-radius: 18px 18px 0 0 !important;
+}
+html.wat-mobile.wat-more-open:not(.wat-chat-open) [data-wat-pane="rail"] > div { flex-wrap: wrap !important; align-content: space-evenly !important; }
+html.wat-mobile.wat-more-open:not(.wat-chat-open) [data-wat-pane="rail"] [data-wat-nav="more"] { order: -1 !important; flex: 0 0 16.66% !important; display: flex !important; justify-content: center !important; }
+html.wat-mobile.wat-more-open:not(.wat-chat-open) [data-wat-pane="rail"] [data-wat-nav="main"] { flex: 0 0 25% !important; display: flex !important; justify-content: center !important; }
+html.wat-mobile.wat-more-open:not(.wat-chat-open) .wat-more-btn { flex: 0 0 auto; margin: 0 calc((25% - 52px) / 2); }
+@media (prefers-color-scheme: dark) {
+  html.wat-mobile:not(.wat-chat-open) .wat-more-btn { color: #aebac1; }
+  html.wat-more-open .wat-more-btn { background: #103529; color: #21c063; }
+}

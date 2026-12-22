@@ -412,6 +412,7 @@
   window.__watBack = function () {
     if (closeSheet()) return "ok";
     if (closeGearMenu()) return "ok";
+    if (html.classList.contains("wat-more-open")) { setMore(false); return "ok"; }
     var b = drawerBack(document.querySelector('[data-wat-pane="layer2"] > *')) || (chatOpen
       ? (drawerBack(document.querySelector('[data-wat-pane="rdrawer"]')) || drawerBack(document.querySelector('[data-wat-pane="layer"] > :nth-child(2)')))
       : drawerBack(document.querySelector('[data-wat-pane="layer"] > :first-child')));
@@ -449,19 +450,53 @@
     }
   }, 1500);
 
-  // 底部导航栏里用不上的「影音内容」
+  // 底部导航栏：常用的「对话、动态、设置」留着，其余收进「更多」
+  var NAV_MAIN = /^(对话|Chats|动态|Status|Updates|设置|Settings)$/i;
+  function navItem(b, box) {
+    var chain = [], x = b;
+    while (x && x !== box) { chain.push(x); x = x.parentElement; }
+    for (var i = chain.length - 1; i >= 0; i--) if (getComputedStyle(chain[i]).display !== "contents") return chain[i];
+    return b;
+  }
+  function setMore(open) { html.classList.toggle("wat-more-open", !!open); }
   setInterval(function () {
     var rail = document.querySelector('[data-wat-pane="rail"]');
-    if (!rail) return;
+    var box = rail && rail.firstElementChild;
+    if (!box) return;
     rail.querySelectorAll("button, [role='button']").forEach(function (b) {
-      if (b.dataset.watHide) return;
-      if (/影音内容|^Media$/i.test(b.getAttribute("aria-label") || b.getAttribute("title") || "")) {
-        b.dataset.watHide = "1";
-        var it = b;
-        while (it.parentElement && it.parentElement !== rail && it.parentElement.children.length === 1) it = it.parentElement;
-        it.style.setProperty("display", "none", "important");
-      }
+      if (b.dataset.watNavDone || b.classList.contains("wat-more-btn")) return;
+      var name = b.getAttribute("aria-label") || b.getAttribute("title") || "";
+      if (!name) return;
+      b.dataset.watNavDone = "1";
+      var it = navItem(b, box);
+      if (/影音内容|^Media$/i.test(name)) { it.style.setProperty("display", "none", "important"); return; }
+      it.setAttribute("data-wat-nav", NAV_MAIN.test(name) ? "main" : "more");
+      if (!NAV_MAIN.test(name)) b.addEventListener("click", function () { setTimeout(function () { setMore(false); }, 50); });
     });
+    if (!box.querySelector(":scope > .wat-more-btn")) {
+      var mb = document.createElement("button");
+      mb.className = "wat-more-btn";
+      mb.setAttribute("aria-label", "更多");
+      mb.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24"><g fill="currentColor"><circle cx="5" cy="5" r="2.2"/><circle cx="12" cy="5" r="2.2"/><circle cx="19" cy="5" r="2.2"/><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/><circle cx="5" cy="19" r="2.2"/><circle cx="12" cy="19" r="2.2"/><circle cx="19" cy="19" r="2.2"/></g></svg><span>更多</span>';
+      mb.addEventListener("click", function (e) { e.stopPropagation(); setMore(!html.classList.contains("wat-more-open")); });
+      box.appendChild(mb);
+    }
+  }, 1500);
+  document.addEventListener("click", function (e) {
+    if (!html.classList.contains("wat-more-open")) return;
+    var rail = document.querySelector('[data-wat-pane="rail"]');
+    if (!rail || !rail.contains(e.target)) setMore(false);
+  }, true);
+
+  // 列表顶上的「开启后台同步」提示条：App 用不上，自动关掉
+  setInterval(function () {
+    var side = document.getElementById("side") || document.body;
+    var sp = Array.prototype.find.call(document.querySelectorAll("span"), function (x) { return x.children.length === 0 && /后台同步|background sync/i.test(x.textContent || ""); });
+    if (!sp) return;
+    for (var p = sp, i = 0; i < 7 && p; i++, p = p.parentElement) {
+      var c = p.querySelector("button[aria-label='关闭'], button[aria-label='Close'], [role='button'][aria-label='关闭'], [role='button'][aria-label='Close']");
+      if (c) { c.click(); return; }
+    }
   }, 2000);
 
   // 诊断

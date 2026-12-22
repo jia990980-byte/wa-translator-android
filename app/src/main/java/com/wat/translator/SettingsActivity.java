@@ -95,8 +95,8 @@ public class SettingsActivity extends Activity {
         root.addView(c1);
 
         // ② 通话同传
-        root.addView(section("通话同传", "按说话时长计费，约每小时 15–25 元，通话时请戴耳机"));
         LinearLayout c2 = card();
+        root.addView(fold("通话同传", "不常用，点开设置 · 约每小时 15–25 元", c2));
         callVoice = check("开启通话同传", "你说中文，客户听到他的语言；客户说话，你听到中文");
         c2.addView(callVoice);
         c2.addView(divider());
@@ -119,8 +119,8 @@ public class SettingsActivity extends Activity {
         root.addView(c3);
 
         // 怎么用
-        root.addView(section("怎么用", null));
         LinearLayout c4 = card();
+        root.addView(fold("怎么用", "第一次用时看一下", c4));
         c4.addView(step("1", "登录：在登录页输入你的手机号，App 会显示 8 位关联码。在手机 WhatsApp 里打开 设置 → 已关联的设备 → 关联新设备 → 改用电话号码关联，输入这 8 位码。也可以扫二维码。"));
         c4.addView(step("2", "收消息：客户的消息下面自动显示中文。"));
         c4.addView(step("3", "发消息：打中文点发送，会先翻成客户的语言再发出去。"));
@@ -231,6 +231,19 @@ public class SettingsActivity extends Activity {
         } else t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         t.setPadding(dp(6), dp(20), dp(6), dp(8));
         return t;
+    }
+
+    /** 可折叠的分组：默认收起，点标题展开 */
+    private TextView fold(String title, String sub, LinearLayout body) {
+        TextView h = section("▸  " + title, sub);
+        body.setVisibility(android.view.View.GONE);
+        h.setOnClickListener(v -> {
+            boolean show = body.getVisibility() != android.view.View.VISIBLE;
+            body.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
+            TextView n = section((show ? "▾  " : "▸  ") + title, sub);
+            h.setText(n.getText());
+        });
+        return h;
     }
 
     private TextView label(String s) {
