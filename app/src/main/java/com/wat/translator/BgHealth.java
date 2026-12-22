@@ -37,7 +37,10 @@ final class BgHealth {
         SharedPreferences p = sp(c);
         if (tickAt == 0 && p.getBoolean("running", false)) {
             long last = p.getLong("alive", 0), now = System.currentTimeMillis();
-            if (last > 0 && now - last > 90_000) add(c, "killed", (now - last) / 1000);
+            // 手机重启过、App 刚更新过不算
+            boolean reboot = now - SystemClock.elapsedRealtime() > last, updated = false;
+            try { updated = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).lastUpdateTime > last; } catch (Exception ignored) {}
+            if (last > 0 && now - last > 90_000 && !reboot && !updated) add(c, "killed", (now - last) / 1000);
         }
         p.edit().putBoolean("running", true).putLong("alive", System.currentTimeMillis()).apply();
     }
