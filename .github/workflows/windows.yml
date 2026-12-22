@@ -38,6 +38,9 @@ jobs:
           $p = Start-Process -FilePath "dist\win-unpacked\WA-translator.exe" -PassThru
           if (-not $p.WaitForExit(180000)) { $p.Kill(); throw "试跑超时" }
           Get-Content "$env:RUNNER_TEMP\smoke\status.json" -Encoding UTF8
+          # 同样的结果再记成一条注释，方便不下载附件就能查看（不含账号信息）
+          $flat = (Get-Content "$env:RUNNER_TEMP\smoke\status.json" -Encoding UTF8 -Raw) -replace '\s*\r?\n\s*', ' '
+          Write-Host "::notice title=smoke::$flat"
           $s = Get-Content "$env:RUNNER_TEMP\smoke\status.json" -Encoding UTF8 -Raw | ConvertFrom-Json
           if (-not $s.ok) { throw "试跑没通过" }
 
