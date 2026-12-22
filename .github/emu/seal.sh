@@ -12,6 +12,8 @@ seal() {
 unseal() {
   local pem=$1 in=$2 out=$3 t k
   t=$(mktemp -d); tar -C "$t" -xf "$in"
-  k=$(openssl pkeyutl -decrypt -inkey "$pem" -pkeyopt rsa_padding_mode:oaep -in "$t/k")
-  openssl enc -d -aes-256-cbc -pbkdf2 -pass "pass:$k" -in "$t/d" -out "$out"; rm -rf "$t"
+  k=$(openssl pkeyutl -decrypt -inkey "$pem" -pkeyopt rsa_padding_mode:oaep -in "$t/k") || { rm -rf "$t"; return 1; }
+  [ -n "$k" ] || { rm -rf "$t"; return 1; }
+  openssl enc -d -aes-256-cbc -pbkdf2 -pass "pass:$k" -in "$t/d" -out "$out" || { rm -rf "$t"; return 1; }
+  rm -rf "$t"
 }
