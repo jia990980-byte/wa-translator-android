@@ -276,8 +276,8 @@
   }
 
   // ---------- 聊天窗口打开 / 回到列表：WhatsApp 打开聊天时才有 #main ----------
-  var chatOpen = false, lastTouch = 0, lastTitleSeen = "";
-  document.addEventListener("touchstart", function () { lastTouch = Date.now(); }, true);
+  var chatOpen = false, lastFooterTouch = 0, lastTitleSeen = "";
+  document.addEventListener("touchstart", function (e) { if (e.target && e.target.closest && e.target.closest("#main footer")) lastFooterTouch = Date.now(); }, true);
   function chatTitleNow() {
     var h = document.querySelector("#main header");
     var sp = h && (h.querySelector("span[dir='auto']") || h.querySelector("span[title]"));
@@ -285,10 +285,11 @@
   }
   function dropAutoFocus() {
     // 只收起 WhatsApp 自己放进去的光标；你刚点过输入框就不动
-    [150, 450, 900].forEach(function (ms) {
+    var started = Date.now();
+    [200, 600, 1200, 2000, 3000, 4500].forEach(function (ms) {
       setTimeout(function () {
         var a = document.activeElement;
-        if (a && a.isContentEditable && a.closest("#main footer") && Date.now() - lastTouch > 600) a.blur();
+        if (a && a.isContentEditable && a.closest("#main footer") && lastFooterTouch < started) a.blur();
       }, ms);
     });
   }
@@ -318,6 +319,15 @@
   function compactHeader(m) {
     var g = m.querySelector("header > :last-child");
     if (!g) return;
+    g.querySelectorAll("button, [role='button']").forEach(function (b) {
+      if (b.dataset.watNoCall) return;
+      if (/support calling|不支持通话|不支持拨打|无法通话/i.test(b.getAttribute("aria-label") || b.getAttribute("title") || "")) {
+        b.dataset.watNoCall = "1";
+        var w = b;
+        while (w.parentElement && w.parentElement !== g && w.parentElement.children.length === 1) w = w.parentElement;
+        w.style.setProperty("display", "none", "important");
+      }
+    });
     g.querySelectorAll("button").forEach(function (b) {
       if (b.dataset.watCompact) return;
       var svgs = b.querySelectorAll("svg");

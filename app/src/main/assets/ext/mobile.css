@@ -54,6 +54,8 @@ html.wat-mobile #main header button[aria-label="添加到列表"] > span + span,
 html.wat-mobile #main header button[aria-label="Add to list"] > span + span { display: none !important; }
 html.wat-mobile #main header button[aria-label="目录"],
 html.wat-mobile #main header button[aria-label="Catalog"] { display: none !important; }
+html.wat-mobile #main header button:has([data-testid="list-icon"]) > :not(:first-child) { display: none !important; }
+html.wat-mobile #main header button:has([data-testid="list-icon"]) { border: 0 !important; width: auto !important; min-width: 0 !important; padding: 0 6px !important; }
 html.wat-mobile #main header button[aria-label="添加到列表"],
 html.wat-mobile #main header button[aria-label="Add to list"] { border: 0 !important; width: auto !important; }
 
