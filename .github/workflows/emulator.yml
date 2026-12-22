@@ -1,0 +1,47 @@
+name: 云端安卓模拟器（测试用）
+
+on:
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: "开多久（分钟，最多 330）"
+        default: "120"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: emulator
+  cancel-in-progress: true
+
+jobs:
+  emu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 打开硬件加速
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: 下载最新版 App
+        run: curl -sSL -o app.apk https://github.com/jia990980-byte/wa-translator-android/releases/latest/download/WA-translator.apk
+
+      - name: 准备网页调试工具
+        run: npm install --no-save ws@8.18.0
+
+      - name: 启动模拟器并进入遥控循环
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: bash .github/emu/loop.sh ${{ github.event.inputs.minutes }}

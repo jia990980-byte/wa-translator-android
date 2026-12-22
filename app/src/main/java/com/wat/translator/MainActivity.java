@@ -52,6 +52,8 @@ public class MainActivity extends Activity {
         // 状态栏：白底黑字，和 WhatsApp 一样
         getWindow().setStatusBarColor(android.graphics.Color.WHITE);
         getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        // 只有测试脚本用 adb 带 wat_debug 参数启动时，才允许连进来调试网页（平时关闭）
+        if (getIntent() != null && getIntent().getBooleanExtra("wat_debug", false)) WebView.setWebContentsDebuggingEnabled(true);
         web = new WebView(this);
         setContentView(web);
 
