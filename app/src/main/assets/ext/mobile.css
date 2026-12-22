@@ -306,3 +306,5 @@ html.wat-mobile #main header > :last-child, html.wat-mobile #main header > :last
 html.wat-mobile #main header > :last-child button,
 html.wat-mobile #main header > :last-child [role="button"] { min-width: 0 !important; margin: 0 !important; padding-left: 5px !important; padding-right: 5px !important; }
 html.wat-mobile #main header [data-wat-name] { display: -webkit-box !important; -webkit-box-orient: vertical !important; -webkit-line-clamp: 2 !important; white-space: normal !important; overflow: hidden !important; word-break: break-word !important; font-size: 15px !important; line-height: 18px !important; }
+/* 翻译失败时的「重试」单独占一行，不压住消息时间 */
+html.wat-mobile #main .wat-translation .wat-btn { display: block; margin: 4px 0 14px; }
