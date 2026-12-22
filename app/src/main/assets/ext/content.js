@@ -947,7 +947,7 @@
   async function clickSend() {
     for (let i = 0; i < 15; i++) {
       const b = findSendButton();
-      if (b) { b.click(); return true; }
+      if (b) { sendClickBypass = true; try { b.click(); } finally { setTimeout(() => { sendClickBypass = false; }, 0); } return true; }
       await sleep(70);
     }
     // 备用：模拟一次回车，让 WhatsApp 自己发送
@@ -1017,6 +1017,22 @@
   }, true);
 
   let bypassNextEnter = false;
+  let sendClickBypass = false;
+
+  // 手机上是点「发送」按钮，不是按回车：同样先翻译再发送
+  const onSendTap = (e) => {
+    if (sendClickBypass || !settings.enterTranslate) return;
+    const b = e.target && e.target.closest && e.target.closest('button, [role="button"]');
+    if (!b || b !== findSendButton()) return;
+    const input = getInput();
+    if (!input || !norm(input.innerText)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (e.type === "click") translateInput(true);
+  };
+  window.addEventListener("pointerdown", onSendTap, true);
+  window.addEventListener("mousedown", onSendTap, true);
+  window.addEventListener("click", onSendTap, true);
 
   // 回车主要由 call-hook.js 在页面最早的位置拦截（比 WhatsApp 自己的代码先拿到），再通知这里处理
   window.addEventListener("message", (e) => {

@@ -182,6 +182,19 @@
     var chatPane = document.querySelector('[data-wat-pane="chat"]');
     var m = document.getElementById("main");
     if (m && chatPane && chatPane.contains(m)) fillWidth(m, chatPane);
+    // 顶部客户名字：被右边按钮挤没了，给它留出宽度
+    var hd = m && m.querySelector("header");
+    if (hd) {
+      var ts = hd.querySelector("span[dir='auto']") || hd.querySelector("span[title]");
+      var x = ts;
+      while (x && x.parentElement && x.parentElement !== hd) x = x.parentElement;
+      if (x && x !== hd && !x.dataset.watTitle) {
+        x.dataset.watTitle = "1";
+        x.style.setProperty("min-width", "96px", "important");
+        x.style.setProperty("flex", "1 1 auto", "important");
+        x.style.setProperty("overflow", "hidden", "important");
+      }
+    }
     if (panes) {
       for (var i = 0; i < panes.children.length; i++) {
         var k = panes.children[i];
