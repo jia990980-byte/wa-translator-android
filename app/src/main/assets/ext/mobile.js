@@ -182,6 +182,16 @@
     var chatPane = document.querySelector('[data-wat-pane="chat"]');
     var m = document.getElementById("main");
     if (m && chatPane && chatPane.contains(m)) fillWidth(m, chatPane);
+    // 消息两边的大边距（电脑大屏用的）改小，客户消息靠左、你的消息靠右
+    if (m) {
+      var rows = m.querySelectorAll('[role="row"]');
+      for (var ri = Math.max(0, rows.length - 80); ri < rows.length; ri++) slimRow(rows[ri]);
+      // 头部的「目录」「标签」按钮在手机上太占地方
+      m.querySelectorAll("header button, header [role='button']").forEach(function (b) {
+        var lb = (b.getAttribute("aria-label") || b.getAttribute("title") || "") + " " + (b.querySelector("[data-icon]") ? b.querySelector("[data-icon]").getAttribute("data-icon") : "");
+        if (/目录|商品|catalog|标签|label|business/i.test(lb)) b.style.setProperty("display", "none", "important");
+      });
+    }
     // 顶部客户名字：被右边按钮挤没了，给它留出宽度
     var hd = m && m.querySelector("header");
     if (hd) {
@@ -204,6 +214,37 @@
       }
     }
   }
+  function slimRow(row) {
+    if (row.dataset.watSlim) return;
+    row.dataset.watSlim = "1";
+    var stack = [[row, 0]];
+    while (stack.length) {
+      var it = stack.pop(), e = it[0], d = it[1];
+      var cs = getComputedStyle(e);
+      if (parseFloat(cs.paddingLeft) >= 20) e.style.setProperty("padding-left", "8px", "important");
+      if (parseFloat(cs.paddingRight) >= 20) e.style.setProperty("padding-right", "8px", "important");
+      if (parseFloat(cs.marginLeft) >= 20 && cs.marginLeft !== "auto") e.style.setProperty("margin-left", "8px", "important");
+      if (parseFloat(cs.marginRight) >= 20 && cs.marginRight !== "auto") e.style.setProperty("margin-right", "8px", "important");
+      if (d < 4) for (var i = 0; i < e.children.length && i < 6; i++) stack.push([e.children[i], d + 1]);
+    }
+  }
+  // 屏幕上贯穿上下的细竖线（藏起来那几栏留下的边线）
+  function hideThinLines() {
+    var H = window.innerHeight, W = window.innerWidth;
+    for (var x = 2; x < W - 2; x += 3) {
+      var els = document.elementsFromPoint(x, H * 0.45);
+      for (var i = 0; i < els.length; i++) {
+        var e = els[i];
+        if (e === document.body || e === html || e.dataset.watLine) continue;
+        var r = e.getBoundingClientRect();
+        if (r.width > 0 && r.width <= 3 && r.height >= H * 0.6 && !(e.id === "main" || e.querySelector("#main"))) {
+          e.dataset.watLine = "1";
+          e.style.setProperty("display", "none", "important");
+        }
+      }
+    }
+  }
+  setInterval(function () { if (chatOpen) hideThinLines(); }, 2500);
   // 诊断：记下聊天窗口打开时的排版
   function snapshot() {
     var out = [];
@@ -228,6 +269,7 @@
         e = e.parentElement; d++;
       }
     });
+    out.push("chats " + chatsN + " rail " + !!document.querySelector('[data-wat-pane="rail"]'));
     out.push("vw " + window.innerWidth + " sw " + screen.width + " doc " + document.documentElement.scrollWidth);
     return out.join("\n");
   }
@@ -256,12 +298,14 @@
   };
 
   // ---------- 聊天列表：客户国家 + 当地时间 ----------
-  var chatsMap = {}, chatsAt = 0;
+  var chatsMap = {}, chatsAt = 0, chatsN = -1;
+  function normName(x) { return String(x || "").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\u00a0]/g, " ").replace(/\s+/g, " ").trim().toLowerCase(); }
   window.addEventListener("message", function (e) {
     if (e.source !== window || !e.data || e.data.__wat !== "chats-info") return;
     var m = {};
-    (e.data.list || []).forEach(function (x) { m[x.title] = x.pn; });
+    (e.data.list || []).forEach(function (x) { m[normName(x.title)] = x.pn; });
     chatsMap = m;
+    chatsN = (e.data.list || []).length;
     chatsAt = Date.now();
   });
   function weekday(tz) {
@@ -269,14 +313,17 @@
   }
   function annotateList() {
     if (chatOpen) return;
-    if (Date.now() - chatsAt > 30000) { chatsAt = Date.now(); window.postMessage({ __wat: "chats-req", reqId: Date.now() }, "*"); }
+    if (Date.now() - chatsAt > (chatsN > 0 ? 30000 : 3000)) { chatsAt = Date.now(); window.postMessage({ __wat: "chats-req", reqId: Date.now() }, "*"); }
     var pane = document.querySelector('[data-wat-pane="list"]') || document.getElementById("side");
     if (!pane) return;
-    var spans = pane.querySelectorAll("span[title]");
+    var spans = pane.querySelectorAll('span[title], [role="listitem"] span[dir="auto"], [role="row"] span[dir="auto"]');
+    var seen = new Set();
     for (var i = 0; i < spans.length; i++) {
       var s = spans[i];
-      var title = s.getAttribute("title") || "";
+      if (s.closest(".wat-row-meta")) continue;
+      var title = normName(s.getAttribute("title") || s.textContent);
       var pn = chatsMap[title];
+      if (pn) { var row = s.closest('[role="listitem"], [role="row"]') || s.parentElement; if (seen.has(row)) continue; seen.add(row); }
       var holder = s.parentElement;
       if (!holder) continue;
       var meta = holder.querySelector(":scope > .wat-row-meta");
@@ -291,6 +338,31 @@
     }
   }
   setInterval(annotateList, 1500);
+
+  // ---------- 左侧图标栏：可以收起 ----------
+  var railHidden = true;
+  try { railHidden = localStorage.getItem("wat_rail") !== "show"; } catch (e) {}
+  html.classList.toggle("wat-rail-hidden", railHidden);
+  function ensureRailTab() {
+    var tab = document.querySelector(".wat-rail-tab");
+    var hasRail = !!document.querySelector('[data-wat-pane="rail"]');
+    if (!hasRail || !document.body) { if (tab) tab.remove(); return; }
+    if (!tab) {
+      tab = document.createElement("button");
+      tab.type = "button";
+      tab.className = "wat-rail-tab";
+      tab.setAttribute("aria-label", "展开/收起左侧图标栏");
+      tab.onclick = function () {
+        railHidden = !railHidden;
+        html.classList.toggle("wat-rail-hidden", railHidden);
+        try { localStorage.setItem("wat_rail", railHidden ? "hide" : "show"); } catch (e) {}
+        tab.textContent = railHidden ? "›" : "‹";
+      };
+      document.body.appendChild(tab);
+    }
+    tab.textContent = railHidden ? "›" : "‹";
+  }
+  setInterval(ensureRailTab, 1000);
 
   // ---------- 打语音电话前：语音同传面板 ----------
   var VOICES = [

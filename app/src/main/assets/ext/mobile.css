@@ -9,6 +9,14 @@ html.wat-mobile.wat-chat-open [data-wat-pane="list"],
 html.wat-mobile.wat-chat-open [data-wat-pane="rail"] { display: none !important; }
 html.wat-mobile.wat-chat-open [data-wat-pane="chat"] { display: flex !important; flex: 1 1 auto !important; width: 100vw !important; max-width: 100vw !important; min-width: 0 !important; }
 html.wat-mobile [data-wat-pane="rail"] { flex: 0 0 auto !important; }
+html.wat-mobile.wat-rail-hidden [data-wat-pane="rail"] { display: none !important; }
+.wat-rail-tab {
+  position: fixed; left: 0; top: 50%; transform: translateY(-50%); z-index: 2500;
+  width: 18px; height: 56px; border: none; border-radius: 0 10px 10px 0;
+  background: rgba(17, 27, 33, 0.12); color: #54656f; font-size: 18px; line-height: 56px; padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+html.wat-chat-open .wat-rail-tab, html.wat-login .wat-rail-tab { display: none; }
 html.wat-mobile.wat-chat-open [data-wat-sep] { display: none !important; }
 html.wat-mobile.wat-chat-open [data-wat-pane="chat"] { overflow: hidden !important; }
 html.wat-mobile.wat-chat-open #main { width: 100% !important; max-width: 100vw !important; min-width: 0 !important; }
@@ -130,6 +138,7 @@ html.wat-chat-open .wat-gear { display: none; }
   .wat-voice-row input { background: transparent; border-color: #54656f; }
   .wat-sheet-direct { background: transparent; border-color: #3b4a54; color: #e9edef; }
   .wat-gear, .wat-gear-menu { background: #1f2c33; color: #e9edef; }
+  .wat-rail-tab { background: rgba(233, 237, 239, 0.14); color: #aebac1; }
   .wat-gear-menu button { color: #e9edef; }
   .wat-gear-menu button:active { background: #2a3942; }
 }
