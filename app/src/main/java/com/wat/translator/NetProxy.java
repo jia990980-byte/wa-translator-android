@@ -32,7 +32,7 @@ final class NetProxy {
         } catch (Exception e) { return 0; }
     }
 
-    static boolean socks(Context c) { return Prefs.sp(c).getBoolean("proxySocks", false); }
+    static boolean socks(Context c) { return Prefs.sp(c).getBoolean("proxySocks", true); }
     static String user(Context c) { return Prefs.sp(c).getString("proxyUser", "").trim(); }
     static String pass(Context c) { return Prefs.sp(c).getString("proxyPass", ""); }
 
@@ -51,16 +51,27 @@ final class NetProxy {
         Executor main = r -> new Handler(Looper.getMainLooper()).post(r);
         try {
             if (enabled(c)) {
-                ProxyConfig cfg = new ProxyConfig.Builder()
-                    .addProxyRule((socks(c) ? "socks://" : "http://") + host(c) + ":" + port(c))
-                    .build();
-                ProxyController.getInstance().setProxyOverride(cfg, main, then);
+                // SOCKS5 走本机中转（网页组件不支持它的账号密码）
+                String rule;
+                if (socks(c)) rule = "http://127.0.0.1:" + SocksRelay.start(host(c), port(c), user(c), pass(c));
+                else { SocksRelay.stop(); rule = "http://" + host(c) + ":" + port(c); }
+                ProxyController.getInstance().setProxyOverride(new ProxyConfig.Builder().addProxyRule(rule).build(), main, then);
             } else {
+                SocksRelay.stop();
                 ProxyController.getInstance().clearProxyOverride(main, then);
             }
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException | java.io.IOException e) {
             android.widget.Toast.makeText(c, "代理地址写得不对，请到设置里检查", android.widget.Toast.LENGTH_LONG).show();
         }
+    }
+
+    /** 代理要账号密码时给什么；不是我们的代理就返回 null */
+    static String[] credentials(Context c, String challenger) {
+        if (!enabled(c) || challenger == null) return null;
+        String h = socks(c) ? "127.0.0.1" : host(c);
+        if (!challenger.equalsIgnoreCase(h) && !challenger.startsWith(h + ":")) return null;
+        if (socks(c)) return new String[] { SocksRelay.USER, SocksRelay.TOKEN };
+        return user(c).isEmpty() ? null : new String[] { user(c), pass(c) };
     }
 
     /** 在后台线程调用：走代理访问一次 WhatsApp，返回给用户看的结果 */
@@ -68,11 +79,15 @@ final class NetProxy {
         if (host(c).isEmpty() || port(c) == 0) return "❌ 请先填写代理地址和端口";
         try {
             final String user = user(c), pass = pass(c);
+            if (socks(c)) {
+                SocksRelay.open(host(c), port(c), user, pass, "web.whatsapp.com", 443).close();
+                return "✅ 代理能连上 WhatsApp";
+            }
             OkHttpClient.Builder b = new OkHttpClient.Builder()
-                .proxy(new java.net.Proxy(socks(c) ? java.net.Proxy.Type.SOCKS : java.net.Proxy.Type.HTTP, new InetSocketAddress(host(c), port(c))))
+                .proxy(new java.net.Proxy(java.net.Proxy.Type.HTTP, new InetSocketAddress(host(c), port(c))))
                 .connectTimeout(12, TimeUnit.SECONDS)
                 .readTimeout(12, TimeUnit.SECONDS);
-            if (!socks(c) && !user.isEmpty()) {
+            if (!user.isEmpty()) {
                 b.proxyAuthenticator((route, resp) -> resp.request().header("Proxy-Authorization") != null ? null
                     : resp.request().newBuilder().header("Proxy-Authorization", Credentials.basic(user, pass)).build());
             }

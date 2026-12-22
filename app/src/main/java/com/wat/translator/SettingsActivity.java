@@ -193,8 +193,8 @@ public class SettingsActivity extends Activity {
         proxyOn = check("使用代理", "打开后，本 App 里的 WhatsApp 网页从代理的 IP 出去");
         cp.addView(proxyOn);
         proxyType = new RadioGroup(this);
-        proxyType.addView(radio(31, "HTTP（推荐，支持账号密码）"));
-        proxyType.addView(radio(32, "SOCKS5（只支持不带账号密码的）"));
+        proxyType.addView(radio(32, "SOCKS5（支持账号密码）"));
+        proxyType.addView(radio(31, "HTTP（支持账号密码）"));
         cp.addView(proxyType);
         cp.addView(label("代理地址"));
         proxyHost = input("例如 123.45.67.89");

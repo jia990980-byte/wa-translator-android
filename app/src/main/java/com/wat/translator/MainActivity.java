@@ -143,11 +143,11 @@ public class MainActivity extends Activity {
 
             @Override
             public void onReceivedHttpAuthRequest(WebView view, android.webkit.HttpAuthHandler handler, String host, String realm) {
-                // 代理要账号密码：只回给你在设置里填的那台代理服务器
-                String ph = NetProxy.host(MainActivity.this);
-                if (NetProxy.enabled(MainActivity.this) && host != null && (host.equalsIgnoreCase(ph) || host.startsWith(ph + ":"))) {
-                    if (++authTries <= 3 && !NetProxy.user(MainActivity.this).isEmpty()) {
-                        handler.proceed(NetProxy.user(MainActivity.this), NetProxy.pass(MainActivity.this));
+                // 代理要账号密码：只回给你在设置里填的代理（或本机中转）
+                String[] cred = NetProxy.credentials(MainActivity.this, host);
+                if (cred != null) {
+                    if (++authTries <= 6) {
+                        handler.proceed(cred[0], cred[1]);
                         return;
                     }
                     Toast.makeText(MainActivity.this, "代理账号或密码不对，请到设置里检查", Toast.LENGTH_LONG).show();
