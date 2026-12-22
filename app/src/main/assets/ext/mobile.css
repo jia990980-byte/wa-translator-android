@@ -180,22 +180,57 @@ html.wat-chat-open .wat-gear { display: none; }
   .wat-gear-menu button:active { background: #2a3942; }
 }
 
-/* ---------- 登录页底部「用手机号关联」 ---------- */
-.wat-login-bar {
-  zoom: var(--wat-k, 1);
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 2400;
-  padding: 12px 76px calc(16px + env(safe-area-inset-bottom)) 16px;
-  background: linear-gradient(rgba(255,255,255,0), #fff 28%);
-  font-family: system-ui, -apple-system, "PingFang SC", sans-serif;
+/* ---------- 登录页：App 自己的登录界面 ---------- */
+html.wl-on .wat-gear, html.wl-on .wat-gear-menu { display: none !important; }
+.wl {
+  position: fixed; inset: 0; z-index: 3500; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  background: linear-gradient(180deg, #eef5ff 0%, #ffffff 40%); color: #111b21;
+  font-family: system-ui, -apple-system, "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", sans-serif;
+  padding: calc(18px + env(safe-area-inset-top)) 22px calc(14px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; box-sizing: border-box;
 }
-.wat-login-tip { font-size: 12.5px; color: #667781; margin: 0 4px 8px; line-height: 1.45; }
-.wat-login-btn {
-  width: 100%; min-height: 48px; border: none; border-radius: 24px;
-  background: #1677ff; color: #fff; font-size: 16px; font-weight: 600; letter-spacing: 1px;
-  box-shadow: 0 4px 12px rgba(22, 119, 255, 0.3); font-family: inherit;
-}
-.wat-login-btn:active { transform: scale(0.98); }
-@media (prefers-color-scheme: dark) {
-  .wat-login-bar { background: linear-gradient(rgba(11,20,26,0), #0b141a 28%); }
-  .wat-login-tip { color: #8696a0; }
-}
+.wl * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+.wl button { font-family: inherit; }
+.wl-brand { display: flex; flex-direction: column; align-items: center; margin-top: 22px; }
+.wl-logo { width: 64px; height: 64px; border-radius: 18px; background: linear-gradient(135deg, #25d366, #128c7e); color: #fff;
+  display: flex; align-items: center; justify-content: center; position: relative; box-shadow: 0 8px 20px rgba(18,140,126,.28); }
+.wl-logo svg { width: 36px; height: 36px; }
+.wl-logo span { position: absolute; right: -8px; bottom: -6px; background: #1677ff; color: #fff; font-size: 12px; font-weight: 700;
+  border-radius: 8px; padding: 2px 6px; border: 2px solid #fff; }
+.wl-title { font-size: 22px; font-weight: 700; margin-top: 14px; text-align: center; letter-spacing: .5px; }
+.wl-desc { font-size: 13.5px; color: #667781; margin-top: 6px; text-align: center; }
+.wl-top { margin-top: 26px; }
+.wl-seg { display: flex; background: #eef0f3; border-radius: 12px; padding: 4px; margin-top: 24px; }
+.wl-seg button { flex: 1; border: 0; background: transparent; font-size: 15px; padding: 9px 0; border-radius: 9px; color: #54656f; font-weight: 600; }
+.wl-seg button.on { background: #fff; color: #111b21; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.wl-card { background: #fff; border-radius: 18px; margin-top: 16px; padding: 20px 18px; box-shadow: 0 2px 14px rgba(17,27,33,.06); border: 1px solid #f0f2f5; }
+.wl-lab { display: block; font-size: 13px; color: #667781; font-weight: 600; margin-bottom: 8px; }
+.wl-inp { display: flex; border: 1.5px solid #d6dde3; border-radius: 12px; height: 52px; overflow: hidden; background: #fff; }
+.wl-inp:focus-within { border-color: #1677ff; box-shadow: 0 0 0 3px rgba(22,119,255,.12); }
+.wl-inp select { border: 0; border-right: 1px solid #e3e8ec; background: #fafbfc; font-size: 15px; font-weight: 600; padding: 0 6px 0 10px; color: #111b21; max-width: 46%; outline: none; }
+.wl-inp input { flex: 1; min-width: 0; border: 0; outline: none; font-size: 17px; padding: 0 14px; letter-spacing: .5px; color: #111b21; background: transparent; }
+.wl-hint { font-size: 12.5px; color: #667781; margin-top: 10px; line-height: 1.55; }
+.wl-center { text-align: center; }
+.wl-err { font-size: 13px; color: #d92d20; margin-top: 10px; line-height: 1.5; }
+.wl-btn { width: 100%; margin-top: 18px; height: 50px; border: 0; border-radius: 25px; background: #1677ff; color: #fff; font-size: 16.5px; font-weight: 700;
+  letter-spacing: 1px; box-shadow: 0 6px 16px rgba(22,119,255,.3); }
+.wl-btn:disabled { background: #8bb8ff; box-shadow: none; }
+.wl-btn:active, .wl-seg button:active { transform: scale(.98); }
+.wl-qr { position: relative; width: 236px; height: 236px; margin: 2px auto 0; border-radius: 16px; border: 1px solid #eef0f2; padding: 10px; background: #fff; }
+.wl-qr canvas { width: 214px; height: 214px; display: block; image-rendering: pixelated; }
+.wl-qr-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #8696a0; background: #fff; border-radius: 16px; }
+.wl-link { border: 0; background: transparent; color: #1677ff; font-size: 13.5px; font-weight: 600; padding: 4px 2px; }
+.wl-reload { display: block; margin: 6px auto 0; }
+.wl-steps { margin-top: 12px; }
+.wl-steps p { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; line-height: 1.5; margin: 9px 0 0; color: #3b4a54; }
+.wl-steps span { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #eaf2ff; color: #1677ff; font-size: 12.5px; font-weight: 800;
+  display: flex; align-items: center; justify-content: center; margin-top: 1px; }
+.wl-steps b { color: #111b21; }
+.wl-code { display: flex; justify-content: center; gap: 5px; margin: 4px 0 2px; }
+.wl-code b { width: 32px; height: 44px; border-radius: 10px; background: #f0f6ff; border: 1.5px solid #cfe1ff; display: flex; align-items: center; justify-content: center;
+  font-size: 21px; font-weight: 800; color: #1677ff; font-family: ui-monospace, Menlo, monospace; }
+.wl-code .wl-dash { width: 8px; color: #9aa7b0; font-style: normal; display: flex; align-items: center; justify-content: center; }
+.wl-copy { display: block; margin: 8px auto 0; border: 0; background: transparent; color: #1677ff; font-size: 13.5px; font-weight: 600; }
+.wl-note { font-size: 12.5px; color: #8696a0; text-align: center; margin-top: 14px; }
+.wl-foot { margin-top: auto; padding-top: 18px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #8696a0; }
+.wl-foot button { border: 1px solid #e6e9ec; background: #fff; border-radius: 18px; padding: 7px 12px; color: #3b4a54; font-size: 13px; font-weight: 600; }

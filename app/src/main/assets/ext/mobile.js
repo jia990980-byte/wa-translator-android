@@ -18,7 +18,7 @@
   function setViewport() {
     try {
       var loggedIn = !!document.getElementById("side");
-      var mode = loggedIn ? "app" : "login";
+      var mode = (loggedIn || !window.__watLoginFallback) ? "app" : "login";
       if (mode === vpMode) return;
       var m = document.querySelector('meta[name="viewport"]');
       if (!m) { m = document.createElement("meta"); m.name = "viewport"; (document.head || html).appendChild(m); }
@@ -31,7 +31,7 @@
         m.content = "width=" + LOGIN_W + ", initial-scale=" + sc + ", minimum-scale=" + sc + ", maximum-scale=2, user-scalable=yes";
         html.style.setProperty("--wat-k", (LOGIN_W / sw).toFixed(3));
       }
-      html.classList.toggle("wat-login", !loggedIn);
+      html.classList.toggle("wat-login", mode === "login");
       vpMode = mode;
     } catch (e) {}
   }
@@ -44,7 +44,7 @@
     var cands = document.querySelectorAll('[role="button"], button, a, span, div');
     for (var i = 0; i < cands.length; i++) {
       var c = cands[i];
-      if (c.closest(".wat-login-bar")) continue;
+      if (c.closest(".wat-login-bar") || c.closest(".wl")) continue;
       var t = (c.textContent || "").trim();
       if (t.length > 0 && t.length < 30 && re.test(t)) {
         // 只要最里层那个（它的子元素里没有再匹配的），再往上找能点的按钮/链接
@@ -55,27 +55,175 @@
     }
     return null;
   }
-  function ensureLoginBar() {
-    var bar = document.querySelector(".wat-login-bar");
-    var show = !document.getElementById("side") && !!document.body;
-    var link = show ? findPhoneLink() : null;
-    if (!show || !link) { if (bar) bar.remove(); return; }
-    if (bar) return;
-    bar = document.createElement("div");
-    bar.className = "wat-login-bar";
-    var b = document.createElement("button");
-    b.type = "button";
-    b.className = "wat-login-btn";
-    b.textContent = "用手机号关联登录";
-    b.onclick = function () { var l = findPhoneLink(); if (l) l.click(); };
-    var tip = document.createElement("div");
-    tip.className = "wat-login-tip";
-    tip.textContent = "本机装着 WhatsApp，扫不了自己的二维码，点这里输入号码获取 8 位关联码";
-    bar.appendChild(tip);
-    bar.appendChild(b);
-    document.body.appendChild(bar);
+  // ---------- 登录页：App 自己的登录界面（手机号关联 / 扫码关联），WhatsApp 原来的电脑版登录页藏在下面照常工作 ----------
+  var LOGIN = {
+    tab: "phone",          // phone | qr
+    step: "form",          // form | wait | code
+    cc: "60", num: "", err: "", code: "", shownPhone: "", waitUntil: 0, fallback: false
+  };
+  try { var lc = localStorage.getItem("wat_login_cc"); if (lc) LOGIN.cc = lc; } catch (e) {}
+  var CCS = [["60", "马来西亚"], ["86", "中国"], ["234", "尼日利亚"], ["213", "阿尔及利亚"], ["966", "沙特"], ["971", "阿联酋"],
+             ["254", "肯尼亚"], ["91", "印度"], ["65", "新加坡"], ["852", "香港"], ["1", "美国/加拿大"], ["44", "英国"]];
+  var WA_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .3-3.4-.7-2.9-1.2-4.7-4.2-4.9-4.4-.1-.2-1.2-1.6-1.2-3s.7-2.2 1-2.5c.3-.3.6-.4.8-.4h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.7 1.2 1.6 2 1.1 1 2 1.3 2.3 1.4.3.1.4.1.6-.1l.9-1c.2-.3.4-.2.6-.1l2 .9c.3.1.5.2.5.3.1.2.1.8-.2 1.5z"/></svg>';
+
+  // —— 读写 WhatsApp 原来的登录页 ——
+  function waPhoneInput() {
+    var ins = document.querySelectorAll('input[type="text"], input[type="tel"]');
+    for (var i = 0; i < ins.length; i++) {
+      var a = (ins[i].getAttribute("aria-label") || "") + " " + (ins[i].placeholder || "");
+      if (/phone|电话|手机/i.test(a) && !ins[i].closest(".wl")) return ins[i];
+    }
+    return null;
   }
-  setInterval(ensureLoginBar, 1000);
+  function waButtonByText(re) {
+    var bs = document.querySelectorAll('button, [role="button"]');
+    for (var i = 0; i < bs.length; i++) {
+      if (bs[i].closest(".wl")) continue;
+      if (re.test((bs[i].textContent || "").trim())) return bs[i];
+    }
+    return null;
+  }
+  function waQrCanvas() { return document.querySelector('[data-ref] canvas, canvas[aria-label]'); }
+  function waGoPhone() { if (waPhoneInput()) return true; var b = findPhoneLink(); if (b) b.click(); return false; }
+  function waGoQr() { if (waQrCanvas()) return true; var b = waButtonByText(/(QR|二维码|扫码)/i); if (b) b.click(); return false; }
+  // 关联码：8 个字母数字（可能被拆成一格一格）
+  function waReadCode() {
+    var els = document.querySelectorAll("div, span");
+    for (var i = 0; i < els.length; i++) {
+      var e = els[i];
+      if (e.closest(".wl")) continue;
+      var t = (e.textContent || "").replace(/[\s\u200b-]/g, "");
+      if (t.length === 8 && /^[A-Z0-9]{8}$/.test(t) && /[A-Z]/.test(t) && e.children.length >= 2) return t;
+    }
+    return "";
+  }
+  function waReadError() {
+    var inp = waPhoneInput();
+    if (!inp) return "";
+    var box = inp.closest("form") || inp.parentElement && inp.parentElement.parentElement && inp.parentElement.parentElement.parentElement;
+    if (!box) return "";
+    var t = "";
+    box.querySelectorAll("span, div").forEach(function (x) {
+      if (!t && x.children.length === 0 && /(invalid|not valid|无效|错误|try again|稍后|too many)/i.test(x.textContent || "")) t = x.textContent.trim();
+    });
+    return t;
+  }
+
+  function loginEl(html) { var d = document.createElement("div"); d.innerHTML = html; return d.firstElementChild; }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+
+  function renderLogin() {
+    var box = document.querySelector(".wl");
+    if (!box) return;
+    var s = LOGIN, h = "";
+    if (s.step === "code") {
+      var chars = s.code.split("").map(function (c, i) { return (i === 4 ? '<i class="wl-dash">-</i>' : "") + "<b>" + esc(c) + "</b>"; }).join("");
+      h = '<div class="wl-top"><div class="wl-title">输入关联码</div><div class="wl-desc">+' + esc(s.shownPhone) + ' · <button type="button" class="wl-link" data-a="edit">换号码</button></div></div>' +
+          '<div class="wl-card"><div class="wl-code">' + chars + '</div><button type="button" class="wl-copy" data-a="copy">复制关联码</button>' +
+          '<div class="wl-steps"><p><span>1</span>打开手机上的 <b>WhatsApp Business</b></p><p><span>2</span>点 <b>⋮ → 已关联的设备 → 关联新设备</b></p>' +
+          '<p><span>3</span>在扫码页面点 <b>改用电话号码关联</b></p><p><span>4</span>输入上面的 8 位关联码，完成</p></div></div>' +
+          '<div class="wl-note">关联码几分钟内有效，过期会自动换新的</div>';
+    } else {
+      h = '<div class="wl-brand"><div class="wl-logo">' + WA_ICON + '<span>译</span></div><div class="wl-title">WA翻译助手</div><div class="wl-desc">关联你的 WhatsApp，聊天自动翻译</div></div>' +
+          '<div class="wl-seg"><button type="button" data-a="tab-phone" class="' + (s.tab === "phone" ? "on" : "") + '">手机号关联</button>' +
+          '<button type="button" data-a="tab-qr" class="' + (s.tab === "qr" ? "on" : "") + '">扫码关联</button></div>';
+      if (s.tab === "phone") {
+        var opts = CCS.map(function (c) { return '<option value="' + c[0] + '"' + (c[0] === s.cc ? " selected" : "") + ">+" + c[0] + " " + c[1] + "</option>"; }).join("");
+        if (!CCS.some(function (c) { return c[0] === s.cc; })) opts = '<option value="' + esc(s.cc) + '" selected>+' + esc(s.cc) + "</option>" + opts;
+        h += '<form class="wl-card" data-a="submit"><label class="wl-lab" for="wl-num">你的 WhatsApp 号码</label>' +
+             '<div class="wl-inp"><select id="wl-cc" aria-label="国家区号">' + opts + '</select>' +
+             '<input id="wl-num" type="tel" inputmode="tel" autocomplete="tel" placeholder="手机号" value="' + esc(s.num) + '"></div>' +
+             (s.err ? '<div class="wl-err">' + esc(s.err) + "</div>" : '<div class="wl-hint">本机装着 WhatsApp 就用这种方式：输入号码，拿到 8 位关联码，再到手机上输入。</div>') +
+             '<button type="submit" class="wl-btn"' + (s.step === "wait" ? " disabled" : "") + ">" + (s.step === "wait" ? "正在获取关联码…" : "获取关联码") + "</button></form>";
+      } else {
+        h += '<div class="wl-card"><div class="wl-qr"><canvas id="wl-qrc" width="264" height="264"></canvas><div class="wl-qr-wait">二维码加载中…</div></div>' +
+             '<div class="wl-hint wl-center">二维码会自动刷新</div><button type="button" class="wl-link wl-reload" data-a="reload" hidden>二维码过期了，点这里刷新</button>' +
+             '<div class="wl-steps"><p><span>1</span>用<b>另一台</b>装着 WhatsApp 的手机打开 WhatsApp</p><p><span>2</span>点 <b>⋮ → 已关联的设备 → 关联新设备</b></p><p><span>3</span>对准上面的二维码扫一下</p></div></div>';
+      }
+    }
+    h += '<div class="wl-foot"><span>🔒 消息端到端加密</span><button type="button" data-a="settings">⚙ 翻译设置</button></div>';
+    box.innerHTML = h;
+  }
+
+  function loginAction(a, ev) {
+    var s = LOGIN;
+    if (a === "tab-phone") { s.tab = "phone"; s.err = ""; waGoPhone(); renderLogin(); }
+    else if (a === "tab-qr") { s.tab = "qr"; s.step = "form"; waGoQr(); renderLogin(); drawQr(); }
+    else if (a === "settings") { if (N && N.openSettings) N.openSettings(); }
+    else if (a === "copy") { if (N && N.copyText) N.copyText(s.code); var c = document.querySelector(".wl-copy"); if (c) c.textContent = "已复制 ✓"; }
+    else if (a === "edit") { s.step = "form"; s.code = ""; location.reload(); }
+    else if (a === "reload") { var rb = waButtonByText(/(reload|重新加载|刷新|click)/i); if (rb) rb.click(); }
+    else if (a === "submit") {
+      ev.preventDefault();
+      var ccEl = document.getElementById("wl-cc"), numEl = document.getElementById("wl-num");
+      s.cc = ccEl ? ccEl.value : s.cc;
+      s.num = numEl ? numEl.value.replace(/[^\d]/g, "") : "";
+      try { localStorage.setItem("wat_login_cc", s.cc); } catch (e) {}
+      if (s.num.length < 6) { s.err = "请输入完整的手机号"; renderLogin(); return; }
+      s.err = ""; s.step = "wait"; s.waitUntil = Date.now() + 25000; s.shownPhone = s.cc + " " + s.num;
+      renderLogin();
+      submitPhone(0);
+    }
+  }
+  function submitPhone(tries) {
+    var s = LOGIN;
+    var inp = waPhoneInput();
+    if (!inp) { waGoPhone(); if (tries < 20) return setTimeout(function () { submitPhone(tries + 1); }, 400); s.step = "form"; s.err = "打不开 WhatsApp 的手机号登录，请稍后再试"; return renderLogin(); }
+    var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+    inp.focus();
+    setter.call(inp, "+" + s.cc + " " + s.num);
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    setTimeout(function () {
+      var next = waButtonByText(/^(Next|下一步|继续|Continue)$/i);
+      if (next) next.click();
+      inp.blur();
+    }, 500);
+  }
+
+  function drawQr() {
+    var c = document.getElementById("wl-qrc");
+    if (!c) return;
+    var src = waQrCanvas(), wait = document.querySelector(".wl-qr-wait"), rl = document.querySelector(".wl-reload");
+    var expired = !!waButtonByText(/(reload|重新加载|Click to reload)/i);
+    if (rl) rl.hidden = !expired;
+    if (!src || !src.width) { if (wait) wait.hidden = false; return; }
+    try {
+      var g = c.getContext("2d");
+      g.imageSmoothingEnabled = false;
+      g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(src, 0, 0, c.width, c.height);
+      if (wait) wait.hidden = true;
+    } catch (e) {}
+  }
+
+  function loginTick() {
+    var loggedIn = !!document.getElementById("side");
+    var box = document.querySelector(".wl");
+    var onLogin = !loggedIn && !!document.body && !!(waQrCanvas() || waPhoneInput() || findPhoneLink());
+    if (!onLogin || LOGIN.fallback) { if (box) box.remove(); html.classList.remove("wl-on"); return; }
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "wl";
+      box.addEventListener("click", function (e) { var t = e.target.closest("[data-a]"); if (t && t.tagName !== "FORM") loginAction(t.getAttribute("data-a"), e); });
+      box.addEventListener("submit", function (e) { loginAction("submit", e); });
+      document.body.appendChild(box);
+      html.classList.add("wl-on");
+      if (LOGIN.tab === "phone") waGoPhone(); else waGoQr();
+      renderLogin();
+    }
+    var s = LOGIN;
+    if (s.tab === "qr") { drawQr(); return; }
+    if (s.step === "wait" || s.step === "code") {
+      var code = waReadCode();
+      if (code && code !== s.code) { s.code = code; s.step = "code"; renderLogin(); return; }
+      if (s.step === "wait") {
+        var er = waReadError();
+        if (er) { s.step = "form"; s.err = "WhatsApp 提示：" + er; renderLogin(); return; }
+        if (Date.now() > s.waitUntil) { LOGIN.fallback = true; window.__watLoginFallback = true; loginTick(); }   // 读不到关联码：直接显示 WhatsApp 原来的页面
+      }
+    }
+  }
+  setInterval(loginTick, 700);
 
   // ---------- 排版 ----------
   // WhatsApp 网页版的主容器（class 是 two 或 three）里依次是：

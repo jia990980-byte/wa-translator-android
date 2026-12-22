@@ -59,6 +59,15 @@ final class Bridge {
         try { return ctx.getPackageManager().getPackageInfo(ctx.getPackageName(), 0).versionName; } catch (Exception e) { return "?"; }
     }
 
+    /** 复制文字到剪贴板（登录页「复制关联码」用） */
+    @JavascriptInterface
+    public void copyText(String text) {
+        try {
+            android.content.ClipboardManager cm = (android.content.ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("关联码", text == null ? "" : text));
+        } catch (Exception ignore) {}
+    }
+
     @JavascriptInterface
     public void openSettings() {
         android.content.Intent i = new android.content.Intent(ctx, SettingsActivity.class);
