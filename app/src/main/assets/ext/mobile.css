@@ -68,7 +68,8 @@ html.wat-mobile:not(.wat-chat-open):not(.wat-layer-open):not(.wl-on) .wat-menu-b
   align-items: center; justify-content: center; -webkit-tap-highlight-color: transparent;
 }
 .wat-menu-btn:active { background: rgba(11, 20, 26, 0.08) !important; }
-html.wat-mobile:not(.wat-chat-open):not(.wat-layer-open) [data-wat-pane="list"] header:first-of-type { padding-left: 52px !important; }
+html.wat-mobile:not(.wat-chat-open):not(.wat-layer-open) [data-wat-pane="list"] header:first-of-type { padding-left: 46px !important; background: #fff !important; }
+@media (prefers-color-scheme: dark) { html.wat-mobile [data-wat-pane="list"] header:first-of-type { background: #111b21 !important; } }
 .wat-drawer-mask { display: none; }
 
 
