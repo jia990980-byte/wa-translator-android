@@ -273,6 +273,19 @@
         if (p === "relative") { n.setAttribute("data-wat-pane", "rdrawer"); break; }
       }
     }
+    // 资料页没打开时它是个空壳，不能铺满屏幕挡住点击
+    var rd = root.querySelector(':scope > [data-wat-pane="rdrawer"]');
+    if (rd) {
+      var open = root.classList.contains("three") || rd.innerHTML.length > 300;
+      if (open !== rd.hasAttribute("data-wat-open")) {
+        if (open) rd.setAttribute("data-wat-open", "1"); else { rd.removeAttribute("data-wat-open"); dropAutoFocus(); }
+        html.classList.toggle("wat-rd-open", open);
+      }
+    }
+    // 底部的设置、通话、动态等标签页打开时（右上角齿轮会挡住它们的按钮）
+    var lf = root.querySelector(':scope > [data-wat-pane="layer"] > :first-child');
+    var lopen = !!lf && Array.prototype.some.call(lf.children, function (e) { return e.getBoundingClientRect().height > 100; });
+    if (lopen !== html.classList.contains("wat-layer-open")) html.classList.toggle("wat-layer-open", lopen);
   }
 
   // ---------- 聊天窗口打开 / 回到列表：WhatsApp 打开聊天时才有 #main ----------
@@ -295,6 +308,18 @@
         }
       }, ms);
     });
+  }
+  // 表情面板的搜索框会自己抢焦点，键盘一弹就把表情盖住：不是你亲手点的就收起
+  var lastTouchEl = null, lastTouchAt = 0;
+  document.addEventListener("touchstart", function (e) { lastTouchEl = e.target; lastTouchAt = Date.now(); }, true);
+  document.addEventListener("focusin", function (e) {
+    var t = e.target;
+    if (!t || t.tagName !== "INPUT" || !t.closest || !t.closest("#main")) return;
+    if (lastTouchEl && (lastTouchEl === t || (t.contains && t.contains(lastTouchEl)) || (lastTouchEl.closest && lastTouchEl.closest("label") && lastTouchEl.closest("label").contains(t)))) return;
+    setTimeout(function () { if (document.activeElement === t) { t.blur(); if (N && N.hideKeyboard) N.hideKeyboard(); } }, 0);
+  }, true);
+  function emojiPanelOpen() {
+    return Array.prototype.some.call(document.querySelectorAll("#main input"), function (x) { return x.getBoundingClientRect().width > 0; });
   }
   function syncChat() {
     var v = !!document.getElementById("main");
@@ -401,12 +426,28 @@
         if (chats) { chats.click(); return "ok"; }
       }
     }
+    if (chatOpen && emojiPanelOpen()) {
+      var tg = Array.prototype.find.call(document.querySelectorAll("#main footer button"), function (x) { return /表情|emoji/i.test(x.getAttribute("aria-label") || ""); });
+      if (tg) { tg.click(); return "ok"; }
+    }
     if (chatOpen) {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true }));
       return "ok";
     }
     return "";
   };
+
+  // WhatsApp 的「接收通知」弹窗：App 里用不上浏览器通知，自动点「以后再说」
+  setInterval(function () {
+    if (!document.getElementById("side")) return;
+    var btns = document.querySelectorAll("button, [role='button']");
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i], t = (b.textContent || "").trim();
+      if (!/^(以后再说|Not now|Later)$/i.test(t)) continue;
+      var box = b.closest("[role='dialog'], [data-animate-modal-popup]") || b.parentElement && b.parentElement.parentElement && b.parentElement.parentElement.parentElement;
+      if (box && /通知|notification/i.test(box.textContent || "")) { b.click(); return; }
+    }
+  }, 1500);
 
   // 底部导航栏里用不上的「影音内容」
   setInterval(function () {

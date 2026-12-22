@@ -24,96 +24,125 @@ public class SettingsActivity extends Activity {
     private CheckBox numCheck, callVoice, callLog;
     private RadioGroup voice;
 
+    private static final int GREEN = 0xFF00A884, INK = 0xFF111B21, SUB = 0xFF667781, BG = 0xFFF2F4F5, LINE = 0xFFE3E7EA;
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        int pad = dp(16);
+        getWindow().setStatusBarColor(Color.WHITE);
+        getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(BG);
+
+        // 顶栏：返回 + 标题
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundColor(Color.WHITE);
+        bar.setPadding(dp(4), 0, dp(16), 0);
+        TextView back = new TextView(this);
+        back.setText("‹");
+        back.setTextSize(34);
+        back.setTextColor(INK);
+        back.setGravity(Gravity.CENTER);
+        back.setOnClickListener(v -> { save(); finish(); });
+        bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(56)));
+        TextView title = new TextView(this);
+        title.setText("翻译设置");
+        title.setTextSize(19);
+        title.setTextColor(INK);
+        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        bar.addView(title);
+        page.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(pad, pad, pad, pad * 2);
+        root.setPadding(dp(14), dp(6), dp(14), dp(24));
 
-        root.addView(text("WA翻译助手 设置", 22, "#00796B", true));
-        root.addView(text("设置好后返回，就是带翻译的 WhatsApp。", 14, "#55625E", false));
-
-        // 第一步：阿里云
-        root.addView(section("① 阿里云账号（和电脑版用同一个）"));
-        root.addView(text("站点", 13, "#111B21", false));
+        // ① 阿里云
+        root.addView(section("阿里云账号", "和电脑版插件用同一个账号"));
+        LinearLayout c1 = card();
+        c1.addView(label("站点"));
         region = new RadioGroup(this);
         region.setOrientation(RadioGroup.HORIZONTAL);
-        region.addView(radio(1, "国内站（北京）"));
-        region.addView(radio(2, "国际站（新加坡）"));
-        root.addView(region);
-        root.addView(text("阿里云百炼 API Key", 13, "#111B21", false));
-        key = new EditText(this);
-        key.setHint("sk-...");
+        region.addView(radio(1, "国内站（北京）"), new RadioGroup.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        region.addView(radio(2, "国际站（新加坡）"), new RadioGroup.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        c1.addView(region);
+        c1.addView(label("API Key"));
+        key = input("sk-...");
         key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        key.setSingleLine(true);
         // setSingleLine 会把密码隐藏冲掉，要在它后面重新设成隐藏
         key.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
-        root.addView(key);
-        root.addView(text("业务空间 ID（Workspace ID）", 13, "#111B21", false));
-        ws = new EditText(this);
-        ws.setHint("例如 ws-xxxxxxxx");
-        ws.setSingleLine(true);
-        root.addView(ws);
-        root.addView(text("文字翻译模型", 13, "#111B21", false));
+        c1.addView(key);
+        c1.addView(label("业务空间 ID（Workspace ID）"));
+        ws = input("例如 ws-xxxxxxxx");
+        c1.addView(ws);
+        c1.addView(label("文字翻译模型"));
         model = new RadioGroup(this);
-        model.addView(radio(11, "qwen-mt-flash：快、便宜（推荐）"));
-        model.addView(radio(12, "qwen-mt-plus：更准一点，约贵 3 倍"));
-        root.addView(model);
-
-        Button test = new Button(this);
-        test.setText("保存并测试阿里云连接");
+        model.addView(radio(11, "qwen-mt-flash · 快、便宜（推荐）"));
+        model.addView(radio(12, "qwen-mt-plus · 更准一点，约贵 3 倍"));
+        c1.addView(model);
+        Button test = button("保存并测试连接", false);
         test.setOnClickListener(v -> { save(); runTest(); });
-        root.addView(test);
-        testOut = text("", 13, "#55625E", false);
-        root.addView(testOut);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
+        tlp.topMargin = dp(12);
+        c1.addView(test, tlp);
+        testOut = text("", 13, SUB);
+        testOut.setPadding(0, dp(8), 0, 0);
+        c1.addView(testOut);
+        root.addView(c1);
 
-        // 第二步：通话同传
-        root.addView(section("② 通话同传"));
-        callVoice = new CheckBox(this);
-        callVoice.setText("开启：你说中文，客户听到他的语言；客户说话，你听到中文");
-        root.addView(callVoice);
-        root.addView(text("翻译语音的音色", 13, "#111B21", false));
+        // ② 通话同传
+        root.addView(section("通话同传", "按说话时长计费，约每小时 15–25 元，通话时请戴耳机"));
+        LinearLayout c2 = card();
+        callVoice = check("开启通话同传", "你说中文，客户听到他的语言；客户说话，你听到中文");
+        c2.addView(callVoice);
+        c2.addView(divider());
+        c2.addView(label("翻译语音的音色"));
         voice = new RadioGroup(this);
         voice.addView(radio(21, "说话人自己的声音（通话中自动克隆）"));
         voice.addView(radio(22, "Tina · 女声，甜美温暖"));
         voice.addView(radio(23, "Ethan · 男声，阳光温暖"));
-        root.addView(voice);
-        callLog = new CheckBox(this);
-        callLog.setText("保存通话记录（双语字幕 + 挂断后 AI 总结）");
-        root.addView(callLog);
-        root.addView(text("按说话时长计费，大约每小时通话 15–25 元（以阿里云账单为准）。通话时请戴耳机。", 13, "#55625E", false));
+        c2.addView(voice);
+        c2.addView(divider());
+        callLog = check("保存通话记录", "双语字幕 + 挂断后 AI 总结");
+        c2.addView(callLog);
+        root.addView(c2);
 
-        // 第三步：选项
-        root.addView(section("③ 选项"));
-        numCheck = new CheckBox(this);
-        numCheck.setText("翻译后检查数字和价格（对不上会提醒）");
-        root.addView(numCheck);
+        // ③ 选项
+        root.addView(section("选项", null));
+        LinearLayout c3 = card();
+        numCheck = check("检查数字和价格", "翻译后数字、价格对不上会提醒你");
+        c3.addView(numCheck);
+        root.addView(c3);
 
-        root.addView(section("怎么用"));
-        root.addView(text(
-            "• 第一次打开：在 WhatsApp 网页里点「使用电话号码登录」，输入你的号码，会显示 8 位码。\n" +
-            "  然后在手机的 WhatsApp 里：设置 →「已关联的设备」→「关联新设备」→ 最下面「改用电话号码关联」→ 输入那 8 位码。\n" +
-            "• 客户消息下面会自动显示中文；你打中文按发送，会先翻成客户的语言再发出去。\n" +
-            "• 语音消息点「转文字」；或者在 WhatsApp 里长按语音 → 分享 → 「语音转文字（WA翻译助手）」。\n" +
-            "• 和电脑上的 WhatsApp 网页版同一时间只能用一个，在哪边用就在哪边点「在此使用」。", 14, "#111B21", false));
+        // 怎么用
+        root.addView(section("怎么用", null));
+        LinearLayout c4 = card();
+        c4.addView(step("1", "登录：在登录页输入你的手机号，App 会显示 8 位关联码。在手机 WhatsApp 里打开 设置 → 已关联的设备 → 关联新设备 → 改用电话号码关联，输入这 8 位码。也可以扫二维码。"));
+        c4.addView(step("2", "收消息：客户的消息下面自动显示中文。"));
+        c4.addView(step("3", "发消息：打中文点发送，会先翻成客户的语言再发出去。"));
+        c4.addView(step("4", "语音消息点「转文字」。"));
+        c4.addView(step("5", "电脑上的 WhatsApp 网页版和这个 App 同一时间只能用一个。"));
+        root.addView(c4);
 
-        Button done = new Button(this);
-        done.setText("完成，进入 WhatsApp");
-        done.setTextColor(0xFFFFFFFF);
-        done.setBackgroundColor(0xFF00A884);
+        Button done = button("完成，进入 WhatsApp", true);
         done.setOnClickListener(v -> { save(); finish(); });
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        dlp.topMargin = 40;
-        dlp.bottomMargin = 60;
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(50));
+        dlp.topMargin = dp(22);
         root.addView(done, dlp);
 
         ScrollView sv = new ScrollView(this);
         sv.addView(root);
-        setContentView(sv);
+        page.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        setContentView(page);
         load();
     }
+
+    @Override
+    public void onBackPressed() { save(); super.onBackPressed(); }
 
     @Override
     protected void onPause() {
@@ -149,44 +178,138 @@ public class SettingsActivity extends Activity {
     private void runTest() {
         if (!Prefs.configured(this)) {
             testOut.setText("请先填写 API Key 和业务空间 ID");
-            testOut.setTextColor(Color.parseColor("#D9534F"));
+            testOut.setTextColor(0xFFD9534F);
             return;
         }
         testOut.setText("测试中…");
-        testOut.setTextColor(Color.parseColor("#55625E"));
+        testOut.setTextColor(SUB);
         AliClient.translate(this, "Good morning, how much is it? (test " + System.currentTimeMillis() % 1000 + ")", "zh-CN", (res, err) -> {
             if (res != null) {
                 testOut.setText("✅ 连接成功：" + res);
-                testOut.setTextColor(Color.parseColor("#008069"));
+                testOut.setTextColor(0xFF008069);
             } else {
                 testOut.setText("❌ 失败：" + err);
-                testOut.setTextColor(Color.parseColor("#D9534F"));
+                testOut.setTextColor(0xFFD9534F);
             }
         });
     }
 
-    private TextView text(String s, int size, String color, boolean bold) {
+    private android.graphics.drawable.GradientDrawable round(int fill, int radius, int stroke) {
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setColor(fill);
+        g.setCornerRadius(dp(radius));
+        if (stroke != 0) g.setStroke(dp(1), stroke);
+        return g;
+    }
+
+    private TextView text(String s, int size, int color) {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(size);
-        t.setTextColor(Color.parseColor(color));
-        if (bold) t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
-        t.setPadding(0, dp(4), 0, dp(4));
-        t.setLineSpacing(0, 1.15f);
+        t.setTextColor(color);
+        t.setLineSpacing(0, 1.2f);
         return t;
     }
 
-    private TextView section(String s) {
-        TextView t = text(s, 16, "#00796B", true);
-        t.setPadding(0, dp(18), 0, dp(4));
+    private LinearLayout card() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setBackground(round(Color.WHITE, 16, 0));
+        c.setPadding(dp(16), dp(8), dp(16), dp(14));
+        c.setElevation(dp(1));
+        return c;
+    }
+
+    private TextView section(String title, String sub) {
+        TextView t = text(sub == null ? title : title + "\n" + sub, 15, INK);
+        if (sub != null) {
+            android.text.SpannableString sp = new android.text.SpannableString(title + "\n" + sub);
+            sp.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, title.length(), 0);
+            sp.setSpan(new android.text.style.AbsoluteSizeSpan(12, true), title.length() + 1, sp.length(), 0);
+            sp.setSpan(new android.text.style.ForegroundColorSpan(SUB), title.length() + 1, sp.length(), 0);
+            t.setText(sp);
+        } else t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        t.setPadding(dp(6), dp(20), dp(6), dp(8));
         return t;
+    }
+
+    private TextView label(String s) {
+        TextView t = text(s, 13, SUB);
+        t.setPadding(0, dp(12), 0, dp(6));
+        return t;
+    }
+
+    private EditText input(String hint) {
+        EditText e = new EditText(this);
+        e.setHint(hint);
+        e.setSingleLine(true);
+        e.setTextSize(15);
+        e.setTextColor(INK);
+        e.setHintTextColor(0xFFA0AAB0);
+        e.setBackground(round(0xFFF5F7F8, 12, LINE));
+        e.setPadding(dp(14), 0, dp(14), 0);
+        e.setMinHeight(dp(46));
+        return e;
+    }
+
+    private Button button(String s, boolean primary) {
+        Button bt = new Button(this);
+        bt.setText(s);
+        bt.setAllCaps(false);
+        bt.setTextSize(15.5f);
+        bt.setStateListAnimator(null);
+        bt.setTextColor(primary ? Color.WHITE : GREEN);
+        bt.setBackground(round(primary ? GREEN : 0xFFE7F6F1, 25, 0));
+        return bt;
+    }
+
+    private CheckBox check(String title, String sub) {
+        CheckBox c = new CheckBox(this);
+        android.text.SpannableString sp = new android.text.SpannableString(title + "\n" + sub);
+        sp.setSpan(new android.text.style.AbsoluteSizeSpan(12, true), title.length() + 1, sp.length(), 0);
+        sp.setSpan(new android.text.style.ForegroundColorSpan(SUB), title.length() + 1, sp.length(), 0);
+        c.setText(sp);
+        c.setTextSize(15);
+        c.setTextColor(INK);
+        c.setButtonTintList(android.content.res.ColorStateList.valueOf(GREEN));
+        c.setPadding(dp(8), dp(10), 0, dp(10));
+        return c;
+    }
+
+    private android.view.View divider() {
+        android.view.View v = new android.view.View(this);
+        v.setBackgroundColor(LINE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.6f)));
+        lp.topMargin = dp(4);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
+    private LinearLayout step(String n, String s) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(8), 0, dp(4));
+        TextView num = text(n, 12, GREEN);
+        num.setGravity(Gravity.CENTER);
+        num.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        num.setBackground(round(0xFFE7F6F1, 11, 0));
+        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(dp(22), dp(22));
+        nlp.rightMargin = dp(10);
+        row.addView(num, nlp);
+        TextView t = text(s, 14, INK);
+        row.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        return row;
     }
 
     private RadioButton radio(int id, String label) {
         RadioButton r = new RadioButton(this);
         r.setId(id);
         r.setText(label);
+        r.setTextSize(14.5f);
+        r.setTextColor(INK);
+        r.setButtonTintList(android.content.res.ColorStateList.valueOf(GREEN));
         r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(4), dp(8), 0, dp(8));
         return r;
     }
 
