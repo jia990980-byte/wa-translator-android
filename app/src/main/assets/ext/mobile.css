@@ -38,7 +38,7 @@ html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] {
   background: #fff !important; border: none !important; box-shadow: none !important;
   flex-direction: column !important; justify-content: flex-start !important; align-items: stretch !important;
   padding: calc(64px + env(safe-area-inset-top)) 0 env(safe-area-inset-bottom) !important; box-sizing: border-box !important;
-  transform: translateX(-110%); transition: transform 0.2s ease-out !important; border-radius: 0 18px 18px 0 !important;
+  transform: translateX(-110%); transition: transform 0.2s ease-out !important; border-radius: 0 28px 28px 0 !important;
 }
 html.wat-mobile.wat-more-open:not(.wat-chat-open) [data-wat-pane="rail"] { transform: translateX(0); box-shadow: 0 0 0 100vmax rgba(11, 20, 26, 0.32), 4px 0 24px rgba(11, 20, 26, 0.18) !important; }
 html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] [data-wat-nav] div:has(button),
@@ -105,69 +105,74 @@ html.wat-mobile .wat-panel, html.wat-mobile .wat-numwarn { width: min(88vw, 320p
 
 .wat-sheet-mask {
   position: fixed; inset: 0; z-index: 3000;
-  background: rgba(11, 20, 26, 0.42);
+  background: rgba(8, 36, 31, 0.5);
   display: flex; align-items: flex-end;
   animation: wat-fade 0.18s ease-out;
 }
 .wat-sheet {
-  width: 100%; max-height: 88vh; overflow-y: auto;
-  background: #f5f6f8; border-radius: 22px 22px 0 0;
-  padding: 6px 16px calc(14px + env(safe-area-inset-bottom));
-  box-sizing: border-box; color: #111b21;
+  width: 100%; max-height: 90vh; overflow-y: auto;
+  background: #f2f6f5; border-radius: 30px 30px 0 0;
+  padding: 0 14px calc(14px + env(safe-area-inset-bottom));
+  box-sizing: border-box; color: #102a27;
   font-family: system-ui, -apple-system, "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", sans-serif;
-  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.12);
+  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.16);
   animation: wat-rise 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 .wat-sheet * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-.wat-sheet-grip { width: 36px; height: 4px; border-radius: 2px; background: #d1d5db; margin: 6px auto 8px; }
-.wat-sheet-head { display: flex; align-items: center; justify-content: space-between; margin: 0 0 2px; }
+/* 顶部深色区：拖条、标题、这通电话两边各说什么 */
+.wat-sheet-grip { width: auto; height: 18px; margin: 0 -14px; background: #0c3d36; position: relative; }
+.wat-sheet-grip::after { content: ""; position: absolute; left: 50%; top: 8px; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: rgba(255,255,255,.3); }
+.wat-sheet-head { display: flex; align-items: center; justify-content: space-between; margin: 0 -14px; padding: 2px 18px 4px; background: #0c3d36; color: #fff; }
 .wat-sheet-title { font-size: 19px; font-weight: 700; letter-spacing: 0.3px; }
 .wat-sheet-x {
-  border: none; background: #e9ebee; color: #54656f;
+  border: none; background: rgba(255,255,255,.14); color: #fff;
   width: 30px; height: 30px; border-radius: 50%;
   font-size: 18px; line-height: 30px; padding: 0; text-align: center;
 }
-.wat-sheet-label { font-size: 13px; font-weight: 600; color: #8696a0; margin: 14px 4px 8px; letter-spacing: 0.3px; }
-.wat-sheet-card { background: #fff; border-radius: 14px; padding: 12px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
+.wat-sheet-hero { margin: 0 -14px; padding: 6px 18px 16px; background: #0c3d36; border-radius: 0 0 26px 26px; display: flex; flex-direction: column; gap: 6px; }
+.wat-say { max-width: 80%; padding: 8px 14px; font-size: 15px; }
+.wat-say.me { align-self: flex-start; background: #fff; color: #102a27; border-radius: 18px 18px 18px 5px; }
+.wat-say.them { align-self: flex-end; background: #8ff0cb; color: #06352b; font-weight: 700; border-radius: 18px 18px 5px 18px; }
+.wat-sheet-label { font-size: 13.5px; font-weight: 700; color: #102a27; margin: 16px 4px 8px; }
+.wat-sheet-card { background: #fff; border-radius: 20px; padding: 12px; }
 
 /* 语言选项 */
 .wat-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .wat-chip {
-  border: 1px solid transparent; background: #f0f2f5; color: #111b21;
-  border-radius: 999px; padding: 0 14px; min-height: 34px; font-size: 14.5px;
+  border: 1px solid transparent; background: #f3f7f6; color: #102a27;
+  border-radius: 999px; padding: 0 15px; min-height: 36px; font-size: 14.5px;
   font-family: inherit; transition: background 0.15s, color 0.15s;
 }
-.wat-chip.on { background: #1677ff; color: #fff; font-weight: 600; box-shadow: 0 2px 6px rgba(22, 119, 255, 0.3); }
-.wat-chip-more { background: #fff; border-color: #d6e4ff; color: #1677ff; }
+.wat-chip.on { background: #0e9f78; color: #fff; font-weight: 700; }
+.wat-chip-more { background: #e4f5ef; color: #087f5b; font-weight: 600; }
 
 /* 声音选项：整行可点，右侧自定义圆点 */
-.wat-sheet-card.wat-voices { padding: 2px 14px; }
+.wat-sheet-card.wat-voices { padding: 4px 14px; }
 .wat-voice-row {
   display: flex; align-items: center; gap: 12px; min-height: 46px;
-  border-bottom: 1px solid #f0f2f5; font-size: 15.5px; cursor: pointer;
+  border-bottom: 1px solid #eef3f2; font-size: 15.5px; cursor: pointer;
 }
 .wat-voice-row:last-child { border-bottom: none; }
 .wat-voice-row input {
   -webkit-appearance: none; appearance: none; margin: 0; flex: 0 0 auto;
-  width: 20px; height: 20px; border-radius: 50%; border: 2px solid #c4cad1; background: #fff;
+  width: 22px; height: 22px; border-radius: 50%; border: 2px solid #c9d6d3; background: #fff;
   display: grid; place-content: center; transition: border-color 0.15s;
 }
-.wat-voice-row input::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #1677ff; transform: scale(0); transition: transform 0.15s; }
-.wat-voice-row input:checked { border-color: #1677ff; }
+.wat-voice-row input::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #fff; transform: scale(0); transition: transform 0.15s; }
+.wat-voice-row input:checked { border-color: #0e9f78; background: #0e9f78; }
 .wat-voice-row input:checked::after { transform: scale(1); }
 .wat-voice-name { flex: 1; }
-.wat-voice-note { font-size: 12.5px; color: #8696a0; padding: 0 0 10px 32px; margin-top: -6px; line-height: 1.5; border-bottom: 1px solid #f0f2f5; }
+.wat-voice-note { font-size: 12.5px; color: #5f7470; padding: 0 0 10px 34px; margin-top: -6px; line-height: 1.5; border-bottom: 1px solid #eef3f2; }
 
-.wat-sheet-foot { font-size: 12.5px; color: #8696a0; margin: 12px 4px 14px; line-height: 1.55; text-align: center; }
-.wat-sheet-btns { display: flex; gap: 10px; align-items: center; position: sticky; bottom: calc(-14px - env(safe-area-inset-bottom)); margin: 0 -16px calc(-14px - env(safe-area-inset-bottom)); padding: 10px 16px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(rgba(245,246,248,0), #f5f6f8 14px); }
+.wat-sheet-foot { font-size: 12.5px; color: #5f7470; margin: 12px 4px 14px; line-height: 1.55; text-align: center; }
+.wat-sheet-btns { display: flex; gap: 10px; align-items: center; position: sticky; bottom: calc(-14px - env(safe-area-inset-bottom)); margin: 0 -14px calc(-14px - env(safe-area-inset-bottom)); padding: 10px 14px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(rgba(242,246,245,0), #f2f6f5 14px); }
 .wat-sheet-direct {
-  flex: 0 0 auto; border: 1px solid #d1d7db; background: #fff; color: #3b4a54;
-  font-size: 15px; font-weight: 600; min-height: 48px; padding: 0 18px; border-radius: 24px; font-family: inherit;
+  flex: 0 0 auto; border: 0; background: #fff; color: #102a27;
+  font-size: 15px; font-weight: 600; min-height: 50px; padding: 0 18px; border-radius: 25px; font-family: inherit;
 }
 .wat-sheet-call {
-  flex: 1; border: none; background: #1677ff; color: #fff; font-family: inherit;
-  font-size: 16.5px; font-weight: 600; min-height: 48px; border-radius: 24px; letter-spacing: 1px;
-  box-shadow: 0 4px 12px rgba(22, 119, 255, 0.32);
+  flex: 1; border: none; background: linear-gradient(135deg, #0e9f78, #17b696); color: #fff; font-family: inherit;
+  font-size: 17px; font-weight: 700; min-height: 50px; border-radius: 25px; letter-spacing: 1px;
 }
 .wat-sheet-direct:active, .wat-sheet-call:active, .wat-chip:active { transform: scale(0.97); }
 
@@ -198,13 +203,14 @@ html.wat-chat-open .wat-gear, html.wat-layer-open .wat-gear { display: none; }
 @media (prefers-color-scheme: dark) {
   .wat-sheet { background: #0b141a; color: #e9edef; }
   .wat-sheet-btns { background: linear-gradient(rgba(11,20,26,0), #0b141a 14px); }
-  .wat-sheet-card { background: #1f2c33; box-shadow: none; }
-  .wat-sheet-x { background: #2a3942; color: #aebac1; }
-  .wat-chip { background: #2a3942; color: #e9edef; }
-  .wat-chip-more { background: transparent; border-color: #2b4f86; color: #53a6ff; }
-  .wat-voice-row, .wat-voice-note { border-color: #2a3942; }
+  .wat-sheet-card { background: #16242b; }
+  .wat-sheet-label { color: #e9edef; }
+  .wat-chip { background: #22333b; color: #e9edef; }
+  .wat-chip.on { background: #0e9f78; color: #fff; }
+  .wat-chip-more { background: #103a30; color: #6fe0b8; }
+  .wat-voice-row, .wat-voice-note { border-color: #26363d; }
   .wat-voice-row input { background: transparent; border-color: #54656f; }
-  .wat-sheet-direct { background: transparent; border-color: #3b4a54; color: #e9edef; }
+  .wat-sheet-direct { background: #22333b; color: #e9edef; }
   .wat-gear, .wat-gear-menu { background: #1f2c33; color: #e9edef; }
   html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] { background: #111b21 !important; }
   html.wat-mobile:not(.wat-chat-open):not(.wat-layer-open):not(.wl-on) .wat-menu-btn { color: #e9edef; }
@@ -216,7 +222,7 @@ html.wat-chat-open .wat-gear, html.wat-layer-open .wat-gear { display: none; }
 html.wl-on .wat-gear, html.wl-on .wat-gear-menu { display: none !important; }
 .wl {
   position: fixed; inset: 0; z-index: 3500; overflow-y: auto; -webkit-overflow-scrolling: touch;
-  background: linear-gradient(180deg, #eef5ff 0%, #ffffff 40%); color: #111b21;
+  background: linear-gradient(180deg, #dff4ec 0%, #ffffff 42%); color: #111b21;
   font-family: system-ui, -apple-system, "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", sans-serif;
   padding: calc(18px + env(safe-area-inset-top)) 22px calc(14px + env(safe-area-inset-bottom));
   display: flex; flex-direction: column; box-sizing: border-box;
@@ -229,7 +235,7 @@ html.wl-on .wat-gear, html.wl-on .wat-gear-menu { display: none !important; }
 .wl-logo { width: 64px; height: 64px; border-radius: 18px; background: linear-gradient(135deg, #25d366, #128c7e); color: #fff;
   display: flex; align-items: center; justify-content: center; position: relative; box-shadow: 0 8px 20px rgba(18,140,126,.28); }
 .wl-logo svg { width: 36px; height: 36px; }
-.wl-logo span { position: absolute; right: -8px; bottom: -6px; background: #1677ff; color: #fff; font-size: 12px; font-weight: 700;
+.wl-logo span { position: absolute; right: -8px; bottom: -6px; background: #0e9f78; color: #fff; font-size: 12px; font-weight: 700;
   border-radius: 8px; padding: 2px 6px; border: 2px solid #fff; }
 .wl-title { font-size: 22px; font-weight: 700; margin-top: 14px; text-align: center; letter-spacing: .5px; }
 .wl-desc { font-size: 13.5px; color: #667781; margin-top: 6px; text-align: center; }
@@ -240,31 +246,31 @@ html.wl-on .wat-gear, html.wl-on .wat-gear-menu { display: none !important; }
 .wl-card { background: #fff; border-radius: 18px; margin-top: 16px; padding: 20px 18px; box-shadow: 0 2px 14px rgba(17,27,33,.06); border: 1px solid #f0f2f5; }
 .wl-lab { display: block; font-size: 13px; color: #667781; font-weight: 600; margin-bottom: 8px; }
 .wl-inp { display: flex; border: 1.5px solid #d6dde3; border-radius: 12px; height: 52px; overflow: hidden; background: #fff; }
-.wl-inp:focus-within { border-color: #1677ff; box-shadow: 0 0 0 3px rgba(22,119,255,.12); }
+.wl-inp:focus-within { border-color: #0e9f78; box-shadow: 0 0 0 3px rgba(14,159,120,.14); }
 .wl-inp select { border: 0; border-right: 1px solid #e3e8ec; background: #fafbfc; font-size: 15px; font-weight: 600; padding: 0 6px 0 10px; color: #111b21; max-width: 46%; outline: none; }
 .wl-inp input { flex: 1; min-width: 0; border: 0; outline: none; font-size: 17px; padding: 0 14px; letter-spacing: .5px; color: #111b21; background: transparent; }
 .wl-hint { font-size: 12.5px; color: #667781; margin-top: 10px; line-height: 1.55; }
 .wl-center { text-align: center; }
 .wl-err { font-size: 13px; color: #d92d20; margin-top: 10px; line-height: 1.5; }
-.wl-btn { width: 100%; margin-top: 18px; height: 50px; border: 0; border-radius: 25px; background: #1677ff; color: #fff; font-size: 16.5px; font-weight: 700;
-  letter-spacing: 1px; box-shadow: 0 6px 16px rgba(22,119,255,.3); }
-.wl-btn:disabled { background: #8bb8ff; box-shadow: none; }
+.wl-btn { width: 100%; margin-top: 18px; height: 50px; border: 0; border-radius: 25px; background: #0e9f78; color: #fff; font-size: 16.5px; font-weight: 700;
+  letter-spacing: 1px; box-shadow: 0 6px 16px rgba(14,159,120,.3); }
+.wl-btn:disabled { background: #93d1bf; box-shadow: none; }
 .wl-btn:active, .wl-seg button:active { transform: scale(.98); }
 .wl-qr { position: relative; width: 236px; height: 236px; margin: 2px auto 0; border-radius: 16px; border: 1px solid #eef0f2; padding: 10px; background: #fff; }
 .wl-qr canvas { width: 214px; height: 214px; display: block; image-rendering: pixelated; }
 .wl-qr-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 13px; color: #8696a0; background: #fff; border-radius: 16px; }
-.wl-link { border: 0; background: transparent; color: #1677ff; font-size: 13.5px; font-weight: 600; padding: 4px 2px; }
+.wl-link { border: 0; background: transparent; color: #0e9f78; font-size: 13.5px; font-weight: 600; padding: 4px 2px; }
 .wl-reload { display: block; margin: 6px auto 0; }
 .wl-steps { margin-top: 12px; }
 .wl-steps p { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; line-height: 1.5; margin: 9px 0 0; color: #3b4a54; }
-.wl-steps span { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #eaf2ff; color: #1677ff; font-size: 12.5px; font-weight: 800;
+.wl-steps span { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #e4f5ef; color: #087f5b; font-size: 12.5px; font-weight: 800;
   display: flex; align-items: center; justify-content: center; margin-top: 1px; }
 .wl-steps b { color: #111b21; }
 .wl-code { display: flex; justify-content: center; gap: 5px; margin: 4px 0 2px; }
-.wl-code b { width: 32px; height: 44px; border-radius: 10px; background: #f0f6ff; border: 1.5px solid #cfe1ff; display: flex; align-items: center; justify-content: center;
-  font-size: 21px; font-weight: 800; color: #1677ff; font-family: ui-monospace, Menlo, monospace; }
+.wl-code b { width: 32px; height: 44px; border-radius: 10px; background: #e4f5ef; border: 1.5px solid #bfe6d8; display: flex; align-items: center; justify-content: center;
+  font-size: 21px; font-weight: 800; color: #0e9f78; font-family: ui-monospace, Menlo, monospace; }
 .wl-code .wl-dash { width: 8px; color: #9aa7b0; font-style: normal; display: flex; align-items: center; justify-content: center; }
-.wl-copy { display: block; margin: 8px auto 0; border: 0; background: transparent; color: #1677ff; font-size: 13.5px; font-weight: 600; }
+.wl-copy { display: block; margin: 8px auto 0; border: 0; background: transparent; color: #0e9f78; font-size: 13.5px; font-weight: 600; }
 .wl-note { font-size: 12.5px; color: #8696a0; text-align: center; margin-top: 14px; }
 .wl-foot { margin-top: auto; padding-top: 18px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #8696a0; }
 .wl-foot button { border: 1px solid #e6e9ec; background: #fff; border-radius: 18px; padding: 7px 12px; color: #3b4a54; font-size: 13px; font-weight: 600; }
@@ -276,3 +282,9 @@ html.wat-mobile #main .wat-btn { display: inline-block !important; align-self: f
 html.wat-mobile .wat-widget { bottom: 150px !important; right: 12px !important; }
 html.wat-mobile.wat-rd-open .wat-widget, html.wat-mobile.wat-emoji-open .wat-widget, html.wat-mobile:not(.wat-chat-open) .wat-widget { display: none !important; }
 
+
+/* ---------- 抽屉和悬浮「译」按钮：和 App 其他页面同一套样子 ---------- */
+html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] [data-wat-nav] button:active,
+html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] [data-wat-nav] [role="button"]:active { background: #e4f5ef !important; }
+html.wat-mobile .wat-fab { background: linear-gradient(140deg, #17b696, #0c3d36) !important; border: 2.5px solid #fff; box-shadow: 0 5px 14px rgba(12, 61, 54, 0.34) !important; }
+html.wat-mobile .wat-fab.wat-off { background: #8a9c98 !important; }

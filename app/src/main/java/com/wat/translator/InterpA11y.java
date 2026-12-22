@@ -215,6 +215,25 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
         return true;
     }
 
+    /** 只用于截图：打开悬浮窗并放几句示例字幕，不录音、不联网 */
+    static boolean showDemo() {
+        InterpA11y a = instance;
+        if (a == null) return false;
+        a.h.postDelayed(() -> {
+            a.manual = true;
+            a.demo = true;
+            if (a.bubble == null) a.showBubble();
+            a.openPanel();
+            a.onState("正在听客户说话", false);
+            a.onSub("cust", "src", "Hello, how much is the 24 inch suitcase?", true);
+            a.onSub("cust", "trans", "你好，24 寸的行李箱多少钱？", true);
+            a.onSub("me", "src", "一百个以上，每个 18 美元。", true);
+            a.onSub("me", "trans", "For 100 pieces or more, it's 18 dollars each.", true);
+        }, 800);
+        return true;
+    }
+    private boolean demo;
+
     @SuppressLint("ClickableViewAccessibility")
     private void showBubble() {
         if (bubble != null) return;
@@ -227,8 +246,9 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
         bubble.setGravity(Gravity.CENTER);
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
-        g.setColor(GREEN);
-        g.setStroke(dp(2), Color.WHITE);
+        g.setOrientation(GradientDrawable.Orientation.TL_BR);
+        g.setColors(new int[] { Ui.JADE2, Ui.DEEP });
+        g.setStroke(dp(3), Color.WHITE);
         bubble.setBackground(g);
         bubble.setElevation(dp(6));
         bp = lp(dp(54), dp(54));
@@ -261,36 +281,47 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
         DisplayMetrics dm = getResources().getDisplayMetrics();
         panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackground(round(Color.WHITE, 18));
+        panel.setBackground(round(Color.WHITE, 24));
+        panel.setClipToOutline(true);
         panel.setElevation(dp(10));
-        panel.setPadding(dp(14), dp(10), dp(14), dp(12));
+        panel.setPadding(dp(12), 0, dp(12), dp(12));
 
         // 顶栏：标题（拖这里移动）、客户语言、收起、关闭
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = new TextView(this);
-        title.setText("通话同传");
-        title.setTextColor(INK);
-        title.setTextSize(16);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        bar.setBackground(Ui.corners(this, Ui.DEEP, 24, 24, 0, 0));
+        bar.setPadding(dp(16), dp(10), dp(8), dp(10));
+        TextView title = Ui.bold(this, "通话同传", 16, Color.WHITE);
         bar.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        langChip = chip("客户：" + langName(lang) + " ▾", 0xFFE7F6F1, 0xFF008069);
+        langChip = chip("客户：" + langName(lang) + " ▾", 0xFF8FF0CB, 0xFF06352B);
+        langChip.setTypeface(Typeface.DEFAULT_BOLD);
         langChip.setOnClickListener(v -> chooseLang());
-        bar.addView(langChip);
-        TextView min = chip("—", 0xFFF0F2F5, SUB);
+        bar.addView(langChip, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(30)));
+        android.widget.ImageView min = Ui.icon(this, R.drawable.ic_minus, Color.WHITE);
+        min.setContentDescription("收起");
+        min.setPadding(dp(5), dp(5), dp(5), dp(5));
+        min.setBackground(round(0x26FFFFFF, 15));
         min.setOnClickListener(v -> closePanel());
-        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(dp(34), dp(30));
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(dp(30), dp(30));
         ml.leftMargin = dp(8);
         bar.addView(min, ml);
-        TextView x = chip("✕", 0xFFF0F2F5, SUB);
+        android.widget.ImageView x = Ui.icon(this, R.drawable.ic_close, Color.WHITE);
+        x.setContentDescription("关闭同传");
+        x.setPadding(dp(5), dp(5), dp(5), dp(5));
+        x.setBackground(round(0x26FFFFFF, 15));
         x.setOnClickListener(v -> { InterpService.stop(this); hideAll(); });
-        LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(dp(34), dp(30));
+        LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(dp(30), dp(30));
         xl.leftMargin = dp(6);
         bar.addView(x, xl);
-        panel.addView(bar);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        barLp.leftMargin = -dp(12);
+        barLp.rightMargin = -dp(12);
+        panel.addView(bar, barLp);
 
         status = text("", 12.5f, SUB);
-        status.setPadding(0, dp(4), 0, dp(2));
+        status.setPadding(dp(4), dp(8), 0, dp(2));
+        status.setCompoundDrawablePadding(dp(6));
+        dot(Ui.JADE);
         panel.addView(status);
         warn = text("请打开通话的「免提」，App 才能听到客户的声音", 12.5f, 0xFFE65100);
         warn.setVisibility(View.GONE);
@@ -308,12 +339,15 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
         // 选项
         LinearLayout opts = new LinearLayout(this);
         opts.setOrientation(LinearLayout.HORIZONTAL);
-        CheckBox sc = check("客户的话念中文", Prefs.sp(this).getBoolean("interpSpeakCust", false));
+        opts.setPadding(dp(4), dp(2), 0, 0);
+        android.widget.Switch sc = check("客户的话念中文", Prefs.sp(this).getBoolean("interpSpeakCust", false));
         sc.setOnCheckedChangeListener((b, on) -> {
             Prefs.sp(this).edit().putBoolean("interpSpeakCust", on).apply();
         });
-        opts.addView(sc, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        CheckBox mu = check("客户只听翻译", Prefs.sp(this).getBoolean("interpMute", true));
+        LinearLayout.LayoutParams scl = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        scl.rightMargin = dp(16);
+        opts.addView(sc, scl);
+        android.widget.Switch mu = check("客户只听翻译", Prefs.sp(this).getBoolean("interpMute", true));
         mu.setOnCheckedChangeListener((b, on) -> {
             Prefs.sp(this).edit().putBoolean("interpMute", on).apply();
             if (InterpService.running()) { if (on) muteWa(true); else { setWaMute(false); mutedByUs = false; } }
@@ -324,10 +358,11 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
         // 念给客户听的时候亮起来
         talk = new TextView(this);
         talk.setText("直接说话就行");
-        talk.setTextColor(0xFF008069);
+        talk.setTextColor(Ui.OK);
         talk.setTextSize(14);
+        talk.setTypeface(Typeface.DEFAULT_BOLD);
         talk.setGravity(Gravity.CENTER);
-        talk.setBackground(round(0xFFE7F6F1, 20));
+        talk.setBackground(round(Ui.MINT, 20));
         LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(40));
         tl.topMargin = dp(6);
         panel.addView(talk, tl);
@@ -348,6 +383,7 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
         try { wm.addView(panel, pp); } catch (Exception e) { panel = null; return; }
 
         InterpService.ui = this;
+        if (demo) return;
         if (!InterpService.running()) {
             status.setText("启动中…");
             startActivity(new Intent(this, InterpStart.class).putExtra("lang", lang).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
@@ -358,6 +394,15 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
         TextView t = text("① 打开通话的免提\n② 客户说话：这里显示原文和中文\n③ 你直接说中文：App 翻成客户的语言念给客户听，客户听不到你的中文原声", 13, SUB);
         t.setLineSpacing(0, 1.25f);
         list.addView(t);
+    }
+
+    private void dot(int color) {
+        if (status == null) return;
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(color);
+        d.setSize(dp(8), dp(8));
+        status.setCompoundDrawablesRelativeWithIntrinsicBounds(d, null, null, null);
     }
 
     private void closePanel() {
@@ -372,6 +417,7 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
         if (bubble != null) { try { wm.removeView(bubble); } catch (Exception ignored) {} }
         bubble = null;
         manual = false;
+        demo = false;
         langFromPhone = false;
         h.postDelayed(() -> { if (bubble == null) { callerDigits = null; callerName = null; } }, 3000);
         notInCallSince = 0;
@@ -420,13 +466,11 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
         return t;
     }
 
-    private CheckBox check(String s, boolean on) {
-        CheckBox c = new CheckBox(this);
-        c.setText(s);
+    private android.widget.Switch check(String s, boolean on) {
+        android.widget.Switch c = Ui.toggle(this, s, null);
         c.setTextSize(12.5f);
-        c.setTextColor(INK);
+        c.setPadding(0, dp(6), 0, dp(4));
         c.setChecked(on);
-        c.setButtonTintList(android.content.res.ColorStateList.valueOf(GREEN));
         return c;
     }
 
@@ -444,14 +488,14 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
             LinearLayout box = new LinearLayout(this);
             box.setOrientation(LinearLayout.VERTICAL);
             box.setTag("e");
-            box.setPadding(dp(10), dp(7), dp(10), dp(8));
-            box.setBackground(round(isCust ? 0xFFF5F7F8 : 0xFFE7F6F1, 12));
-            TextView who = text(isCust ? "客户" : "我", 11, isCust ? SUB : 0xFF008069);
+            box.setPadding(dp(12), dp(8), dp(12), dp(9));
+            box.setBackground(isCust ? Ui.corners(this, Ui.FIELD, 5, 18, 18, 18) : Ui.corners(this, Ui.MINT, 18, 5, 18, 18));
+            TextView who = text(isCust ? "客户" : "我", 11, isCust ? Ui.CORAL : Ui.OK);
             who.setTypeface(Typeface.DEFAULT_BOLD);
             box.addView(who);
             e.src = text("", 13, SUB);
             e.trans = text("", 16.5f, INK);
-            if (!isCust) e.trans.setTextColor(0xFF006B52);
+            if (!isCust) e.trans.setTextColor(0xFF06503C);
             box.addView(e.src);
             box.addView(e.trans);
             LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -483,7 +527,8 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
         h.post(() -> {
             if (status == null) return;
             status.setText(text);
-            status.setTextColor(error ? 0xFFD9534F : SUB);
+            status.setTextColor(error ? Ui.BAD : SUB);
+            dot(error ? Ui.BAD : Ui.JADE);
             if (!TextUtils.isEmpty(text) && error && list != null) {
                 TextView t = text("⚠ " + text, 13, 0xFFD9534F);
                 list.addView(t);
@@ -495,9 +540,9 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
     public void onSpeaking(boolean speaking) {
         h.post(() -> {
             if (talk == null) return;
-            talk.setText(speaking ? "🔊 正在念给客户听…" : "直接说话就行");
-            talk.setTextColor(speaking ? Color.WHITE : 0xFF008069);
-            talk.setBackground(round(speaking ? GREEN : 0xFFE7F6F1, 20));
+            talk.setText(speaking ? "正在念给客户听…" : "直接说话就行");
+            talk.setTextColor(speaking ? Color.WHITE : Ui.OK);
+            talk.setBackground(speaking ? Ui.grad(this, Ui.JADE, Ui.JADE2, 20) : round(Ui.MINT, 20));
         });
     }
 }

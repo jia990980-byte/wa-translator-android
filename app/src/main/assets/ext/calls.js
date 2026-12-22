@@ -9,7 +9,7 @@
   const FIELDS = [["need", "客户要"], ["qty", "数量"], ["price", "价格"], ["todo", "要做的"], ["other", "其他"]];
 
   let logs = [];
-  let current = "";
+  let current = null; // null：刚打开，默认展开最新一条；""：全部收起
 
   function toast(t) {
     const x = $("toast");
@@ -36,45 +36,35 @@
     return head + (sum ? "\n\n【AI 总结】\n" + sum : "") + "\n\n【双语字幕】\n" + lines + "\n";
   }
 
-  function renderList() {
-    const list = $("list");
-    list.textContent = "";
-    if (!logs.length) { list.append(el("div", "empty", "暂无记录")); return; }
-    for (const rec of logs) {
-      const b = el("button");
-      b.type = "button";
-      b.setAttribute("aria-current", rec.id === current ? "true" : "false");
-      b.append(el("div", "li-name", title(rec)), el("div", "li-meta", fmtTime(rec.start) + " · " + fmtDur(rec.start, rec.end || rec.start) + " · " + rec.lines.length + " 句"));
-      b.addEventListener("click", () => { current = rec.id; render(); });
-      list.append(b);
-    }
+  const COLORS = ["#0e9f78", "#2f94d4", "#7a63e8", "#f0655a", "#f29d1f", "#5b7c77"];
+  function avatar(rec) {
+    const key = rec.name || rec.pn || rec.id || "?";
+    let h = 0;
+    for (const c of String(key)) h = (h * 31 + c.codePointAt(0)) >>> 0;
+    const a = el("div", "ava", rec.name ? Array.from(rec.name.trim())[0].toUpperCase() : "客");
+    a.style.background = COLORS[h % COLORS.length];
+    return a;
   }
 
-  function renderDetail() {
-    const box = $("detail");
-    box.textContent = "";
-    const rec = logs.find((x) => x.id === current);
-    if (!rec) { box.append(el("div", "empty", logs.length ? "在上面选一次通话" : "还没有通话记录。用通话同传打一次电话后，这里会出现记录。")); return; }
-
-    const head = el("div", "head");
-    head.append(el("h2", null, title(rec)), el("span", "muted", fmtTime(rec.start) + " · " + fmtDur(rec.start, rec.end || rec.start)));
-    box.append(head);
-
-    const sum = el("div", "sum");
-    sum.append(el("h3", null, "AI 总结"));
+  function detail(rec) {
+    const box = el("div", "body");
     if (rec.summary) {
-      for (const [k, label] of FIELDS) {
-        if (!rec.summary[k]) continue;
-        const d = el("div");
-        d.append(el("b", null, label + "："), document.createTextNode(rec.summary[k]));
-        sum.append(d);
+      const tiles = el("div", "tiles");
+      const have = FIELDS.filter(([k]) => rec.summary[k]);
+      const main = have.filter(([k]) => k !== "other");
+      for (const [k, label] of have) {
+        const d = el("div", "tile " + k);
+        // 格子是两列：落单的最后一格占满整行
+        if (k !== "other" && main.length % 2 === 1 && main[main.length - 1][0] === k) d.classList.add("wide");
+        d.append(el("small", null, label), document.createTextNode(rec.summary[k]));
+        tiles.append(d);
       }
+      box.append(tiles);
     } else if (rec.summaryError) {
-      sum.append(el("div", null, "总结失败：" + rec.summaryError));
+      box.append(el("div", "state", "总结失败：" + rec.summaryError));
     } else {
-      sum.append(el("div", "muted", "正在生成总结……（如果一直没有，点下面的「重新总结」）"));
+      box.append(el("div", "state", "正在生成总结……如果一直没有，点下面的「重新总结」。"));
     }
-    box.append(sum);
 
     const act = el("div", "actions");
     const copy = el("button", "primary", "复制总结");
@@ -102,30 +92,58 @@
       if (del.dataset.confirm !== "1") { del.dataset.confirm = "1"; del.textContent = "再点一次确认删除"; setTimeout(() => { del.dataset.confirm = ""; del.textContent = "删除"; }, 3000); return; }
       logs = logs.filter((x) => x.id !== rec.id);
       await chrome.storage.local.set({ callLogs: logs });
-      current = logs[0] ? logs[0].id : "";
+      current = "";
       toast("已删除");
       render();
     });
     act.append(copy, exp, redo, del);
     box.append(act);
 
-    const lines = el("div", "lines");
+    const talk = el("div", "talk");
     for (const l of rec.lines) {
-      const row = el("div", "line");
-      const first = el("div");
-      first.append(el("span", l.kind === "mine" ? "who-mine" : "who-cust", l.kind === "mine" ? "我：" : "客户："), document.createTextNode(l.src || "…"), el("span", "time", fmtClock(l.t)));
-      row.append(first, el("div", "tr", (l.kind === "mine" ? "→ " : "→ 中文：") + (l.trans || "")));
-      lines.append(row);
+      const mine = l.kind === "mine";
+      const row = el("div", "say" + (mine ? " mine" : ""));
+      // 大字是中文：客户那句看译文，我这句看原话
+      row.append(el("div", "zh", (mine ? l.src : l.trans) || "…"), el("div", "orig", (mine ? l.trans : l.src) || ""), el("div", "time", fmtClock(l.t)));
+      talk.append(row);
     }
-    box.append(lines);
+    box.append(talk);
+    return box;
   }
 
-  function render() { renderList(); renderDetail(); }
+  function render() {
+    const list = $("list");
+    list.textContent = "";
+    if (!logs.length) {
+      const e = el("div", "empty");
+      const b1 = el("div", "b b1", "Hello, is this the luggage factory?");
+      const b2 = el("div", "b b2", "你好，是做箱包的工厂吗？");
+      e.append(b1, document.createElement("br"), b2, el("p", null, "还没有通话记录。用通话同传打一次电话，这里就会出现字幕和总结。"));
+      list.append(e);
+      return;
+    }
+    for (const rec of logs) {
+      const open = rec.id === current;
+      const card = el("div", "card" + (open ? " open" : ""));
+      const top = el("button", "top");
+      top.type = "button";
+      top.setAttribute("aria-expanded", open ? "true" : "false");
+      const who = el("div", "who");
+      who.append(el("div", "name", title(rec)), el("div", "meta", fmtTime(rec.start) + "，" + fmtDur(rec.start, rec.end || rec.start) + "，" + rec.lines.length + " 句"));
+      const peek = rec.summary && (rec.summary.need || rec.summary.todo);
+      if (!open && peek) who.append(el("div", "peek", peek));
+      top.append(avatar(rec), who, el("span", "chev"));
+      top.addEventListener("click", () => { current = open ? "" : rec.id; render(); });
+      card.append(top);
+      if (open) card.append(detail(rec));
+      list.append(card);
+    }
+  }
 
   function load() {
     chrome.storage.local.get({ callLogs: [] }, (s) => {
       logs = s.callLogs || [];
-      if (!logs.find((x) => x.id === current)) current = logs[0] ? logs[0].id : "";
+      if (current === null || (current && !logs.find((x) => x.id === current))) current = logs[0] ? logs[0].id : null;
       render();
     });
   }

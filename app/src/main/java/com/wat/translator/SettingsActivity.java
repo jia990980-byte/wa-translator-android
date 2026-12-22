@@ -8,8 +8,13 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
+import android.transition.AutoTransition;
+import android.transition.TransitionManager;
+import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
-import android.widget.CheckBox;
+import android.widget.CompoundButton;
+import android.widget.ImageView;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
@@ -22,99 +27,90 @@ public class SettingsActivity extends Activity {
     private TextView testOut, a11yState;
     private EditText key, ws;
     private RadioGroup region, model;
-    private CheckBox numCheck, callVoice, callLog, bgNotify;
+    private CompoundButton numCheck, callVoice, callLog, bgNotify;
     private RadioGroup voice, proxyType;
-    private CheckBox proxyOn;
+    private CompoundButton proxyOn;
     private EditText proxyHost, proxyPort, proxyUser, proxyPass;
     private TextView proxyOut;
 
-    private static final int GREEN = 0xFF00A884, INK = 0xFF111B21, SUB = 0xFF667781, BG = 0xFFF2F4F5, LINE = 0xFFE3E7EA;
+    private static final int INK = Ui.INK, SUB = Ui.SUB;
+
+    /** 一个分组卡片：图标、标题、当前状态，点开看详细设置 */
+    private static final class Group { LinearLayout card, body; TextView sub; ImageView arrow; }
+    private Group gAli, gCall, gLog, gNotify, gProxy, gNum, gHelp;
+    private LinearLayout root;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().setStatusBarColor(Color.WHITE);
-        getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        getWindow().setStatusBarColor(Ui.DEEP);
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(BG);
+        page.setBackgroundColor(Ui.PAPER);
+        page.addView(Ui.topBar(this, "设置", v -> { save(); finish(); }), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
 
-        // 顶栏：返回 + 标题
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(Color.WHITE);
-        bar.setPadding(dp(4), 0, dp(16), 0);
-        TextView back = new TextView(this);
-        back.setText("‹");
-        back.setTextSize(34);
-        back.setTextColor(INK);
-        back.setGravity(Gravity.CENTER);
-        back.setOnClickListener(v -> { save(); finish(); });
-        bar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(56)));
-        TextView title = new TextView(this);
-        title.setText("翻译设置");
-        title.setTextSize(19);
-        title.setTextColor(INK);
-        title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        bar.addView(title);
-        page.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
+        LinearLayout scrollBody = new LinearLayout(this);
+        scrollBody.setOrientation(LinearLayout.VERTICAL);
+        scrollBody.addView(hero());
 
-        LinearLayout root = new LinearLayout(this);
+        root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(14), dp(6), dp(14), dp(24));
+        root.setPadding(dp(14), dp(2), dp(14), dp(18));
+        scrollBody.addView(root);
 
-        // ① 阿里云
-        root.addView(section("阿里云账号", "和电脑版插件用同一个账号"));
-        LinearLayout c1 = card();
+        // 阿里云账号
+        gAli = group(R.drawable.ic_key, Ui.JADE, "阿里云账号", true);
+        LinearLayout c1 = gAli.body;
         c1.addView(label("站点"));
-        region = new RadioGroup(this);
-        region.setOrientation(RadioGroup.HORIZONTAL);
-        region.addView(radio(1, "国内站（北京）"), new RadioGroup.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        region.addView(radio(2, "国际站（新加坡）"), new RadioGroup.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        region = Ui.segments(this, Ui.segment(this, 1, "国内站（北京）"), Ui.segment(this, 2, "国际站（新加坡）"));
         c1.addView(region);
         c1.addView(label("API Key"));
-        key = input("sk-...");
-        key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        key = Ui.input(this, "sk-...");
+        key.setInputType(Ui.inputPassword());
         // setSingleLine 会把密码隐藏冲掉，要在它后面重新设成隐藏
         key.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
         c1.addView(key);
         c1.addView(label("业务空间 ID（Workspace ID）"));
-        ws = input("例如 ws-xxxxxxxx");
+        ws = Ui.input(this, "例如 ws-xxxxxxxx");
         c1.addView(ws);
         c1.addView(label("文字翻译模型"));
-        model = new RadioGroup(this);
-        model.addView(radio(11, "qwen-mt-flash · 快、便宜（推荐）"));
-        model.addView(radio(12, "qwen-mt-plus · 更准一点，约贵 3 倍"));
+        model = Ui.segments(this, Ui.segment(this, 11, "快、便宜（推荐）"), Ui.segment(this, 12, "更准，贵约 3 倍"));
         c1.addView(model);
-        Button test = button("保存并测试连接", false);
-        test.setOnClickListener(v -> { save(); runTest(); });
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
-        tlp.topMargin = dp(12);
-        c1.addView(test, tlp);
+        Button test = Ui.button(this, "保存并测试连接", false);
+        test.setOnClickListener(v -> { save(); runTest(); refresh(); });
+        c1.addView(test, full(46, 14));
         testOut = text("", 13, SUB);
         testOut.setPadding(0, dp(8), 0, 0);
         c1.addView(testOut);
-        root.addView(c1);
 
-        // ② 通话同传（官方 WhatsApp 打电话时用）
-        LinearLayout c2 = card();
-        root.addView(fold("通话同传", "官方 WhatsApp 打电话时用 · 约 1.5–3 元/小时", c2));
-        a11yState = text("", 15, INK);
-        a11yState.setPadding(0, dp(10), 0, dp(4));
+        // 通话同传
+        gCall = group(R.drawable.ic_phone, Ui.CORAL, "通话同传", true);
+        LinearLayout c2 = gCall.body;
+        String wv = "";
+        try { wv = androidx.webkit.WebViewCompat.getCurrentWebViewPackage(this).versionName; } catch (Throwable ignore) {}
+        boolean calls = MainActivity.callsSupported();
+        c2.addView(heading("在本 App 里打电话"));
+        c2.addView(notice(calls
+            ? "这台手机可以直接打。带同传按阿里云计费，约 10 元/小时；打电话前选「改为直接拨打」就不翻译、不花钱。"
+            : "这台手机暂时打不了：网页组件版本 " + wv + "，需要 153 以上。到应用商店更新「Android System WebView」试试。",
+            calls ? Ui.MINT : 0xFFFFF1E2, calls ? Ui.OK : Ui.WARN));
+
+        c2.addView(heading("用官方 WhatsApp 打电话"));
+        c2.addView(text("约 1.5–3 元/小时", 12.5f, SUB));
+        a11yState = text("", 14, INK);
+        a11yState.setPadding(0, dp(6), 0, dp(2));
         c2.addView(a11yState);
-        c2.addView(step("1", "第一次用：点下面「去打开」，在「无障碍」里找到「WA翻译助手 · 通话同传」并打开。安卓规定只有无障碍服务才能在通话时同时用麦克风。"));
-        c2.addView(step("!", "如果开关是灰的点不了：先点「允许受限设置」→ 右上角 ⋮ →「允许受限制的设置」，再回来打开。"));
-        c2.addView(step("2", "用官方 WhatsApp 给客户打电话，打开免提，屏幕边上会出现绿色的「译」，点开就能看到字幕。"));
-        c2.addView(step("3", "直接说话：客户的话显示成中文；你说中文，App 翻成客户的语言念给他听。通话中 App 会自动帮你静音，客户听不到你的中文原声。"));
+        c2.addView(step("1", "第一次用：点「去打开」，在「无障碍」里找到「WA翻译助手 · 通话同传」并打开。安卓规定只有无障碍服务才能在通话时同时用麦克风。"));
+        c2.addView(step("!", "开关是灰的点不了：先点「允许受限设置」→ 右上角 ⋮ →「允许受限制的设置」，再回来打开。"));
+        c2.addView(step("2", "用官方 WhatsApp 给客户打电话，打开免提，屏幕边上会出现「译」，点开就能看字幕。"));
+        c2.addView(step("3", "直接说话：客户的话显示成中文；你说中文，App 翻成客户的语言念给他听。通话中会自动静音，客户听不到你的中文原声。"));
         LinearLayout btns = new LinearLayout(this);
-        btns.setOrientation(LinearLayout.HORIZONTAL);
-        Button openA11y = button("去打开", true);
+        Button openA11y = Ui.button(this, "去打开", true);
         openA11y.setOnClickListener(v -> {
             try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); } catch (Exception ignored) {}
         });
-        Button restricted = button("允许受限设置", false);
+        Button restricted = Ui.button(this, "允许受限设置", false);
         restricted.setOnClickListener(v -> {
             try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName()))); } catch (Exception ignored) {}
         });
@@ -122,54 +118,38 @@ public class SettingsActivity extends Activity {
         b1.rightMargin = dp(8);
         btns.addView(openA11y, b1);
         btns.addView(restricted, new LinearLayout.LayoutParams(0, dp(44), 1));
-        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        bl.topMargin = dp(10);
-        c2.addView(btns, bl);
-        Button tryIt = button("试一下悬浮窗", false);
+        c2.addView(btns, full(44, 12));
+        Button tryIt = Ui.button(this, "试一下悬浮窗", false);
         tryIt.setOnClickListener(v -> {
-            if (!InterpA11y.showManual()) a11yState.setText("⚠ 请先打开无障碍服务");
+            if (!InterpA11y.showManual()) { a11yState.setText("请先打开无障碍服务"); a11yState.setTextColor(Ui.BAD); }
             else moveTaskToBack(true);
         });
-        LinearLayout.LayoutParams tl2 = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
-        tl2.topMargin = dp(8);
-        c2.addView(tryIt, tl2);
-        Button logs = button("查看通话记录（双语字幕 + AI 总结）", false);
-        logs.setOnClickListener(v -> startActivity(new Intent(this, CallsActivity.class)));
-        c2.addView(divider());
-        c2.addView(label("念给客户听的声音"));
-        voice = new RadioGroup(this);
-        voice.addView(radio(22, "女声"));
-        voice.addView(radio(23, "男声"));
-        voice.addView(radio(21, "说话人自己的声音（仅部分语言）"));
-        c2.addView(voice);
-        callVoice = check("客户的话也念中文", "开免提时念出来的中文客户也会听到，默认只显示文字");
-        c2.addView(callVoice);
-        callLog = new CheckBox(this);
-        root.addView(c2);
-        // 这台手机能不能在 App 里直接打电话
-        String wv = "";
-        try { wv = androidx.webkit.WebViewCompat.getCurrentWebViewPackage(this).versionName; } catch (Throwable ignore) {}
-        boolean calls = MainActivity.callsSupported();
-        TextView callState = text(calls
-            ? "✅ 这台手机支持在 App 里直接打 WhatsApp 电话。带同传按阿里云计费，约 10 元/小时；打电话前选「改为直接拨打」就不翻译、不花钱。"
-            : "⚠ 这台手机暂时不能在 App 里打电话：网页组件版本 " + wv + "，需要 153 以上。可以到应用商店更新「Android System WebView」。",
-            13, calls ? 0xFF008069 : 0xFFE65100);
-        callState.setPadding(dp(6), dp(8), dp(6), 0);
-        root.addView(callState);
+        c2.addView(tryIt, full(44, 8));
 
-        // 通话记录放在外面，不用展开就能点到
-        LinearLayout.LayoutParams tl3 = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46));
-        tl3.topMargin = dp(10);
-        root.addView(logs, tl3);
+        c2.addView(heading("念给客户听的声音"));
+        voice = Ui.segments(this, Ui.segment(this, 22, "女声"), Ui.segment(this, 23, "男声"), Ui.segment(this, 21, "我的声音"));
+        c2.addView(voice);
+        TextView vn = text("「我的声音」只有部分语言支持。", 12, SUB);
+        vn.setPadding(dp(4), dp(6), 0, 0);
+        c2.addView(vn);
+        callVoice = Ui.toggle(this, "客户的话也念中文", "开免提时念出来的中文客户也会听到，默认只显示文字");
+        c2.addView(callVoice);
+        callLog = new android.widget.CheckBox(this);
+
+        // 通话记录：点一下直接进去
+        gLog = group(R.drawable.ic_history, Ui.SKY, "通话记录", false);
+        gLog.card.getChildAt(0).setOnClickListener(v -> startActivity(new Intent(this, CallsActivity.class)));
+        gLog.arrow.setRotation(-90);
 
         // 新消息提醒
-        LinearLayout cn = card();
-        root.addView(fold("新消息提醒", "App 在后台时也提醒，并翻成中文", cn));
-        bgNotify = check("后台接收消息提醒", "通知栏会有一条常驻的小通知，保证 App 不被系统关掉");
+        gNotify = group(R.drawable.ic_bell, Ui.MANGO, "新消息提醒", true);
+        LinearLayout cn = gNotify.body;
+        bgNotify = Ui.toggle(this, "后台接收消息提醒", "通知栏会有一条常驻小通知，保证 App 不被系统关掉");
+        bgNotify.setOnCheckedChangeListener((v, on) -> refresh());
         cn.addView(bgNotify);
-        cn.addView(step("!", "荣耀/华为手机还要允许后台运行：点下面按钮选「允许」；再到 手机设置 → 应用 → 应用启动管理 → 找到 WA翻译助手 → 关掉「自动管理」，把三个开关都打开。"));
-        cn.addView(step("!", "清理后台时不要把本 App 划掉，划掉就收不到提醒了（可以在最近任务里把它锁住）。"));
-        Button battery = button("允许后台运行", false);
+        cn.addView(step("!", "荣耀/华为手机还要允许后台运行：点下面按钮选「允许」；再到 手机设置 → 应用 → 应用启动管理 → WA翻译助手 → 关掉「自动管理」，三个开关都打开。"));
+        cn.addView(step("!", "清理后台时不要把本 App 划掉，划掉就收不到提醒了（可以在最近任务里锁住它）。"));
+        Button battery = Ui.button(this, "允许后台运行", false);
         battery.setOnClickListener(v -> {
             // 通知本身被关掉了：先带去打开通知
             android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
@@ -182,75 +162,169 @@ public class SettingsActivity extends Activity {
                 try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception ignored) {}
             }
         });
-        LinearLayout.LayoutParams bt = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
-        bt.topMargin = dp(10);
-        cn.addView(battery, bt);
-        root.addView(cn);
+        cn.addView(battery, full(44, 12));
 
         // 网络代理（静态 IP）
-        LinearLayout cp = card();
-        root.addView(fold("网络代理（静态 IP）", "只影响本 App 里的 WhatsApp · 默认关闭", cp));
-        proxyOn = check("使用代理", "打开后，本 App 里的 WhatsApp 网页从代理的 IP 出去");
+        gProxy = group(R.drawable.ic_globe, Ui.GRAPE, "静态 IP（代理）", true);
+        LinearLayout cp = gProxy.body;
+        proxyOn = Ui.toggle(this, "使用代理", "本 App 里的 WhatsApp 从代理的 IP 出去");
+        proxyOn.setOnCheckedChangeListener((v, on) -> refresh());
         cp.addView(proxyOn);
-        proxyType = new RadioGroup(this);
-        proxyType.addView(radio(32, "SOCKS5（支持账号密码）"));
-        proxyType.addView(radio(31, "HTTP（支持账号密码）"));
+        proxyType = Ui.segments(this, Ui.segment(this, 32, "SOCKS5"), Ui.segment(this, 31, "HTTP"));
         cp.addView(proxyType);
         cp.addView(label("代理地址"));
-        proxyHost = input("例如 123.45.67.89");
+        proxyHost = Ui.input(this, "例如 123.45.67.89");
         proxyHost.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         cp.addView(proxyHost);
         cp.addView(label("端口"));
-        proxyPort = input("例如 8000");
+        proxyPort = Ui.input(this, "例如 8000");
         proxyPort.setInputType(InputType.TYPE_CLASS_NUMBER);
         cp.addView(proxyPort);
         cp.addView(label("账号（没有就不填）"));
-        proxyUser = input("");
+        proxyUser = Ui.input(this, "");
         cp.addView(proxyUser);
-        cp.addView(label("密码"));
-        proxyPass = input("");
-        proxyPass.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        cp.addView(label("密码（没有就不填）"));
+        proxyPass = Ui.input(this, "");
+        proxyPass.setInputType(Ui.inputPassword());
         proxyPass.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
         cp.addView(proxyPass);
-        Button testProxy = button("保存并测试代理", false);
-        testProxy.setOnClickListener(v -> { save(); runProxyTest(); });
-        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
-        pl.topMargin = dp(10);
-        cp.addView(testProxy, pl);
-        proxyOut = text(NetProxy.supported() ? "" : "⚠ 这台手机的网页组件不支持代理设置", 13, SUB);
+        Button testProxy = Ui.button(this, "保存并测试代理", false);
+        testProxy.setOnClickListener(v -> { save(); runProxyTest(); refresh(); });
+        cp.addView(testProxy, full(44, 14));
+        proxyOut = text(NetProxy.supported() ? "" : "这台手机的网页组件不支持代理设置", 13, SUB);
         proxyOut.setPadding(0, dp(8), 0, 0);
         cp.addView(proxyOut);
         cp.addView(step("!", "静态 IP 要向代理服务商购买。通话的声音画面一般不走代理；手机上的官方 WhatsApp 不受影响。"));
-        root.addView(cp);
 
-        // ③ 选项
-        root.addView(section("选项", null));
-        LinearLayout c3 = card();
-        numCheck = check("检查数字和价格", "翻译后数字、价格对不上会提醒你");
-        c3.addView(numCheck);
-        root.addView(c3);
+        // 检查数字和价格：卡片右边直接开关
+        gNum = group(R.drawable.ic_sliders, Ui.SLATE, "检查数字和价格", false);
+        LinearLayout numHead = (LinearLayout) gNum.card.getChildAt(0);
+        numHead.removeView(gNum.arrow);
+        android.widget.Switch num = Ui.toggle(this, "", null);
+        num.setPadding(0, 0, 0, 0);
+        numCheck = num;
+        numHead.addView(num);
+        numHead.setOnClickListener(v -> num.toggle());
 
         // 怎么用
-        LinearLayout c4 = card();
-        root.addView(fold("怎么用", "第一次用时看一下", c4));
+        gHelp = group(R.drawable.ic_help, 0xFF3BAF8F, "怎么用", true);
+        LinearLayout c4 = gHelp.body;
         c4.addView(step("1", "登录：在登录页输入你的手机号，App 会显示 8 位关联码。在手机 WhatsApp 里打开 设置 → 已关联的设备 → 关联新设备 → 改用电话号码关联，输入这 8 位码。也可以扫二维码。"));
         c4.addView(step("2", "收消息：客户的消息下面自动显示中文。"));
         c4.addView(step("3", "发消息：打中文点发送，会先翻成客户的语言再发出去。"));
         c4.addView(step("4", "语音消息点「转文字」。"));
-        c4.addView(step("5", "电脑上的 WhatsApp 网页版和这个 App 同一时间只能用一个。"));
-        root.addView(c4);
-
-        Button done = button("完成，进入 WhatsApp", true);
-        done.setOnClickListener(v -> { save(); finish(); });
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(50));
-        dlp.topMargin = dp(22);
-        root.addView(done, dlp);
+        c4.addView(step("!", "电脑上的 WhatsApp 网页版和这个 App 同一时间只能用一个。"));
 
         ScrollView sv = new ScrollView(this);
-        sv.addView(root);
+        sv.addView(scrollBody);
         page.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+
+        // 底部固定的主按钮
+        LinearLayout foot = new LinearLayout(this);
+        foot.setPadding(dp(16), dp(10), dp(16), dp(12));
+        foot.setBackgroundColor(android.graphics.Color.WHITE);
+        foot.setElevation(dp(8));
+        Button done = Ui.button(this, "完成，进入 WhatsApp", true);
+        done.setOnClickListener(v -> { save(); finish(); });
+        foot.addView(done, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)));
+        page.addView(foot);
+
         setContentView(page);
         load();
+        if (!Prefs.configured(this)) setOpen(gAli, true, false);
+        refresh();
+        if (getIntent().getBooleanExtra("wat_demo", false)) { // 只用于截图：打开示例悬浮窗
+            InterpA11y.showDemo();
+            moveTaskToBack(true);
+        }
+    }
+
+    /** 顶部：两句对话，一眼看出这个 App 干什么 */
+    private View hero() {
+        LinearLayout h = new LinearLayout(this);
+        h.setOrientation(LinearLayout.VERTICAL);
+        h.setBackground(Ui.corners(this, Ui.DEEP, 0, 0, 30, 30));
+        h.setPadding(dp(20), dp(4), dp(20), dp(18));
+        TextView c = text("مرحبا، كم سعر الحقيبة؟", 15, INK);
+        c.setBackground(Ui.corners(this, android.graphics.Color.WHITE, 18, 18, 18, 5));
+        c.setPadding(dp(14), dp(8), dp(14), dp(8));
+        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        cl.gravity = Gravity.START;
+        h.addView(c, cl);
+        TextView m = text("你好，这个箱子多少钱？", 15, 0xFF06352B);
+        m.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        m.setBackground(Ui.corners(this, 0xFF8FF0CB, 18, 18, 5, 18));
+        m.setPadding(dp(14), dp(8), dp(14), dp(8));
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        ml.gravity = Gravity.END;
+        ml.topMargin = dp(6);
+        h.addView(m, ml);
+        TextView cap = text("客户说他的话，你看到的是中文", 12.5f, 0xFFA9CFC6);
+        cap.setPadding(0, dp(12), 0, 0);
+        h.addView(cap);
+        h.setPadding(dp(20), dp(8), dp(20), dp(18));
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.addView(h, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        wrap.setPadding(0, 0, 0, dp(8));
+        return wrap;
+    }
+
+    private Group group(int icon, int color, String title, boolean foldable) {
+        Group g = new Group();
+        g.card = new LinearLayout(this);
+        g.card.setOrientation(LinearLayout.VERTICAL);
+        g.card.setBackground(Ui.round(this, android.graphics.Color.WHITE, 20));
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(14), dp(13), dp(14), dp(13));
+        head.setBackground(Ui.ripple(Ui.round(this, android.graphics.Color.TRANSPARENT, 20), 0x1A0E9F78));
+        head.addView(Ui.tile(this, icon, color), new LinearLayout.LayoutParams(dp(40), dp(40)));
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPadding(dp(13), 0, dp(8), 0);
+        texts.addView(Ui.bold(this, title, 16, INK));
+        g.sub = text("", 12.5f, SUB);
+        texts.addView(g.sub);
+        head.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        g.arrow = Ui.icon(this, R.drawable.ic_down, 0xFF9DB0AB);
+        head.addView(g.arrow, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        g.card.addView(head);
+        g.body = new LinearLayout(this);
+        g.body.setOrientation(LinearLayout.VERTICAL);
+        g.body.setPadding(dp(16), 0, dp(16), dp(16));
+        g.body.setVisibility(View.GONE);
+        g.card.addView(g.body);
+        if (foldable) head.setOnClickListener(v -> setOpen(g, g.body.getVisibility() != View.VISIBLE, true));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(10);
+        root.addView(g.card, lp);
+        return g;
+    }
+
+    private void setOpen(Group g, boolean open, boolean animate) {
+        if (animate) TransitionManager.beginDelayedTransition((ViewGroup) root, new AutoTransition().setDuration(180));
+        g.body.setVisibility(open ? View.VISIBLE : View.GONE);
+        g.arrow.animate().rotation(open ? 180 : 0).setDuration(animate ? 180 : 0).start();
+    }
+
+    /** 每个分组标题下面那行：现在是什么状态 */
+    private void refresh() {
+        if (gAli == null) return;
+        boolean ok = key.getText().length() > 0 && ws.getText().length() > 0;
+        gAli.sub.setText(ok ? "已填写，和电脑版插件同一个账号" : "还没填写，填好才能翻译");
+        gAli.sub.setTextColor(ok ? Ui.OK : Ui.BAD);
+        boolean a11y = InterpA11y.enabled(this);
+        gCall.sub.setText(a11y ? "悬浮窗已打开" : "打电话时实时翻译");
+        gCall.sub.setTextColor(a11y ? Ui.OK : SUB);
+        int n = 0;
+        try { n = new org.json.JSONArray(getSharedPreferences("watpage", MODE_PRIVATE).getString("callLogs", "[]")).length(); } catch (Exception ignored) {}
+        gLog.sub.setText(n > 0 ? n + " 次通话的字幕和总结" : "打过同传电话后在这里看");
+        gNotify.sub.setText(bgNotify.isChecked() ? "已开启，客户发消息会提醒" : "已关闭");
+        gProxy.sub.setText(proxyOn.isChecked() && proxyHost.getText().length() > 0
+            ? "使用中：" + proxyHost.getText() : (proxyOn.isChecked() ? "已打开，还没填地址" : "没有使用"));
+        gNum.sub.setText("翻译后对不上会提醒你");
+        gHelp.sub.setText("第一次用时看一下");
     }
 
     @Override
@@ -261,8 +335,9 @@ public class SettingsActivity extends Activity {
         super.onResume();
         if (a11yState == null) return;
         boolean on = InterpA11y.enabled(this);
-        a11yState.setText(on ? "✅ 无障碍服务已打开，可以用了" : "⚪ 无障碍服务还没打开");
-        a11yState.setTextColor(on ? 0xFF008069 : 0xFFE65100);
+        a11yState.setText(on ? "无障碍服务已打开，可以用了" : "无障碍服务还没打开");
+        a11yState.setTextColor(on ? Ui.OK : Ui.WARN);
+        refresh();
     }
 
     @Override
@@ -297,7 +372,7 @@ public class SettingsActivity extends Activity {
             String r = NetProxy.test(getApplicationContext());
             runOnUiThread(() -> {
                 proxyOut.setText(r);
-                proxyOut.setTextColor(r.startsWith("✅") ? 0xFF008069 : 0xFFD9534F);
+                proxyOut.setTextColor(r.startsWith("✅") ? Ui.OK : Ui.BAD);
             });
         });
     }
@@ -326,7 +401,7 @@ public class SettingsActivity extends Activity {
     private void runTest() {
         if (!Prefs.configured(this)) {
             testOut.setText("请先填写 API Key 和业务空间 ID");
-            testOut.setTextColor(0xFFD9534F);
+            testOut.setTextColor(Ui.BAD);
             return;
         }
         testOut.setText("测试中…");
@@ -334,145 +409,56 @@ public class SettingsActivity extends Activity {
         AliClient.translate(this, "Good morning, how much is it? (test " + System.currentTimeMillis() % 1000 + ")", "zh-CN", (res, err) -> {
             if (res != null) {
                 testOut.setText("✅ 连接成功：" + res);
-                testOut.setTextColor(0xFF008069);
+                testOut.setTextColor(Ui.OK);
             } else {
                 testOut.setText("❌ 失败：" + err);
-                testOut.setTextColor(0xFFD9534F);
+                testOut.setTextColor(Ui.BAD);
             }
         });
     }
 
-    private android.graphics.drawable.GradientDrawable round(int fill, int radius, int stroke) {
-        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-        g.setColor(fill);
-        g.setCornerRadius(dp(radius));
-        if (stroke != 0) g.setStroke(dp(1), stroke);
-        return g;
-    }
-
-    private TextView text(String s, int size, int color) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(size);
-        t.setTextColor(color);
-        t.setLineSpacing(0, 1.2f);
-        return t;
-    }
-
-    private LinearLayout card() {
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackground(round(Color.WHITE, 16, 0));
-        c.setPadding(dp(16), dp(8), dp(16), dp(14));
-        c.setElevation(dp(1));
-        return c;
-    }
-
-    private TextView section(String title, String sub) {
-        TextView t = text(sub == null ? title : title + "\n" + sub, 15, INK);
-        if (sub != null) {
-            android.text.SpannableString sp = new android.text.SpannableString(title + "\n" + sub);
-            sp.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, title.length(), 0);
-            sp.setSpan(new android.text.style.AbsoluteSizeSpan(12, true), title.length() + 1, sp.length(), 0);
-            sp.setSpan(new android.text.style.ForegroundColorSpan(SUB), title.length() + 1, sp.length(), 0);
-            t.setText(sp);
-        } else t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        t.setPadding(dp(6), dp(20), dp(6), dp(8));
-        return t;
-    }
-
-    /** 可折叠的分组：默认收起，点标题展开 */
-    private TextView fold(String title, String sub, LinearLayout body) {
-        TextView h = section("▸  " + title, sub);
-        body.setVisibility(android.view.View.GONE);
-        h.setOnClickListener(v -> {
-            boolean show = body.getVisibility() != android.view.View.VISIBLE;
-            body.setVisibility(show ? android.view.View.VISIBLE : android.view.View.GONE);
-            TextView n = section((show ? "▾  " : "▸  ") + title, sub);
-            h.setText(n.getText());
-        });
-        return h;
-    }
+    private TextView text(String s, float size, int color) { return Ui.text(this, s, size, color); }
 
     private TextView label(String s) {
         TextView t = text(s, 13, SUB);
-        t.setPadding(0, dp(12), 0, dp(6));
+        t.setPadding(dp(4), dp(14), 0, dp(6));
         return t;
     }
 
-    private EditText input(String hint) {
-        EditText e = new EditText(this);
-        e.setHint(hint);
-        e.setSingleLine(true);
-        e.setTextSize(15);
-        e.setTextColor(INK);
-        e.setHintTextColor(0xFFA0AAB0);
-        e.setBackground(round(0xFFF5F7F8, 12, LINE));
-        e.setPadding(dp(14), 0, dp(14), 0);
-        e.setMinHeight(dp(46));
-        return e;
+    private TextView heading(String s) {
+        TextView t = Ui.bold(this, s, 14.5f, INK);
+        t.setPadding(0, dp(16), 0, dp(8));
+        return t;
     }
 
-    private Button button(String s, boolean primary) {
-        Button bt = new Button(this);
-        bt.setText(s);
-        bt.setAllCaps(false);
-        bt.setTextSize(15.5f);
-        bt.setStateListAnimator(null);
-        bt.setTextColor(primary ? Color.WHITE : GREEN);
-        bt.setBackground(round(primary ? GREEN : 0xFFE7F6F1, 25, 0));
-        return bt;
+    private TextView notice(String s, int bg, int fg) {
+        TextView t = text(s, 13, fg);
+        t.setBackground(Ui.round(this, bg, 14));
+        t.setPadding(dp(12), dp(10), dp(12), dp(10));
+        return t;
     }
 
-    private CheckBox check(String title, String sub) {
-        CheckBox c = new CheckBox(this);
-        android.text.SpannableString sp = new android.text.SpannableString(title + "\n" + sub);
-        sp.setSpan(new android.text.style.AbsoluteSizeSpan(12, true), title.length() + 1, sp.length(), 0);
-        sp.setSpan(new android.text.style.ForegroundColorSpan(SUB), title.length() + 1, sp.length(), 0);
-        c.setText(sp);
-        c.setTextSize(15);
-        c.setTextColor(INK);
-        c.setButtonTintList(android.content.res.ColorStateList.valueOf(GREEN));
-        c.setPadding(dp(8), dp(10), 0, dp(10));
-        return c;
-    }
-
-    private android.view.View divider() {
-        android.view.View v = new android.view.View(this);
-        v.setBackgroundColor(LINE);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.6f)));
-        lp.topMargin = dp(4);
-        v.setLayoutParams(lp);
-        return v;
+    private LinearLayout.LayoutParams full(int h, int top) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(h));
+        lp.topMargin = dp(top);
+        return lp;
     }
 
     private LinearLayout step(String n, String s) {
+        boolean warn = "!".equals(n);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, dp(8), 0, dp(4));
-        TextView num = text(n, 12, GREEN);
+        row.setPadding(0, dp(9), 0, dp(3));
+        TextView num = Ui.bold(this, n, 12, warn ? Ui.WARN : Ui.OK);
         num.setGravity(Gravity.CENTER);
-        num.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        num.setBackground(round(0xFFE7F6F1, 11, 0));
+        num.setBackground(Ui.round(this, warn ? 0xFFFFF1E2 : Ui.MINT, 11));
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(dp(22), dp(22));
         nlp.rightMargin = dp(10);
         row.addView(num, nlp);
-        TextView t = text(s, 14, INK);
+        TextView t = text(s, 13.5f, INK);
         row.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         return row;
     }
 
-    private RadioButton radio(int id, String label) {
-        RadioButton r = new RadioButton(this);
-        r.setId(id);
-        r.setText(label);
-        r.setTextSize(14.5f);
-        r.setTextColor(INK);
-        r.setButtonTintList(android.content.res.ColorStateList.valueOf(GREEN));
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(dp(4), dp(8), 0, dp(8));
-        return r;
-    }
-
-    private int dp(float v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+    private int dp(float v) { return Ui.dp(this, v); }
 }

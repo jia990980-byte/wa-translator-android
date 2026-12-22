@@ -685,8 +685,12 @@
       x.onclick = closeSheet;
       head.appendChild(x);
       box.appendChild(head);
+      var hero = el("div", "wat-sheet-hero");
+      hero.appendChild(el("span", "wat-say me", "你说中文"));
+      hero.appendChild(el("span", "wat-say them", "对方听到" + langName(lang)));
+      box.appendChild(hero);
 
-      box.appendChild(el("div", "wat-sheet-label", "对方听到"));
+      box.appendChild(el("div", "wat-sheet-label", "客户的语言"));
       var chips = el("div", "wat-sheet-card wat-chips");
       var codes = showAll ? (WAT_LANGS || []).map(function (l) { return l[0].split("-")[0]; }).filter(function (c, i, a) { return c !== "zh" && a.indexOf(c) === i; }) : QUICK.slice();
       if (codes.indexOf(lang) < 0) codes.unshift(lang);

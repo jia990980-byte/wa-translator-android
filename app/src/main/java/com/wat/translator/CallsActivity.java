@@ -2,16 +2,11 @@ package com.wat.translator;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Color;
-import android.graphics.Typeface;
 import android.os.Bundle;
-import android.view.Gravity;
-import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -24,30 +19,11 @@ public class CallsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().setStatusBarColor(Color.WHITE);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-        float d = getResources().getDisplayMetrics().density;
+        getWindow().setStatusBarColor(Ui.DEEP);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(Color.WHITE);
-        bar.setPadding(Math.round(4 * d), 0, Math.round(16 * d), 0);
-        TextView back = new TextView(this);
-        back.setText("‹");
-        back.setTextSize(34);
-        back.setTextColor(0xFF111B21);
-        back.setGravity(Gravity.CENTER);
-        back.setContentDescription("返回");
-        back.setOnClickListener(v -> finish());
-        bar.addView(back, new LinearLayout.LayoutParams(Math.round(48 * d), Math.round(56 * d)));
-        TextView title = new TextView(this);
-        title.setText("通话记录");
-        title.setTextSize(19);
-        title.setTextColor(0xFF111B21);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        bar.addView(title);
-        page.addView(bar, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.round(56 * d)));
+        page.setBackgroundColor(Ui.PAPER);
+        page.addView(Ui.topBar(this, "通话记录", v -> finish()), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 56)));
         web = new WebView(this);
         page.addView(web, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(page);
