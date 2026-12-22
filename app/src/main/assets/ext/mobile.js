@@ -204,7 +204,17 @@
         var lb = (b.getAttribute("aria-label") || b.getAttribute("title") || "") + " " + (b.querySelector("[data-icon]") ? b.querySelector("[data-icon]").getAttribute("data-icon") : "");
         var bw = b.getBoundingClientRect().width;
         var hasArrow = !!b.querySelector('[data-icon*="down"], [data-icon*="chevron"], [data-icon*="arrow"], [data-icon*="caret"]');
-        if (/目录|商品|catalog|标签|label|business|客户|联系人|contact/i.test(lb) || bw >= 70 || hasArrow) b.style.setProperty("display", "none", "important");
+        if (/目录|商品|catalog|shop|store/i.test(lb)) { b.style.setProperty("display", "none", "important"); return; }
+        // 标签按钮（带下拉箭头的胶囊）：保留，缩成小图标
+        if ((hasArrow || bw >= 70 || /标签|label/i.test(lb)) && !b.dataset.watCompact) {
+          b.dataset.watCompact = "1";
+          b.style.setProperty("padding", "0 6px", "important");
+          b.style.setProperty("min-width", "0", "important");
+          b.style.setProperty("width", "auto", "important");
+          b.querySelectorAll('[data-icon*="down"], [data-icon*="chevron"], [data-icon*="arrow"], [data-icon*="caret"]').forEach(function (a) { a.style.setProperty("display", "none", "important"); });
+          var bp = b.parentElement;
+          if (bp && bp !== hd) { bp.style.setProperty("min-width", "0", "important"); bp.style.setProperty("padding", "0", "important"); }
+        }
       });
     }
     // 顶部客户名字：被右边按钮挤没了，给它留出宽度
@@ -299,6 +309,24 @@
     }
   }
   setInterval(fixDrawers, 600);
+
+  // ---------- 弹出菜单（标签、更多…）被屏幕边切掉时，挪回屏幕里 ----------
+  function fixPopups() {
+    var W = window.innerWidth;
+    document.querySelectorAll('[role="menu"], [role="listbox"], [role="dialog"], [role="application"]').forEach(function (m) {
+      if (m.closest(".wat-sheet-mask") || m.closest("#main footer")) return;
+      var r = m.getBoundingClientRect();
+      if (!r.width || r.width >= W) return;
+      var shift = 0;
+      if (r.left < 6) shift = 8 - r.left;
+      else if (r.right > W - 6) shift = (W - 8) - r.right;
+      if (Math.abs(shift) < 1) return;
+      var cur = parseFloat(m.dataset.watShift || "0");
+      m.dataset.watShift = String(cur + shift);
+      m.style.setProperty("translate", (cur + shift) + "px 0", "important");
+    });
+  }
+  setInterval(fixPopups, 250);
   // 诊断：记下聊天窗口打开时的排版
   function snapshot() {
     var out = [];

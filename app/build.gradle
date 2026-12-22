@@ -10,8 +10,8 @@ android {
         applicationId "com.wat.translator"
         minSdk 26
         targetSdk 34
-        versionCode 9
-        versionName "3.0.6"
+        versionCode 10
+        versionName "3.0.7"
     }
 
     // 固定的签名文件：以后更新 App 可以直接覆盖安装，不用先卸载
