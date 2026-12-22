@@ -129,7 +129,7 @@
       top.type = "button";
       top.setAttribute("aria-expanded", open ? "true" : "false");
       const who = el("div", "who");
-      who.append(el("div", "name", title(rec)), el("div", "meta", fmtTime(rec.start) + "，" + fmtDur(rec.start, rec.end || rec.start) + "，" + rec.lines.length + " 句"));
+      who.append(el("div", "name", rec.name || (rec.pn ? "+" + rec.pn : "未知客户")), el("div", "meta", (rec.country ? rec.country + "，" : "") + fmtTime(rec.start) + "，" + fmtDur(rec.start, rec.end || rec.start) + "，" + rec.lines.length + " 句"));
       const peek = rec.summary && (rec.summary.need || rec.summary.todo);
       if (!open && peek) who.append(el("div", "peek", peek));
       top.append(avatar(rec), who, el("span", "chev"));

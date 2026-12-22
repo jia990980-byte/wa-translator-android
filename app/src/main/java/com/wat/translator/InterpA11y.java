@@ -283,6 +283,7 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setBackground(round(Color.WHITE, 24));
         panel.setClipToOutline(true);
+        panel.setClipToPadding(false); // 让深色顶栏铺到两边
         panel.setElevation(dp(10));
         panel.setPadding(dp(12), 0, dp(12), dp(12));
 

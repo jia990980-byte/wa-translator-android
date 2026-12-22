@@ -213,7 +213,7 @@ public class SettingsActivity extends Activity {
         c4.addView(step("2", "收消息：客户的消息下面自动显示中文。"));
         c4.addView(step("3", "发消息：打中文点发送，会先翻成客户的语言再发出去。"));
         c4.addView(step("4", "语音消息点「转文字」。"));
-        c4.addView(step("!", "电脑上的 WhatsApp 网页版和这个 App 同一时间只能用一个。"));
+        c4.addView(step("!", "这个 App 算一台「已关联的设备」，和电脑上的 WhatsApp 可以同时在线（最多 4 台）。"));
 
         ScrollView sv = new ScrollView(this);
         sv.addView(scrollBody);
