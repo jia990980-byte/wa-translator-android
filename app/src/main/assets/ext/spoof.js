@@ -36,6 +36,13 @@
     N.requestPermission = function (cb) { if (cb) cb("default"); return Promise.resolve("default"); };
     try { window.Notification = N; } catch (e) {}
   }
+  // WhatsApp 网页版打电话要求「跨域隔离」。安卓内嵌浏览器里多线程内存（SharedArrayBuffer）其实能用、
+  // 只是这个标记是 false：能用时就把标记报成 true，让通话按钮可用
+  try {
+    if (typeof SharedArrayBuffer === "function" && !window.crossOriginIsolated) {
+      Object.defineProperty(window, "crossOriginIsolated", { get: function () { return true; }, configurable: true });
+    }
+  } catch (e) {}
   // 屏幕共享接口（通话界面会检查它在不在）
   try {
     if (navigator.mediaDevices && !navigator.mediaDevices.getDisplayMedia) {
