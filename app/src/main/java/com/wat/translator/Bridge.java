@@ -86,6 +86,16 @@ final class Bridge {
         ctx.startActivity(i);
     }
 
+    // ---------------- 新消息通知（WhatsApp 网页版发的浏览器通知 → 手机通知栏，带中文翻译） ----------------
+    @JavascriptInterface
+    public boolean notifyEnabled() { return Prefs.sp(ctx).getBoolean("bgNotify", true); }
+
+    @JavascriptInterface
+    public void notify(int id, String title, String body, String tag) { MsgNotify.show(ctx, id, title, body); }
+
+    @JavascriptInterface
+    public void cancelNotif(int id) { MsgNotify.cancel(ctx, id); }
+
     @JavascriptInterface
     public void openCalls() {
         android.content.Intent i = new android.content.Intent(ctx, CallsActivity.class);
@@ -230,8 +240,12 @@ final class Bridge {
 
     // ---------------- 通话总结（和电脑版一样：qwen-plus 写中文要点） ----------------
 
-    private JSONObject summarizeCall(String id) throws Exception {
-        String raw = page().getString("callLogs", "[]");
+    private JSONObject summarizeCall(String id) throws Exception { return summarizeCall(ctx, id); }
+
+    /** 通话总结（通话同传挂断后在后台也会调用） */
+    static JSONObject summarizeCall(Context ctx, String id) throws Exception {
+        SharedPreferences pg = ctx.getSharedPreferences("watpage", Context.MODE_PRIVATE);
+        String raw = pg.getString("callLogs", "[]");
         JSONArray list = new JSONArray(raw);
         JSONObject rec = null;
         int idx = -1;
@@ -257,8 +271,13 @@ final class Bridge {
         try { summary = new JSONObject(out.replaceAll("^```(?:json)?\\s*|\\s*```$", "")); }
         catch (Exception e) { summary = new JSONObject().put("other", out); }
         rec.put("summary", summary).put("summaryAt", System.currentTimeMillis()).put("summaryError", "");
-        list.put(idx, rec);
-        page().edit().putString("callLogs", list.toString()).apply();
+        // 总结期间可能又存了新记录：重新读一遍再写回
+        JSONArray now = new JSONArray(pg.getString("callLogs", "[]"));
+        for (int i = 0; i < now.length(); i++) {
+            JSONObject x = now.optJSONObject(i);
+            if (x != null && id.equals(x.optString("id"))) { now.put(i, rec); break; }
+        }
+        pg.edit().putString("callLogs", now.toString()).apply();
         return summary;
     }
 

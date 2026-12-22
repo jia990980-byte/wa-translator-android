@@ -21,7 +21,7 @@ public class SettingsActivity extends Activity {
     private TextView testOut, a11yState;
     private EditText key, ws;
     private RadioGroup region, model;
-    private CheckBox numCheck, callVoice, callLog;
+    private CheckBox numCheck, callVoice, callLog, bgNotify;
     private RadioGroup voice;
 
     private static final int GREEN = 0xFF00A884, INK = 0xFF111B21, SUB = 0xFF667781, BG = 0xFFF2F4F5, LINE = 0xFFE3E7EA;
@@ -129,6 +129,11 @@ public class SettingsActivity extends Activity {
         LinearLayout.LayoutParams tl2 = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
         tl2.topMargin = dp(8);
         c2.addView(tryIt, tl2);
+        Button logs = button("查看通话记录（双语字幕 + AI 总结）", false);
+        logs.setOnClickListener(v -> startActivity(new Intent(this, CallsActivity.class)));
+        LinearLayout.LayoutParams tl3 = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
+        tl3.topMargin = dp(8);
+        c2.addView(logs, tl3);
         c2.addView(divider());
         c2.addView(label("念给客户听的声音"));
         voice = new RadioGroup(this);
@@ -140,6 +145,25 @@ public class SettingsActivity extends Activity {
         c2.addView(callVoice);
         callLog = new CheckBox(this);
         root.addView(c2);
+
+        // 新消息提醒
+        root.addView(section("新消息提醒", "App 在后台时，客户发来消息也会提醒，并翻成中文"));
+        LinearLayout cn = card();
+        bgNotify = check("后台接收消息提醒", "通知栏会有一条常驻的小通知，保证 App 不被系统关掉");
+        cn.addView(bgNotify);
+        cn.addView(step("!", "荣耀/华为手机还要允许后台运行：点下面按钮选「允许」；再到 手机设置 → 应用 → 应用启动管理 → 找到 WA翻译助手 → 关掉「自动管理」，把三个开关都打开。"));
+        Button battery = button("允许后台运行", false);
+        battery.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + getPackageName())));
+            } catch (Exception e) {
+                try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception ignored) {}
+            }
+        });
+        LinearLayout.LayoutParams bt = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
+        bt.topMargin = dp(10);
+        cn.addView(battery, bt);
+        root.addView(cn);
 
         // ③ 选项
         root.addView(section("选项", null));
@@ -196,12 +220,14 @@ public class SettingsActivity extends Activity {
         model.check("qwen-mt-plus".equals(Prefs.mtModel(this)) ? 12 : 11);
         numCheck.setChecked(Prefs.numberCheck(this));
         callVoice.setChecked(Prefs.sp(this).getBoolean("interpSpeakCust", false));
+        bgNotify.setChecked(Prefs.sp(this).getBoolean("bgNotify", true));
         callLog.setChecked(Prefs.sp(this).getBoolean("callLog", true));
         String v = Prefs.sp(this).getString("aliVoice", "Tina");
         voice.check("clone".equals(v) ? 21 : ("Ethan".equals(v) ? 23 : 22));
     }
 
     private void save() {
+        if (bgNotify != null && !bgNotify.isChecked()) KeepAlive.stop(this);
         Prefs.sp(this).edit()
             .putString("aliKey", key.getText().toString().trim())
             .putString("aliWorkspace", ws.getText().toString().trim().toLowerCase())
@@ -209,6 +235,7 @@ public class SettingsActivity extends Activity {
             .putString("mtModel", model.getCheckedRadioButtonId() == 12 ? "qwen-mt-plus" : "qwen-mt-flash")
             .putBoolean("numberCheck", numCheck.isChecked())
             .putBoolean("interpSpeakCust", callVoice.isChecked())
+            .putBoolean("bgNotify", bgNotify.isChecked())
             .putBoolean("callLog", callLog.isChecked())
             .putString("aliVoice", voice.getCheckedRadioButtonId() == 21 ? "clone" : (voice.getCheckedRadioButtonId() == 23 ? "Ethan" : "Tina"))
             .apply();

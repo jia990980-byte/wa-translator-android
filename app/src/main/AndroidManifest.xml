@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
         android:allowBackup="false"
@@ -41,6 +43,7 @@
         <activity
             android:name=".CallsActivity"
             android:label="通话记录"
+            android:theme="@android:style/Theme.Material.Light"
             android:exported="false" />
 
         <!-- 在 WhatsApp 里长按语音 → 分享 → 选这个 App：转成文字再翻成中文 -->
@@ -76,6 +79,10 @@
             android:name=".InterpService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+        <service
+            android:name=".KeepAlive"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <activity
             android:name=".InterpStart"
             android:exported="false"

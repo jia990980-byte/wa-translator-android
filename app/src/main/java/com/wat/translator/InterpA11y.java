@@ -39,6 +39,8 @@ import java.util.regex.Pattern;
  */
 public class InterpA11y extends AccessibilityService implements InterpService.Ui {
     static volatile InterpA11y instance;
+    /** 这通电话对方的号码（纯数字）和名字，给通话记录用 */
+    static volatile String callerDigits, callerName;
     private static final int GREEN = 0xFF00A884, INK = 0xFF111B21, SUB = 0xFF667781;
     private static final String[][] LANGS = {
         { "en", "英语" }, { "ar", "阿拉伯语" }, { "fr", "法语" }, { "hi", "印地语" }, { "ms", "马来语" },
@@ -119,15 +121,29 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
         if (root == null) return;
         StringBuilder sb = new StringBuilder();
         collect(root, sb, 0);
+        if (callerName == null) callerName = guessName(sb.toString());
         Matcher m = PHONE.matcher(sb);
         if (m.find()) {
             String digits = m.group().replaceAll("\\D", "");
+            callerDigits = digits;
             String l = Langs.langForPhone(digits);
             if (l != null && !l.isEmpty() && !l.startsWith("zh")) {
                 langFromPhone = true;
                 setLang(l);
             }
         }
+    }
+
+    /** 通话界面上第一行像名字的文字（不是「正在呼叫」「00:12」这类） */
+    private static String guessName(String all) {
+        for (String line : all.split("\n")) {
+            String t = line.trim();
+            if (t.length() < 2 || t.length() > 40) continue;
+            if (t.matches(".*\\d{2}:\\d{2}.*") || t.matches("(?is).*(whatsapp|呼叫|响铃|通话|加密|calling|ringing|call|encrypted|静音|免提|扬声器|视频|摄像头|mute|speaker|video|camera|结束|挂断|end|返回|back|添加|add|更多|more|蓝牙|bluetooth).*")) continue;
+            if (!t.matches(".*\\p{L}.*")) continue;
+            return t;
+        }
+        return null;
     }
 
     private void collect(AccessibilityNodeInfo n, StringBuilder sb, int depth) {
@@ -357,6 +373,7 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
         bubble = null;
         manual = false;
         langFromPhone = false;
+        h.postDelayed(() -> { if (bubble == null) { callerDigits = null; callerName = null; } }, 3000);
         notInCallSince = 0;
         if (InterpService.ui == this) InterpService.ui = null;
     }

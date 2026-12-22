@@ -29,12 +29,41 @@
   def(Navigator.prototype, "platform", "Win32");
   def(Navigator.prototype, "vendor", "Google Inc.");
   def(Navigator.prototype, "maxTouchPoints", 0);
-  // 安卓内嵌浏览器没有「通知」接口，电脑 Chrome 有；补一个（不会真的弹通知）
+  // 安卓内嵌浏览器没有「通知」接口：补一个，WhatsApp 发的新消息通知转给手机通知栏（App 会翻成中文）
   if (typeof window.Notification === "undefined") {
-    var N = function () { this.close = function () {}; };
-    N.permission = "default";
-    N.requestPermission = function (cb) { if (cb) cb("default"); return Promise.resolve("default"); };
+    var seq = 0, live = {};
+    var nat = function () { try { return window.WatNative || null; } catch (e) { return null; } };
+    var on = function () { var n = nat(); try { return !!(n && n.notifyEnabled && n.notifyEnabled()); } catch (e) { return false; } };
+    var N = function (title, opts) {
+      opts = opts || {};
+      var id = ++seq, self = this;
+      this.title = String(title || "");
+      this.body = String(opts.body || "");
+      this.tag = String(opts.tag || "");
+      this.data = opts.data;
+      this.onclick = null; this.onshow = null; this.onclose = null; this.onerror = null;
+      this.__id = id;
+      live[id] = this;
+      var keys = Object.keys(live);
+      if (keys.length > 60) delete live[keys[0]];
+      var n = nat();
+      if (n && on()) { try { n.notify(id, this.title, this.body, this.tag); } catch (e) {} }
+      setTimeout(function () { if (typeof self.onshow === "function") { try { self.onshow({ target: self }); } catch (e) {} } }, 0);
+    };
+    N.prototype.close = function () { var n = nat(); try { n && n.cancelNotif(this.__id); } catch (e) {} delete live[this.__id]; };
+    N.prototype.addEventListener = function (t, f) { if (t === "click") this.onclick = f; else if (t === "show") this.onshow = f; else if (t === "close") this.onclose = f; };
+    N.prototype.removeEventListener = function () {};
+    Object.defineProperty(N, "permission", { get: function () { return on() ? "granted" : "default"; } });
+    N.maxActions = 0;
+    N.requestPermission = function (cb) { var p = N.permission; if (cb) cb(p); return Promise.resolve(p); };
     try { window.Notification = N; } catch (e) {}
+    // 点了手机上的通知：交给 WhatsApp 网页自己的处理（打开那个聊天）
+    window.__watNotifClick = function (id) {
+      var x = live[id];
+      if (!x) return;
+      try { window.focus(); } catch (e) {}
+      if (typeof x.onclick === "function") { try { x.onclick({ target: x, currentTarget: x, preventDefault: function () {} }); } catch (e) {} }
+    };
   }
   // WhatsApp 网页版打电话要求「跨域隔离」。安卓内嵌浏览器里多线程内存（SharedArrayBuffer）其实能用、
   // 只是这个标记是 false：能用时就把标记报成 true，让通话按钮可用

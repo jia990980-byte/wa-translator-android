@@ -74,6 +74,75 @@ public class InterpService extends Service {
     private final List<String> ltQueue = new ArrayList<>();
     private final StringBuilder ltTrans = new StringBuilder();
 
+    // 这通电话的双语记录（挂断后存进「通话记录」，再让 AI 总结）
+    private final org.json.JSONArray lines = new org.json.JSONArray();
+    private long callStart;
+    private JSONObject lastCust, lastMine;
+
+    private JSONObject addLine(String kind, String src) {
+        try {
+            JSONObject l = new JSONObject().put("t", System.currentTimeMillis()).put("kind", kind).put("src", src).put("trans", "");
+            lines.put(l);
+            if ("mine".equals(kind)) lastMine = l; else lastCust = l;
+            return l;
+        } catch (Exception e) { return null; }
+    }
+
+    private static void setTrans(JSONObject l, String t) {
+        if (l == null || t == null) return;
+        try { l.put("trans", t); } catch (Exception ignored) {}
+    }
+
+    private void saveRecord() {
+        if (lines.length() == 0) return;
+        final Context c = getApplicationContext();
+        try {
+            String digits = InterpA11y.callerDigits;
+            String cc = Langs.countryCode(digits == null ? "" : digits);
+            String country = cc.isEmpty() ? "" : Langs.COUNTRY_NAME.containsKey(cc) ? Langs.COUNTRY_NAME.get(cc) : "";
+            final String id = "c" + callStart;
+            JSONObject rec = new JSONObject()
+                .put("id", id)
+                .put("name", InterpA11y.callerName == null ? "" : InterpA11y.callerName)
+                .put("pn", digits == null ? "" : digits)
+                .put("country", country)
+                .put("start", callStart)
+                .put("end", System.currentTimeMillis())
+                .put("lines", lines);
+            android.content.SharedPreferences pg = c.getSharedPreferences("watpage", MODE_PRIVATE);
+            org.json.JSONArray old = new org.json.JSONArray(pg.getString("callLogs", "[]"));
+            org.json.JSONArray now = new org.json.JSONArray().put(rec);
+            for (int i = 0; i < old.length() && now.length() < 100; i++) now.put(old.get(i));
+            pg.edit().putString("callLogs", now.toString()).apply();
+            if (!Prefs.sp(c).getBoolean("callLog", true)) return;
+            AliClient.POOL.execute(() -> {
+                String msg;
+                try {
+                    JSONObject sum = Bridge.summarizeCall(c, id);
+                    String need = sum.optString("need", ""), price = sum.optString("price", ""), todo = sum.optString("todo", "");
+                    msg = (need.isEmpty() ? "" : "客户要：" + need + "\n") + (price.isEmpty() ? "" : "价格：" + price + "\n") + (todo.isEmpty() ? "" : "要做的：" + todo);
+                } catch (Exception e) {
+                    msg = "总结没生成（" + e.getMessage() + "），可以在通话记录里点「重新总结」";
+                }
+                notifySummary(c, msg.trim());
+            });
+        } catch (Exception ignored) {}
+    }
+
+    private static void notifySummary(Context c, String text) {
+        NotificationManager nm = (NotificationManager) c.getSystemService(NOTIFICATION_SERVICE);
+        MsgNotify.channel(c);
+        PendingIntent pi = PendingIntent.getActivity(c, 3, new Intent(c, CallsActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, MsgNotify.CH) : new Notification.Builder(c);
+        b.setSmallIcon(android.R.drawable.ic_menu_agenda)
+            .setContentTitle("通话总结已生成")
+            .setContentText(text)
+            .setStyle(new Notification.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setContentIntent(pi);
+        try { nm.notify(9, b.build()); } catch (Exception ignored) {}
+    }
+
     static boolean running() { return instance != null && instance.running; }
 
     static void start(Context c, String lang) {
@@ -154,6 +223,7 @@ public class InterpService extends Service {
             return;
         }
         running = true;
+        callStart = System.currentTimeMillis();
         openAsr();
         new Thread(this::readLoop, "interp-mic").start();
         state("连接阿里云…", false);
@@ -222,10 +292,12 @@ public class InterpService extends Service {
         if (t.replaceAll("[\\s\\p{P}]", "").isEmpty()) return;
         String who = zh ? "mine" : "cust";
         sub(who, "src", t, true);
+        final JSONObject line = addLine(who, t);
         if (!zh) {
             // 客户的话 → 中文
             AliClient.translate(this, t, "zh-CN", (r, err) -> {
                 sub("cust", "trans", r != null ? r : "（翻译失败：" + err + "）", true);
+                setTrans(line, r);
                 if (r != null && Prefs.sp(this).getBoolean("interpSpeakCust", false)) speak(r, "Chinese", false);
             });
         } else if (!needLt()) {
@@ -233,6 +305,7 @@ public class InterpService extends Service {
             final String target = lang;
             AliClient.translate(this, t, target, (r, err) -> {
                 sub("mine", "trans", r != null ? r : "（翻译失败：" + err + "）", true);
+                setTrans(line, r);
                 if (r != null) speak(r, AliTts.langType(target), true);
             });
         } else {
@@ -293,6 +366,7 @@ public class InterpService extends Service {
                 String s = ev.optString("transcript", ev.optString("text", ltTrans.toString()));
                 ltTrans.setLength(0);
                 sub("mine", "trans", s, true);
+                if (lastMine != null && lastMine.optString("trans").isEmpty()) setTrans(lastMine, s);
             }
         }
     }
@@ -390,7 +464,9 @@ public class InterpService extends Service {
 
     @Override
     public void onDestroy() {
+        boolean wasRunning = running;
         running = false;
+        if (wasRunning) saveRecord();
         instance = null;
         try { if (rec != null) { rec.stop(); rec.release(); } } catch (Exception ignored) {}
         AsrWs a0 = asr;

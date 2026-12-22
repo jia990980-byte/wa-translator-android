@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -155,7 +156,26 @@ public class MainActivity extends Activity {
             // 第一次打开：先去设置页填阿里云
             startActivity(new Intent(this, SettingsActivity.class));
             Toast.makeText(this, "先填写阿里云 Key 和业务空间 ID，测试成功后返回", Toast.LENGTH_LONG).show();
+        } else if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            // 新消息提醒要用通知
+            requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, 77);
         }
+        openFromNotif(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        openFromNotif(i);
+    }
+
+    /** 点了新消息通知：让 WhatsApp 网页打开那个聊天（网页自己的通知点击处理） */
+    private void openFromNotif(Intent i) {
+        if (i == null || !i.hasExtra("watNotif")) return;
+        int id = i.getIntExtra("watNotif", 0);
+        i.removeExtra("watNotif");
+        web.postDelayed(() -> web.evaluateJavascript("window.__watNotifClick && window.__watNotifClick(" + id + ")", null), 300);
     }
 
     /** 装进网页的代码：通话接管（马上运行）+ 翻译界面（网页结构出来后运行） */
@@ -267,6 +287,7 @@ public class MainActivity extends Activity {
         // 网页是空白的（被系统回收过等）：重新打开 WhatsApp
         String u = web.getUrl();
         if (u == null || u.isEmpty() || u.startsWith("about:")) web.loadUrl(WA);
+        if (Prefs.configured(this)) KeepAlive.start(this);
         bridge.notifySettingsChanged();
     }
 
