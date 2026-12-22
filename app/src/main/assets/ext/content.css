@@ -227,3 +227,6 @@ body.dark .wat-hdr { color: #8696a0; }
   vertical-align: bottom;
 }
 .wat-slot > .wat-hidden:last-child::after { display: none; }
+/* 按钮不用留这个空位（留了会把「转文字」「重试」撑成长条） */
+.wat-slot > .wat-btn:last-child::after { display: none; }
+.wat-slot:not(.wat-voice) > .wat-btn:last-child { margin-bottom: 14px; }

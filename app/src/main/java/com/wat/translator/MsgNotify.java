@@ -6,38 +6,99 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.media.AudioManager;
+import android.media.Ringtone;
+import android.media.RingtoneManager;
 import android.os.Build;
+import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
 
-/** 新消息通知：客户名 + 中文翻译（原文放在展开里） */
+import java.util.HashMap;
+import java.util.Map;
+
+/**
+ * 新消息提醒：客户名 + 中文翻译（原文放在展开里）。
+ * App 开着时：响一声、震一下，网页顶上弹一条横幅，通知栏里静静放一条；
+ * App 在后台时：手机顶部弹出通知。
+ */
 final class MsgNotify {
     private MsgNotify() {}
 
-    static final String CH = "msgs";
+    static final String CH = "msgs", CH_QUIET = "msgs_fg";
     private static final int BASE = 1000;
 
+    /** 网页顶上的横幅 */
+    interface Banner { void show(String title, String text, String chatId); }
+
+    private static final class Last {
+        long at;
+        String src, body, chatId;
+        int webId;
+    }
+
+    private static final Map<String, Last> last = new HashMap<>();      // 客户名 → 最近一条
+    private static final Map<Integer, String> webIds = new HashMap<>(); // 网页通知号 → 客户名
+
     static void channel(Context c) {
+        if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CH) == null) {
+        if (nm.getNotificationChannel(CH) == null) {
             NotificationChannel ch = new NotificationChannel(CH, "客户新消息", NotificationManager.IMPORTANCE_HIGH);
             ch.setDescription("客户发来的新消息，带中文翻译");
             ch.enableVibration(true);
             nm.createNotificationChannel(ch);
         }
+        if (nm.getNotificationChannel(CH_QUIET) == null) {
+            NotificationChannel ch = new NotificationChannel(CH_QUIET, "新消息（App 打开时）", NotificationManager.IMPORTANCE_LOW);
+            ch.setDescription("App 开着时放进通知栏，不弹出");
+            nm.createNotificationChannel(ch);
+        }
     }
 
-    static void show(Context c, int id, String title, String body) {
+    private static int idFor(String title) { return BASE + (title.hashCode() & 0x7fffff); }
+
+    /**
+     * 两个来源会报同一条消息（网页自己的通知 web、读聊天数据 scan），几秒内只提醒一次。
+     */
+    static synchronized void incoming(Context c, String src, int webId, String chatId, String title, String body, Banner banner) {
         if (!Prefs.sp(c).getBoolean("bgNotify", true)) return;
         final String t = title == null || title.isEmpty() ? "WhatsApp" : title;
         final String b = body == null ? "" : body;
-        // 先马上弹原文，翻译回来再更新（不让通知等网络）
-        post(c, id, t, b, null);
+        if (webId > 0) webIds.put(webId, t);
+        long now = SystemClock.elapsedRealtime();
+        Last prev = last.get(t);
+        if (prev != null && now - prev.at < 5000 && (!prev.src.equals(src) || prev.body.equals(b))) {
+            if (webId > 0) prev.webId = webId;
+            if (chatId != null) prev.chatId = chatId;
+            return;
+        }
+        final Last cur = new Last();
+        cur.at = now;
+        cur.src = src;
+        cur.body = b;
+        cur.webId = webId > 0 ? webId : (prev != null ? prev.webId : 0);
+        cur.chatId = chatId != null ? chatId : (prev != null ? prev.chatId : "");
+        last.put(t, cur);
+        final boolean fg = MainActivity.foreground && banner != null;
+        // 先马上提醒原文，翻译回来再更新（不让提醒等网络）
+        post(c, t, b, null, cur, fg, true);
+        if (fg) {
+            ring(c);
+            banner.show(t, b, cur.chatId);
+        }
         if (b.isEmpty() || !Prefs.configured(c) || !needsTranslate(b)) return;
         // 群聊的「名字: 内容」只翻内容
         int colon = b.indexOf(": ");
         final String who = colon > 0 && colon < 40 ? b.substring(0, colon + 2) : "";
         final String text = who.isEmpty() ? b : b.substring(who.length());
         AliClient.translate(c, text, "zh-CN", (r, err) -> {
-            if (r != null && !r.trim().isEmpty()) post(c, id, t, b, who + r.trim());
+            if (r == null || r.trim().isEmpty()) return;
+            synchronized (MsgNotify.class) {
+                if (last.get(t) != cur) return; // 已经看过了，或者又来了更新的消息
+                post(c, t, b, who + r.trim(), cur, fg, false);
+            }
+            if (fg && MainActivity.foreground) banner.show(t, who + r.trim(), cur.chatId);
         });
     }
 
@@ -50,30 +111,57 @@ final class MsgNotify {
         return han * 2 < t.length();
     }
 
-    private static void post(Context c, int id, String title, String orig, String zh) {
+    private static void ring(Context c) {
+        try {
+            AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+            int mode = am.getRingerMode();
+            if (mode == AudioManager.RINGER_MODE_NORMAL) {
+                Ringtone r = RingtoneManager.getRingtone(c, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION));
+                if (r != null) r.play();
+            }
+            if (mode == AudioManager.RINGER_MODE_SILENT) return;
+            Vibrator v = (Vibrator) c.getSystemService(Context.VIBRATOR_SERVICE);
+            if (v == null) return;
+            if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(180, VibrationEffect.DEFAULT_AMPLITUDE));
+            else v.vibrate(180);
+        } catch (Exception ignored) {}
+    }
+
+    private static void post(Context c, String title, String orig, String zh, Last m, boolean fg, boolean alert) {
         channel(c);
+        int id = idFor(title);
         Intent open = new Intent(c, MainActivity.class)
             .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra("watNotif", id);
-        PendingIntent pi = PendingIntent.getActivity(c, BASE + id, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            .putExtra("watNotif", m.webId)
+            .putExtra("watChat", m.chatId)
+            .putExtra("watTitle", title);
+        PendingIntent pi = PendingIntent.getActivity(c, id, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         String shown = zh != null ? zh : orig;
         String big = zh != null ? zh + "\n\n原文：" + orig : orig;
-        Notification.Builder nb = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CH) : new Notification.Builder(c);
+        Notification.Builder nb = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, fg ? CH_QUIET : CH) : new Notification.Builder(c);
         nb.setSmallIcon(android.R.drawable.stat_notify_chat)
             .setContentTitle(title)
             .setContentText(shown)
             .setStyle(new Notification.BigTextStyle().bigText(big))
             .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
+            .setOnlyAlertOnce(!alert)
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setContentIntent(pi);
-        if (Build.VERSION.SDK_INT < 26) nb.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
+        if (Build.VERSION.SDK_INT < 26 && !fg) nb.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
         try {
-            ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).notify(BASE + id, nb.build());
+            ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).notify(id, nb.build());
         } catch (Exception ignored) {} // 没有通知权限
     }
 
-    static void cancel(Context c, int id) {
-        try { ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(BASE + id); } catch (Exception ignored) {}
+    /** 那个聊天已经看过了：撤掉提醒 */
+    static synchronized void read(Context c, String title) {
+        if (title == null) return;
+        last.remove(title);
+        try { ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).cancel(idFor(title)); } catch (Exception ignored) {}
+    }
+
+    static synchronized void cancel(Context c, int webId) {
+        String title = webIds.remove(webId);
+        if (title != null) read(c, title);
     }
 }

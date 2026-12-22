@@ -30,7 +30,7 @@
   def(Navigator.prototype, "vendor", "Google Inc.");
   def(Navigator.prototype, "maxTouchPoints", 0);
   // 安卓内嵌浏览器没有「通知」接口：补一个，WhatsApp 发的新消息通知转给手机通知栏（App 会翻成中文）
-  if (typeof window.Notification === "undefined") {
+  if (window.WatNative || typeof window.Notification === "undefined") {
     var seq = 0, live = {};
     var nat = function () { try { return window.WatNative || null; } catch (e) { return null; } };
     var on = function () { var n = nat(); try { return !!(n && n.notifyEnabled && n.notifyEnabled()); } catch (e) { return false; } };
@@ -60,11 +60,85 @@
     // 点了手机上的通知：交给 WhatsApp 网页自己的处理（打开那个聊天）
     window.__watNotifClick = function (id) {
       var x = live[id];
-      if (!x) return;
+      if (!x || typeof x.onclick !== "function") return false;
       try { window.focus(); } catch (e) {}
-      if (typeof x.onclick === "function") { try { x.onclick({ target: x, currentTarget: x, preventDefault: function () {} }); } catch (e) {} }
+      try { x.onclick({ target: x, currentTarget: x, preventDefault: function () {} }); } catch (e) { return false; }
+      return true;
     };
   }
+  // ---------- 新消息提醒 ----------
+  // 光靠网页自己发通知不够（它在前台时不发，也可能没开通知开关），所以直接看它内部的聊天数据：
+  // 某个聊天多了未读、消息又是刚到的，就交给手机提醒。只读网页里已有的数据，不发任何请求。
+  function chats() {
+    try { return window.require("WAWebChatCollection").ChatCollection; } catch (e) { return null; }
+  }
+  function chatName(c) {
+    try { return String(c.formattedTitle || c.name || (c.contact && (c.contact.name || c.contact.pushname || c.contact.verifiedName)) || "WhatsApp"); } catch (e) { return "WhatsApp"; }
+  }
+  var KIND = { image: "[图片]", video: "[视频]", ptt: "[语音]", audio: "[语音]", document: "[文件]", sticker: "[贴纸]", location: "[位置]", vcard: "[名片]", multi_vcard: "[名片]", album: "[相册]" };
+  function lastMsg(c) {
+    try { var a = c.msgs.getModelsArray(); return a.length ? a[a.length - 1] : null; } catch (e) { return null; }
+  }
+  function msgText(c, m, t) {
+    if (!m || (+m.t || 0) < t - 5) return "发来一条新消息";
+    var text = "";
+    if (m.type === "chat") text = String(m.body || "");
+    else if (KIND[m.type]) text = KIND[m.type] + (m.caption ? " " + m.caption : "");
+    if (!text) return "发来一条新消息";
+    if (c.isGroup || /@g\.us$/.test(String(c.id && c.id._serialized))) {
+      var who = "";
+      try { var s = m.senderObj; who = (s && (s.name || s.pushname || s.formattedName)) || m.notifyName || ""; } catch (e) {}
+      if (who) text = who + ": " + text;
+    }
+    return text.slice(0, 500);
+  }
+  var seen = null, told = {}, since = Date.now() / 1000;
+  function scanNew() {
+    var nv = window.WatNative;
+    if (!nv || !nv.newMessage || typeof window.require !== "function") return;
+    var cc = chats(), models = [];
+    try { models = (cc.getModelsArray && cc.getModelsArray()) || cc._models || []; } catch (e) { return; }
+    if (!models.length) return;
+    var first = !seen;
+    if (first) seen = {};
+    var now = Date.now() / 1000;
+    for (var i = 0; i < models.length; i++) {
+      var c = models[i], id = "";
+      try { id = String(c.id._serialized || c.id.toString()); } catch (e) { continue; }
+      var t = +c.t || 0, u = +c.unreadCount || 0, p = seen[id];
+      seen[id] = { t: t, u: u };
+      if (first) continue;
+      if (p && p.u > 0 && u === 0) { try { nv.chatRead(chatName(c)); } catch (e) {} continue; }
+      if (u <= 0 || (p && u <= p.u && t <= p.t)) continue;
+      if (t <= (told[id] || 0) || t < since - 5 || now - t > 90) continue;
+      if (/@(newsletter|broadcast)$/.test(id) || c.archive) continue;
+      var mute = +c.muteExpiration || (c.mute && +c.mute.expiration) || 0;
+      if (mute === -1 || mute > now) continue;
+      var m = lastMsg(c);
+      if (m && m.id && m.id.fromMe) continue;
+      told[id] = t;
+      try { nv.newMessage(id, chatName(c), msgText(c, m, t)); } catch (e) {}
+    }
+  }
+  if (window.WatNative) setInterval(function () { try { scanNew(); } catch (e) {} }, 1500);
+  // 点提醒打开那个聊天：先点聊天列表里那一行（和你手点一样），列表里没有再调网页内部接口
+  window.__watOpenChat = function (id, title) {
+    var spans = document.querySelectorAll("#pane-side span[title]");
+    for (var i = 0; i < spans.length; i++) {
+      if (spans[i].getAttribute("title") !== title) continue;
+      ["mousedown", "mouseup", "click"].forEach(function (type) { spans[i].dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 })); });
+      return true;
+    }
+    try {
+      var chat = chats().get(id), Cmd = window.require("WAWebCmd").Cmd;
+      if (chat) { (Cmd.openChatBottom || Cmd.openChatAt).call(Cmd, { chat: chat }); return true; }
+    } catch (e) {}
+    return false;
+  };
+  window.__watNotifOpen = function (webId, chatId, title) {
+    if (webId && window.__watNotifClick && window.__watNotifClick(webId)) return;
+    window.__watOpenChat(chatId, title);
+  };
   // WhatsApp 网页版打电话要求「跨域隔离」。安卓内嵌浏览器里多线程内存（SharedArrayBuffer）其实能用、
   // 只是这个标记是 false：能用时就把标记报成 true，让通话按钮可用
   try {

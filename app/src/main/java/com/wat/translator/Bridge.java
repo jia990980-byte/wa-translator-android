@@ -92,7 +92,17 @@ final class Bridge {
     public boolean notifyEnabled() { return Prefs.sp(ctx).getBoolean("bgNotify", true); }
 
     @JavascriptInterface
-    public void notify(int id, String title, String body, String tag) { MsgNotify.show(ctx, id, title, body); }
+    public void notify(int id, String title, String body, String tag) { MsgNotify.incoming(ctx, "web", id, null, title, body, banner); }
+
+    /** 从网页的聊天数据里看到的新消息 */
+    @JavascriptInterface
+    public void newMessage(String chatId, String title, String body) { MsgNotify.incoming(ctx, "scan", 0, chatId, title, body, banner); }
+
+    @JavascriptInterface
+    public void chatRead(String title) { MsgNotify.read(ctx, title); }
+
+    private final MsgNotify.Banner banner = (title, text, chatId) -> webPost("window.__watBanner && window.__watBanner("
+        + JSONObject.quote(title) + "," + JSONObject.quote(text) + "," + JSONObject.quote(chatId) + ")");
 
     @JavascriptInterface
     public void cancelNotif(int id) { MsgNotify.cancel(ctx, id); }
@@ -233,6 +243,10 @@ final class Bridge {
             while (it.hasNext()) { String k = it.next(); ch.put(k, new JSONObject().put("newValue", nat.get(k))); }
             js("window.__watStorageChanged && window.__watStorageChanged(" + JSONObject.quote(ch.toString()) + ")");
         } catch (Exception ignored) {}
+    }
+
+    private void webPost(String code) {
+        web.post(() -> js(code));
     }
 
     private void js(String code) {

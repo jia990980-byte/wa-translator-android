@@ -52,6 +52,8 @@ public class MainActivity extends Activity {
     private int authTries;
     /** 这台手机的网页组件能不能在 App 里打电话 */
     static volatile boolean callsOk;
+    /** 主界面正开在前台（新消息用横幅提醒，不用手机弹窗） */
+    static volatile boolean foreground;
 
     /** 打电话要用到浏览器的「跨域隔离」能力：安卓网页组件 153 起，允许 App 给信任的网站单独打开 */
     static boolean callsSupported() {
@@ -229,8 +231,11 @@ public class MainActivity extends Activity {
     private void openFromNotif(Intent i) {
         if (i == null || !i.hasExtra("watNotif")) return;
         int id = i.getIntExtra("watNotif", 0);
+        String chat = String.valueOf(i.getStringExtra("watChat"));
+        String title = String.valueOf(i.getStringExtra("watTitle"));
         i.removeExtra("watNotif");
-        web.postDelayed(() -> web.evaluateJavascript("window.__watNotifClick && window.__watNotifClick(" + id + ")", null), 300);
+        web.postDelayed(() -> web.evaluateJavascript("window.__watNotifOpen && window.__watNotifOpen(" + id + ","
+            + JSONObject.quote(chat) + "," + JSONObject.quote(title) + ")", null), 300);
     }
 
     /** 装进网页的代码：通话接管（马上运行）+ 翻译界面（网页结构出来后运行） */
@@ -338,6 +343,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        foreground = true;
         web.onResume();
         String sig = NetProxy.signature(this);
         if (!sig.equals(proxySig)) {
@@ -366,6 +372,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         // 通话中切到后台也不暂停网页（不然通话会断）
+        foreground = false;
         super.onPause();
     }
 

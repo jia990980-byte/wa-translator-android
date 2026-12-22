@@ -21,6 +21,7 @@ import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 /** 设置页：填阿里云、通话同传选项、测试 */
 public class SettingsActivity extends Activity {
@@ -174,6 +175,22 @@ public class SettingsActivity extends Activity {
             }
         });
         cn.addView(battery, full(44, 12));
+        Button tryIt = Ui.button(this, "试一下提醒", false);
+        tryIt.setOnClickListener(v -> {
+            android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) {
+                Toast.makeText(this, "手机没有允许本 App 发通知，请在这里打开", Toast.LENGTH_LONG).show();
+                openNotifySettings(null);
+                return;
+            }
+            Prefs.sp(this).edit().putBoolean("bgNotify", bgNotify.isChecked()).apply();
+            MsgNotify.incoming(this, "test", 0, null, "测试客户", "Hello, how much is this suitcase?", null);
+        });
+        cn.addView(tryIt, full(44, 8));
+        Button banner = Ui.button(this, "提醒的横幅和声音", false);
+        banner.setOnClickListener(v -> { MsgNotify.channel(this); openNotifySettings(MsgNotify.CH); });
+        cn.addView(banner, full(44, 8));
+        cn.addView(step("!", "点「试一下提醒」，手机顶上应该弹出一条。没弹出来就点上面这个按钮，把「横幅」打开。"));
 
         // 网络代理（静态 IP）
         gProxy = group(R.drawable.ic_globe, Ui.GRAPE, "静态 IP（代理）", true);
@@ -329,6 +346,17 @@ public class SettingsActivity extends Activity {
     }
 
     /** 每个分组标题下面那行：现在是什么状态 */
+    /** 打开手机系统里本 App 的通知设置（channel 不为空就直接到那一类） */
+    private void openNotifySettings(String channel) {
+        if (Build.VERSION.SDK_INT < 26) return;
+        try {
+            Intent i = new Intent(channel == null ? Settings.ACTION_APP_NOTIFICATION_SETTINGS : Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+            if (channel != null) i.putExtra(Settings.EXTRA_CHANNEL_ID, channel);
+            startActivity(i);
+        } catch (Exception ignored) {}
+    }
+
     private void refresh() {
         if (gAli == null) return;
         boolean ok = key.getText().length() > 0 && ws.getText().length() > 0;
@@ -340,7 +368,10 @@ public class SettingsActivity extends Activity {
         int n = 0;
         try { n = new org.json.JSONArray(getSharedPreferences("watpage", MODE_PRIVATE).getString("callLogs", "[]")).length(); } catch (Exception ignored) {}
         gLog.sub.setText(n > 0 ? n + " 次通话的字幕和总结" : "打过同传电话后在这里看");
-        gNotify.sub.setText(bgNotify.isChecked() ? "已开启，客户发消息会提醒" : "已关闭");
+        android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        boolean blocked = Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled();
+        gNotify.sub.setText(!bgNotify.isChecked() ? "已关闭" : blocked ? "手机没有允许通知，点开看" : "已开启，客户发消息会提醒");
+        gNotify.sub.setTextColor(bgNotify.isChecked() && blocked ? Ui.BAD : SUB);
         gProxy.sub.setText(proxyOn.isChecked() && proxyHost.getText().length() > 0
             ? "使用中：" + proxyHost.getText() : (proxyOn.isChecked() ? "已打开，还没填地址" : "没有使用"));
         gNum.sub.setText("翻译后对不上会提醒你");

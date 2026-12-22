@@ -373,19 +373,69 @@
       }
     });
   }
-  // 图片、视频原来按电脑屏幕排（常常 330 见方），手机上限制在屏宽七成、屏高四分之一左右
-  function shrinkMedia(row) {
-    var list = row.querySelectorAll('div[style*="width"][style*="height"]');
-    for (var i = 0; i < list.length; i++) {
-      var e = list[i], w = parseFloat(e.style.width), h = parseFloat(e.style.height);
-      if (!(w >= 150 && h >= 80) || e.dataset.watSmall === w + "x" + h) continue;
-      if (e.parentElement.closest("[data-wat-small]")) continue;
-      e.dataset.watSmall = w + "x" + h;
-      // 0.92 是整条消息的缩小比例（mobile.css），这里按最后看到的大小来算
-      var k = Math.min(1, window.innerWidth * 0.7 / (w * 0.92), screen.height * 0.26 / (h * 0.92));
-      if (k < 1) e.style.setProperty("zoom", k.toFixed(3), "important");
-      else e.style.removeProperty("zoom");
+  // 图片、视频、语音条原来按电脑屏幕排，手机上太大：把整个气泡按比例缩小。
+  // 只缩里面的图片的话，气泡还是原来那么大，会留下一大圈绿边。气泡里的字再放回原来大小
+  var ROW_ZOOM = 0.92;   // mobile.css 里整条消息的缩小比例
+  function bubbleOf(row, inner) {
+    var limit = row.offsetWidth - 40, found = null;
+    for (var n = inner; n && n !== row; n = n.parentElement) if (n.offsetWidth > 0 && n.offsetWidth <= limit) found = n;
+    return found;
+  }
+  function counterZoom(bubble) {
+    var k = parseFloat(bubble.dataset.watK || "1");
+    if (!(k < 1)) return;
+    var inv = (1 / k).toFixed(3);
+    bubble.querySelectorAll(".wat-slot, span.selectable-text").forEach(function (t) {
+      if (t.dataset.watCz === inv || t.parentElement.closest("[data-wat-cz]")) return;
+      t.dataset.watCz = inv;
+      t.style.setProperty("zoom", inv, "important");
+    });
+  }
+  function shrinkBubble(row) {
+    var slider = row.querySelector('[role="slider"]'), inner = null, mw = 0, mh = 0;
+    var voice = !!slider && !!row.querySelector('[aria-label*="语音"], [aria-label*="voice" i]');
+    if (voice) inner = slider;
+    else {
+      var list = row.querySelectorAll('div[style*="width"][style*="height"], img, video');
+      for (var i = 0; i < list.length; i++) {
+        var w = list[i].offsetWidth, h = list[i].offsetHeight;
+        if (w >= 150 && h >= 80) { if (!inner) inner = list[i]; mw = Math.max(mw, w); mh = Math.max(mh, h); }
+      }
     }
+    if (!inner) return;
+    var bubble = row.querySelector("[data-wat-bubble]") || bubbleOf(row, inner);
+    if (!bubble) return;
+    var key = voice ? "voice" : mw + "x" + mh;
+    if (bubble.dataset.watBubble !== key) {
+      var bw = bubble.offsetWidth * ROW_ZOOM;
+      var k = voice ? window.innerWidth * 0.64 / bw : Math.min(window.innerWidth * 0.7 / bw, screen.height * 0.26 / (mh * ROW_ZOOM));
+      k = Math.min(1, Math.max(0.6, k));
+      bubble.setAttribute("data-wat-bubble", key);
+      bubble.dataset.watK = k.toFixed(3);
+      if (k < 1) bubble.style.setProperty("zoom", k.toFixed(3), "important");
+      else bubble.style.removeProperty("zoom");
+    }
+    counterZoom(bubble);
+  }
+  // 系统提示、新客户名片、「添加为联系人」提示卡：按手机缩小
+  function fitCards(m) {
+    m.querySelectorAll('[id="msg-notification-container"]').forEach(function (c) {
+      if (!c.offsetHeight) return;
+      var z = c.offsetHeight > 150 ? "0.82" : "0.92";
+      if (c.dataset.watCard === z) return;
+      c.dataset.watCard = z;
+      c.style.setProperty("zoom", z, "important");
+    });
+    m.querySelectorAll("button, [role='button']").forEach(function (b) {
+      if (!/^(添加为联系人|添加|Add( to contacts)?)$/i.test((b.textContent || "").trim())) return;
+      if (b.closest('[id="msg-notification-container"], header, [data-wat-card]')) return;
+      for (var n = b.parentElement; n && n !== m && n.offsetHeight < 360; n = n.parentElement) {
+        if (!/知晓|阅读了|回复发送者|whether you|sender/i.test(n.textContent || "")) continue;
+        n.dataset.watCard = "0.8";
+        n.style.setProperty("zoom", "0.8", "important");
+        break;
+      }
+    });
   }
   function tidyChat() {
     var m = document.getElementById("main");
@@ -394,7 +444,8 @@
     var name = m.querySelector("header span[dir='auto']");
     if (name && !name.dataset.watName) name.dataset.watName = "1";
     var rows = m.querySelectorAll('[role="row"]');
-    for (var i = 0; i < rows.length; i++) { slimRow(rows[i]); shrinkMedia(rows[i]); }
+    for (var i = 0; i < rows.length; i++) { slimRow(rows[i]); shrinkBubble(rows[i]); }
+    fitCards(m);
   }
 
   // 打开着的抽屉/资料页：找它左上角的「返回/关闭」按钮
@@ -425,6 +476,34 @@
   }
 
   setInterval(function () { tagLayout(); syncChat(); tidyChat(); fitLayer2(); }, 500);
+  // 打开、关掉聊天要马上换版面：晚半拍的话，WhatsApp 右边那张空白页（广告）会闪一下
+  new MutationObserver(function () {
+    if (!!document.getElementById("main") === chatOpen) return;
+    tagLayout(); syncChat(); tidyChat();
+  }).observe(html, { childList: true, subtree: true });
+
+  // ---------- App 开着时来了新消息：顶上弹一条，点它打开那个聊天 ----------
+  var banner = null, bannerTimer = 0;
+  function hideBanner() { if (banner) banner.classList.remove("wat-on"); }
+  window.__watBanner = function (title, text, chatId) {
+    if (!banner) {
+      banner = el("div", "wat-banner");
+      banner.appendChild(el("b"));
+      banner.appendChild(el("span"));
+      banner.addEventListener("click", function () {
+        hideBanner();
+        if (window.__watOpenChat) window.__watOpenChat(banner.dataset.chat, banner.dataset.title);
+      });
+    }
+    if (!banner.isConnected) document.body.appendChild(banner);
+    banner.dataset.title = title;
+    banner.dataset.chat = chatId || "";
+    banner.firstChild.textContent = title;
+    banner.lastChild.textContent = text;
+    banner.classList.add("wat-on");
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(hideBanner, 5000);
+  };
 
   // 手机返回键：面板 → 菜单 → 资料页/抽屉 → 关闭聊天 → 退到后台
   window.__watBack = function () {
@@ -574,6 +653,35 @@
     });
   }
   setInterval(fixPopups, 250);
+  // 弹窗按电脑宽度排、超出屏幕的（例如「此群组已无法访问」）：整个缩到屏幕里
+  function inSideScroller(e, top) {
+    for (var n = e.parentElement; n && n !== top; n = n.parentElement) {
+      var o = getComputedStyle(n).overflowX;
+      if (o === "auto" || o === "scroll") return true;
+    }
+    return false;
+  }
+  function fitDialogs() {
+    var W = window.innerWidth;
+    document.querySelectorAll('[role="dialog"], [data-animate-modal-popup]').forEach(function (d) {
+      if (d.dataset.watFit || d.dataset.watZoom || d.closest(".wat-sheet-mask, #main footer")) return;
+      if (d.parentElement && d.parentElement.closest('[role="dialog"], [data-animate-modal-popup]')) return;
+      // 缩内容、不缩弹窗这层（弹窗本身是铺满屏幕的）
+      var box = d;
+      while (box.children.length === 1 && box.firstElementChild.children.length) box = box.firstElementChild;
+      var lo = Infinity, hi = -Infinity;
+      box.querySelectorAll("*").forEach(function (e) {
+        if (e.children.length && e.tagName !== "BUTTON") return;
+        var r = e.getBoundingClientRect();
+        if (!r.width || !r.height || ((r.left < 0 || r.right > W) && inSideScroller(e, box))) return;
+        lo = Math.min(lo, r.left); hi = Math.max(hi, r.right);
+      });
+      if (hi === -Infinity || (lo >= -2 && hi <= W + 2)) return;
+      d.dataset.watFit = "1";
+      box.style.setProperty("zoom", Math.max(0.55, (W - 20) / (hi - lo)).toFixed(3), "important");
+    });
+  }
+  setInterval(fitDialogs, 300);
   // 表情面板：内容按电脑宽度排（540），按比例缩到屏幕里；搜索框默认不弹键盘，你点它才弹
   function fitEmoji() {
     var x = Array.prototype.find.call(document.querySelectorAll("input"), function (i) { return /表情|emoji/i.test((i.placeholder || "") + (i.getAttribute("aria-label") || "")) && i.getBoundingClientRect().width > 0; });
