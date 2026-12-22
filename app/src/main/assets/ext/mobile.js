@@ -403,6 +403,13 @@
     if (rw) { var rr = rw.getBoundingClientRect(); out.push("row x" + Math.round(rr.left) + " w" + Math.round(rr.width)); var x = rw; for (var q = 0; q < 6 && x; q++) { x = x.firstElementChild; if (x) { var xr = x.getBoundingClientRect(), xc = getComputedStyle(x); out.push("  ↓ x" + Math.round(xr.left) + " w" + Math.round(xr.width) + " pl" + xc.paddingLeft + " ml" + xc.marginLeft); } } }
     var hdd = document.querySelector("#main header");
     if (hdd) { out.push("== 头部 w" + Math.round(hdd.getBoundingClientRect().width)); for (var hc = 0; hc < hdd.children.length; hc++) { var hk = hdd.children[hc], hr = hk.getBoundingClientRect(); out.push("  " + hc + " x" + Math.round(hr.left) + " w" + Math.round(hr.width) + " kids" + hk.children.length + " " + (hk.textContent || "").trim().slice(0, 12)); } }
+    document.querySelectorAll("#main header button, #main header [role='button']").forEach(function (b) {
+      var ic = b.querySelector("[data-icon]");
+      var lab = (b.getAttribute("aria-label") || "") + "|" + (b.getAttribute("title") || "") + "|" + (ic ? ic.getAttribute("data-icon") : "");
+      if (/call|通话|视频|video/i.test(lab)) out.push("通话按钮 " + lab + " disabled=" + (b.disabled || b.getAttribute("aria-disabled")));
+    });
+    out.push("能力 notif:" + typeof window.Notification + " sw:" + typeof window.SharedWorker + " coi:" + window.crossOriginIsolated + " sab:" + typeof window.SharedArrayBuffer +
+      " gdm:" + !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) + " uad:" + (navigator.userAgentData ? navigator.userAgentData.platform + "/" + navigator.userAgentData.mobile : "无") + " hook:" + !!window.__watPageHook);
     out.push("chats " + chatsN + " rail " + !!document.querySelector('[data-wat-pane="rail"]'));
     out.push("vw " + window.innerWidth + " sw " + screen.width + " doc " + document.documentElement.scrollWidth);
     return out.join("\n");

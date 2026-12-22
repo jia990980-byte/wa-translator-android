@@ -28,4 +28,18 @@
   def(Navigator.prototype, "userAgentData", uad);
   def(Navigator.prototype, "platform", "Win32");
   def(Navigator.prototype, "vendor", "Google Inc.");
+  def(Navigator.prototype, "maxTouchPoints", 0);
+  // 安卓内嵌浏览器没有「通知」接口，电脑 Chrome 有；补一个（不会真的弹通知）
+  if (typeof window.Notification === "undefined") {
+    var N = function () { this.close = function () {}; };
+    N.permission = "default";
+    N.requestPermission = function (cb) { if (cb) cb("default"); return Promise.resolve("default"); };
+    try { window.Notification = N; } catch (e) {}
+  }
+  // 屏幕共享接口（通话界面会检查它在不在）
+  try {
+    if (navigator.mediaDevices && !navigator.mediaDevices.getDisplayMedia) {
+      MediaDevices.prototype.getDisplayMedia = function () { return Promise.reject(new DOMException("not supported", "NotAllowedError")); };
+    }
+  } catch (e) {}
 })();

@@ -61,6 +61,27 @@ public class MainActivity extends Activity {
         s.setDatabaseEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setUserAgentString(UA);
+        // 网络请求头里的浏览器标识（Sec-CH-UA）也改成电脑版 Chrome，否则 WhatsApp 会按手机处理、关掉通话
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) {
+                java.util.List<androidx.webkit.UserAgentMetadata.BrandVersion> brands = new java.util.ArrayList<>();
+                brands.add(new androidx.webkit.UserAgentMetadata.BrandVersion.Builder().setBrand("Google Chrome").setMajorVersion("142").setFullVersion("142.0.0.0").build());
+                brands.add(new androidx.webkit.UserAgentMetadata.BrandVersion.Builder().setBrand("Chromium").setMajorVersion("142").setFullVersion("142.0.0.0").build());
+                brands.add(new androidx.webkit.UserAgentMetadata.BrandVersion.Builder().setBrand("Not_A Brand").setMajorVersion("24").setFullVersion("24.0.0.0").build());
+                androidx.webkit.UserAgentMetadata md = new androidx.webkit.UserAgentMetadata.Builder()
+                    .setBrandVersionList(brands)
+                    .setFullVersion("142.0.0.0")
+                    .setPlatform("Windows")
+                    .setPlatformVersion("15.0.0")
+                    .setArchitecture("x86")
+                    .setModel("")
+                    .setMobile(false)
+                    .setBitness(64)
+                    .setWow64(false)
+                    .build();
+                androidx.webkit.WebSettingsCompat.setUserAgentMetadata(s, md);
+            }
+        } catch (Throwable ignore) {}
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(true);
         s.setSupportZoom(true);
