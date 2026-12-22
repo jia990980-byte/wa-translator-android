@@ -108,6 +108,7 @@
       if (k.tagName === "HEADER") k.setAttribute("data-wat-pane", "rail");
       else if (k.querySelector("#side") && cs.position !== "absolute") k.setAttribute("data-wat-pane", "list");
       else if (cs.position === "absolute" && k.children.length === 2 && !root.querySelector(':scope > [data-wat-pane="layer"]')) k.setAttribute("data-wat-pane", "layer");
+      else if (cs.position === "absolute" && i < 3 && k.children.length === 1 && k.firstElementChild.tagName === "SPAN" && !root.querySelector(':scope > [data-wat-pane="layer2"]')) k.setAttribute("data-wat-pane", "layer2");
       else if (!chat && cs.position !== "absolute" && cs.position !== "fixed" && (k.querySelector("#main") || cs.flexGrow === "1")) { k.setAttribute("data-wat-pane", "chat"); chat = k; }
     }
     // 右侧资料页：聊天窗口后面第一个不是浮层的块
@@ -158,15 +159,32 @@
     return null;
   }
 
-  setInterval(function () { tagLayout(); syncChat(); tidyChat(); }, 500);
+  function fitLayer2() {
+    var l2 = document.querySelector('[data-wat-pane="layer2"]');
+    var c = l2 && l2.firstElementChild;
+    if (!c) return;
+    var W = window.innerWidth, maxR = 0, n = 0;
+    var q = [[c, 0]];
+    while (q.length && n < 400) {
+      var it = q.shift(), e = it[0], d = it[1]; n++;
+      var r = e.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) maxR = Math.max(maxR, r.right);
+      if (d < 10) for (var i = 0; i < e.children.length; i++) q.push([e.children[i], d + 1]);
+    }
+    var cur = parseFloat(c.style.zoom || "1") || 1;
+    if (maxR > W + 2) c.style.setProperty("zoom", String(Math.max(0.5, cur * W / maxR).toFixed(3)), "important");
+    else if (maxR === 0 && cur !== 1) c.style.removeProperty("zoom");
+  }
+
+  setInterval(function () { tagLayout(); syncChat(); tidyChat(); fitLayer2(); }, 500);
 
   // 手机返回键：面板 → 菜单 → 资料页/抽屉 → 关闭聊天 → 退到后台
   window.__watBack = function () {
     if (closeSheet()) return "ok";
     if (closeGearMenu()) return "ok";
-    var b = chatOpen
+    var b = drawerBack(document.querySelector('[data-wat-pane="layer2"] > *')) || (chatOpen
       ? (drawerBack(document.querySelector('[data-wat-pane="rdrawer"]')) || drawerBack(document.querySelector('[data-wat-pane="layer"] > :nth-child(2)')))
-      : drawerBack(document.querySelector('[data-wat-pane="layer"] > :first-child'));
+      : drawerBack(document.querySelector('[data-wat-pane="layer"] > :first-child')));
     if (b) { b.click(); return "ok"; }
     // 设置、通话、动态这类底部标签页没有返回箭头：返回键回到「对话」
     if (!chatOpen) {
@@ -228,7 +246,15 @@
     document.querySelectorAll('[role="menu"], [role="listbox"], [role="dialog"], [role="application"]').forEach(function (m) {
       if (m.closest(".wat-sheet-mask") || m.closest("#main footer")) return;
       var r = m.getBoundingClientRect();
-      if (!r.width || r.width >= W) return;
+      if (!r.width) return;
+      // 比屏幕还宽（表情面板 560 宽）：先收窄到屏幕宽度
+      if (r.width > W - 16 && !m.dataset.watNarrow) {
+        m.dataset.watNarrow = "1";
+        m.style.setProperty("width", (W - 16) + "px", "important");
+        m.style.setProperty("max-width", (W - 16) + "px", "important");
+        m.style.setProperty("min-width", "0", "important");
+        r = m.getBoundingClientRect();
+      }
       var shift = 0;
       if (r.left < 6) shift = 8 - r.left;
       else if (r.right > W - 6) shift = (W - 8) - r.right;
