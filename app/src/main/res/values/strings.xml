@@ -2,4 +2,7 @@
 <resources>
     <string name="app_name">WA翻译助手</string>
     <string name="voice_label">语音转文字（WA翻译助手）</string>
+    <string name="a11y_name">WA翻译助手 · 通话同传</string>
+    <string name="a11y_summary">官方 WhatsApp 通话时显示「译」悬浮按钮，实时翻译</string>
+    <string name="a11y_desc">用于官方 WhatsApp 语音/视频通话的同声传译：\n1. 安卓只允许无障碍服务在通话时同时使用麦克风，打开后 App 才能听到客户的声音（需开免提）；\n2. 通话时显示「译」悬浮按钮和字幕；\n3. 读取通话界面上的对方号码，判断客户的语言；\n4. 通话中帮你点 WhatsApp 的静音（客户听不到你的中文原声），念译文给客户听时再自动打开。\n本服务只读取 WhatsApp 的界面，不读取其他 App，不保存任何内容。</string>
 </resources>

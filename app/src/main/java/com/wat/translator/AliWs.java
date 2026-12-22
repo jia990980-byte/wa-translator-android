@@ -40,6 +40,7 @@ final class AliWs {
     private final List<String[]> attempts = new ArrayList<>(); // {写法, 是否克隆}
     private int attempt = -1;
     private String lang = "en", voice = "Tina";
+    private boolean textOnly;
     private Runnable cfgTimer, openTimer;
 
     AliWs(Context c, Sink s) {
@@ -107,10 +108,13 @@ final class AliWs {
         if (!Prefs.configured(ctx)) { toPage("error", "error", "请先在 App 设置里填写阿里云 Key 和业务空间 ID"); return; }
         lang = m.optString("lang", "en");
         voice = m.optString("voice", "Tina");
+        textOnly = m.optBoolean("textOnly", false);
         String style = m.optString("style", "nested");
         String[] styles = "flat".equals(style) ? new String[] { "flat", "nested" } : new String[] { "nested", "flat" };
-        if ("clone".equals(voice)) for (String s : styles) attempts.add(new String[] { s, "1" });
-        for (String s : styles) attempts.add(new String[] { s, "0" });
+        // {写法, 是否克隆, 是否只要文字}；只要文字不被接受时，退回文字+语音（语音丢掉不放）
+        if (textOnly) for (String s : styles) attempts.add(new String[] { s, "0", "1" });
+        if ("clone".equals(voice) && !textOnly) for (String s : styles) attempts.add(new String[] { s, "1", "0" });
+        for (String s : styles) attempts.add(new String[] { s, "0", "0" });
 
         String region = "ap-southeast-1".equals(Prefs.aliRegion(ctx)) ? "ap-southeast-1" : "cn-beijing";
         String model = Prefs.sp(ctx).getString("aliModel", "qwen3.8-livetranslate-flash-realtime");
@@ -150,10 +154,10 @@ final class AliWs {
         });
     }
 
-    private JSONObject sessionBody(String style, boolean clone) throws Exception {
+    private JSONObject sessionBody(String style, boolean clone, boolean textOnly) throws Exception {
         String v = clone ? "default" : ("clone".equals(voice) || voice.isEmpty() ? "Tina" : voice);
         JSONObject s = new JSONObject();
-        s.put("output_modalities", new org.json.JSONArray().put("text").put("audio"));
+        s.put("output_modalities", textOnly ? new org.json.JSONArray().put("text") : new org.json.JSONArray().put("text").put("audio"));
         s.put("translation", new JSONObject().put("language", lang));
         if ("flat".equals(style)) s.put("voice", v);
         else s.put("audio", new JSONObject()
@@ -171,8 +175,8 @@ final class AliWs {
         attempt++;
         if (attempt >= attempts.size()) return false;
         String[] a = attempts.get(attempt);
-        if (attempt > 0 && "1".equals(attempts.get(0)[1]) && "0".equals(a[1])) toPage("note", "text", "原声克隆不可用，改用默认音色 Tina");
-        try { sendWs(new JSONObject().put("type", "session.update").put("session", sessionBody(a[0], "1".equals(a[1])))); } catch (Exception ignored) {}
+        if (attempt > 0 && "1".equals(attempts.get(0)[1]) && "0".equals(a[1]) && !"1".equals(attempts.get(0)[2])) toPage("note", "text", "原声克隆不可用，改用默认音色 Tina");
+        try { sendWs(new JSONObject().put("type", "session.update").put("session", sessionBody(a[0], "1".equals(a[1]), a.length > 2 && "1".equals(a[2])))); } catch (Exception ignored) {}
         toPage("stage", "text", "已发送配置（写法 " + (attempt + 1) + "/" + attempts.size() + "），等 session.updated");
         cfgTimer = () -> {
             if (!live && !closed && !nextConfig()) { toPage("error", "error", "阿里云不接受配置"); close(); }

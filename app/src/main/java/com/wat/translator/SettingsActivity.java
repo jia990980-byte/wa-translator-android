@@ -18,7 +18,7 @@ import android.widget.TextView;
 
 /** 设置页：填阿里云、通话同传选项、测试 */
 public class SettingsActivity extends Activity {
-    private TextView testOut;
+    private TextView testOut, a11yState;
     private EditText key, ws;
     private RadioGroup region, model;
     private CheckBox numCheck, callVoice, callLog;
@@ -94,21 +94,51 @@ public class SettingsActivity extends Activity {
         c1.addView(testOut);
         root.addView(c1);
 
-        // ② 通话同传
+        // ② 通话同传（官方 WhatsApp 打电话时用）
         LinearLayout c2 = card();
-        root.addView(fold("通话同传", "不常用，点开设置 · 约每小时 15–25 元", c2));
-        callVoice = check("开启通话同传", "你说中文，客户听到他的语言；客户说话，你听到中文");
-        c2.addView(callVoice);
+        root.addView(fold("通话同传", "官方 WhatsApp 打电话时用 · 约 1.5–3 元/小时", c2));
+        a11yState = text("", 15, INK);
+        a11yState.setPadding(0, dp(10), 0, dp(4));
+        c2.addView(a11yState);
+        c2.addView(step("1", "第一次用：点下面「去打开」，在「无障碍」里找到「WA翻译助手 · 通话同传」并打开。安卓规定只有无障碍服务才能在通话时同时用麦克风。"));
+        c2.addView(step("!", "如果开关是灰的点不了：先点「允许受限设置」→ 右上角 ⋮ →「允许受限制的设置」，再回来打开。"));
+        c2.addView(step("2", "用官方 WhatsApp 给客户打电话，打开免提，屏幕边上会出现绿色的「译」，点开就能看到字幕。"));
+        c2.addView(step("3", "直接说话：客户的话显示成中文；你说中文，App 翻成客户的语言念给他听。通话中 App 会自动帮你静音，客户听不到你的中文原声。"));
+        LinearLayout btns = new LinearLayout(this);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        Button openA11y = button("去打开", true);
+        openA11y.setOnClickListener(v -> {
+            try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); } catch (Exception ignored) {}
+        });
+        Button restricted = button("允许受限设置", false);
+        restricted.setOnClickListener(v -> {
+            try { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName()))); } catch (Exception ignored) {}
+        });
+        LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, dp(44), 1);
+        b1.rightMargin = dp(8);
+        btns.addView(openA11y, b1);
+        btns.addView(restricted, new LinearLayout.LayoutParams(0, dp(44), 1));
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        bl.topMargin = dp(10);
+        c2.addView(btns, bl);
+        Button tryIt = button("试一下悬浮窗", false);
+        tryIt.setOnClickListener(v -> {
+            if (!InterpA11y.showManual()) a11yState.setText("⚠ 请先打开无障碍服务");
+            else moveTaskToBack(true);
+        });
+        LinearLayout.LayoutParams tl2 = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(44));
+        tl2.topMargin = dp(8);
+        c2.addView(tryIt, tl2);
         c2.addView(divider());
-        c2.addView(label("翻译语音的音色"));
+        c2.addView(label("念给客户听的声音"));
         voice = new RadioGroup(this);
-        voice.addView(radio(21, "说话人自己的声音（通话中自动克隆）"));
-        voice.addView(radio(22, "Tina · 女声，甜美温暖"));
-        voice.addView(radio(23, "Ethan · 男声，阳光温暖"));
+        voice.addView(radio(22, "女声"));
+        voice.addView(radio(23, "男声"));
+        voice.addView(radio(21, "说话人自己的声音（仅部分语言）"));
         c2.addView(voice);
-        c2.addView(divider());
-        callLog = check("保存通话记录", "双语字幕 + 挂断后 AI 总结");
-        c2.addView(callLog);
+        callVoice = check("客户的话也念中文", "开免提时念出来的中文客户也会听到，默认只显示文字");
+        c2.addView(callVoice);
+        callLog = new CheckBox(this);
         root.addView(c2);
 
         // ③ 选项
@@ -145,6 +175,15 @@ public class SettingsActivity extends Activity {
     public void onBackPressed() { save(); super.onBackPressed(); }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (a11yState == null) return;
+        boolean on = InterpA11y.enabled(this);
+        a11yState.setText(on ? "✅ 无障碍服务已打开，可以用了" : "⚪ 无障碍服务还没打开");
+        a11yState.setTextColor(on ? 0xFF008069 : 0xFFE65100);
+    }
+
+    @Override
     protected void onPause() {
         super.onPause();
         save();
@@ -156,7 +195,7 @@ public class SettingsActivity extends Activity {
         region.check("ap-southeast-1".equals(Prefs.aliRegion(this)) ? 2 : 1);
         model.check("qwen-mt-plus".equals(Prefs.mtModel(this)) ? 12 : 11);
         numCheck.setChecked(Prefs.numberCheck(this));
-        callVoice.setChecked(Prefs.sp(this).getBoolean("callVoice", false));
+        callVoice.setChecked(Prefs.sp(this).getBoolean("interpSpeakCust", false));
         callLog.setChecked(Prefs.sp(this).getBoolean("callLog", true));
         String v = Prefs.sp(this).getString("aliVoice", "Tina");
         voice.check("clone".equals(v) ? 21 : ("Ethan".equals(v) ? 23 : 22));
@@ -169,7 +208,7 @@ public class SettingsActivity extends Activity {
             .putString("aliRegion", region.getCheckedRadioButtonId() == 2 ? "ap-southeast-1" : "cn-beijing")
             .putString("mtModel", model.getCheckedRadioButtonId() == 12 ? "qwen-mt-plus" : "qwen-mt-flash")
             .putBoolean("numberCheck", numCheck.isChecked())
-            .putBoolean("callVoice", callVoice.isChecked())
+            .putBoolean("interpSpeakCust", callVoice.isChecked())
             .putBoolean("callLog", callLog.isChecked())
             .putString("aliVoice", voice.getCheckedRadioButtonId() == 21 ? "clone" : (voice.getCheckedRadioButtonId() == 23 ? "Ethan" : "Tina"))
             .apply();
