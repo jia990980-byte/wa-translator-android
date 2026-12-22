@@ -464,15 +464,19 @@
       var it = navItem(b, box);
       if (/影音内容|^Media$/i.test(name)) { it.style.setProperty("display", "none", "important"); return; }
       it.setAttribute("data-wat-nav", NAV_MAIN.test(name) ? "main" : "more");
-      if (!NAV_MAIN.test(name)) b.addEventListener("click", function () { setTimeout(function () { setMore(false); }, 50); });
+      b.addEventListener("click", function () { setTimeout(function () { setMore(false); }, 60); });
     });
-    if (!box.querySelector(":scope > .wat-more-btn")) {
+    if (!document.querySelector(".wat-menu-btn")) {
       var mb = document.createElement("button");
-      mb.className = "wat-more-btn";
-      mb.setAttribute("aria-label", "更多");
-      mb.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24"><g fill="currentColor"><circle cx="5" cy="5" r="2.2"/><circle cx="12" cy="5" r="2.2"/><circle cx="19" cy="5" r="2.2"/><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/><circle cx="5" cy="19" r="2.2"/><circle cx="12" cy="19" r="2.2"/><circle cx="19" cy="19" r="2.2"/></g></svg><span>更多</span>';
-      mb.addEventListener("click", function (e) { e.stopPropagation(); setMore(!html.classList.contains("wat-more-open")); });
-      box.appendChild(mb);
+      mb.className = "wat-menu-btn";
+      mb.setAttribute("aria-label", "菜单");
+      mb.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M3 6.2h18v1.9H3zm0 4.85h18v1.9H3zm0 4.85h18v1.9H3z"/></svg>';
+      mb.addEventListener("click", function (e) { e.stopPropagation(); setMore(true); });
+      document.body.appendChild(mb);
+      var mk = document.createElement("div");
+      mk.className = "wat-drawer-mask";
+      mk.addEventListener("click", function (e) { e.stopPropagation(); setMore(false); });
+      document.body.appendChild(mk);
     }
   }, 1500);
   document.addEventListener("click", function (e) {
@@ -539,6 +543,29 @@
     });
   }
   setInterval(fixPopups, 250);
+  // 表情面板：内容按电脑宽度排（540），按比例缩到屏幕里；搜索框默认不弹键盘，你点它才弹
+  function fitEmoji() {
+    var x = Array.prototype.find.call(document.querySelectorAll("input"), function (i) { return /表情|emoji/i.test((i.placeholder || "") + (i.getAttribute("aria-label") || "")) && i.getBoundingClientRect().width > 0; });
+    if (!x) return;
+    if (!x.dataset.watIm) {
+      x.dataset.watIm = "1";
+      x.setAttribute("inputmode", "none");
+      x.addEventListener("touchstart", function () { x.removeAttribute("inputmode"); }, true);
+      x.addEventListener("blur", function () { x.setAttribute("inputmode", "none"); });
+    }
+    var app = x.closest('[role="application"]');
+    if (!app || app.dataset.watZoom) return;
+    var cw = app.clientWidth, mx = 0;
+    app.querySelectorAll('[role="row"], [role="listitem"]').forEach(function (r, i) { if (i < 12) mx = Math.max(mx, r.scrollWidth); });
+    if (!cw || mx <= cw + 4) return;
+    var k = Math.max(0.6, cw / (mx + 8));
+    app.dataset.watZoom = String(k);
+    app.style.setProperty("zoom", String(k));
+    app.style.setProperty("width", Math.round(cw / k) + "px", "important");
+    app.style.setProperty("max-width", "none", "important");
+  }
+  setInterval(fitEmoji, 300);
+
   // ---------- 聊天列表：客户国家 + 当地时间 ----------
   var chatsMap = {}, chatsAt = 0, chatsN = -1;
   function normName(x) { return String(x || "").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\u00a0]/g, " ").replace(/\s+/g, " ").trim().toLowerCase(); }
