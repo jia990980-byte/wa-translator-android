@@ -240,4 +240,4 @@ html.wl-on .wat-gear, html.wl-on .wat-gear-menu { display: none !important; }
 .wl-foot button { border: 1px solid #e6e9ec; background: #fff; border-radius: 18px; padding: 7px 12px; color: #3b4a54; font-size: 13px; font-weight: 600; }
 
 /* 消息下面的「重试」等小按钮：按内容宽度，不要拉满 */
-html.wat-mobile #main .wat-btn { display: inline-block !important; width: auto !important; min-width: 0 !important; padding: 2px 12px !important; margin-top: 4px !important; }
+html.wat-mobile #main .wat-btn { display: inline-block !important; align-self: flex-start !important; width: auto !important; max-width: max-content !important; min-width: 0 !important; padding: 2px 12px !important; margin-top: 4px !important; }
