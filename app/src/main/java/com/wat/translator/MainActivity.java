@@ -148,8 +148,8 @@ public class MainActivity extends Activity {
             }
         });
 
-        if (saved != null) web.restoreState(saved);
-        else web.loadUrl(WA);
+        // 恢复上次的网页；恢复不出来（空白）就重新打开 WhatsApp
+        if (saved == null || web.restoreState(saved) == null || web.getUrl() == null) web.loadUrl(WA);
 
         if (!Prefs.configured(this)) {
             // 第一次打开：先去设置页填阿里云
@@ -264,6 +264,9 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         web.onResume();
+        // 网页是空白的（被系统回收过等）：重新打开 WhatsApp
+        String u = web.getUrl();
+        if (u == null || u.isEmpty() || u.startsWith("about:")) web.loadUrl(WA);
         bridge.notifySettingsChanged();
     }
 
