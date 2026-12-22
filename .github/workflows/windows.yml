@@ -44,13 +44,25 @@ jobs:
           $s = Get-Content "$env:RUNNER_TEMP\smoke\status.json" -Encoding UTF8 -Raw | ConvertFrom-Json
           if (-not $s.ok) { throw "试跑没通过" }
 
+      - name: 实拍截图加密后存到 winshots 分支（公开仓库里只有乱码）
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source .github/emu/seal.sh
+          d="$(cygpath -u "$RUNNER_TEMP")/smoke"
+          tar -C "$d" -cf "$d/../shots.tar" wa.png settings.png calls.png
+          mkdir winshots && seal .github/emu/client.pub "$d/../shots.tar" winshots/result.bin
+          cd winshots && git init -q && git checkout -q -b winshots && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "实拍"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" winshots
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: 试跑结果
-          path: |
-            ${{ runner.temp }}/smoke/status.json
-            ${{ runner.temp }}/smoke/*.png
+          path: ${{ runner.temp }}/smoke/status.json
 
       # 固定的下载地址；不抢手机版的“最新版”位置
       - name: 发布

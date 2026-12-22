@@ -24,6 +24,10 @@ module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls
     store.set({ callLogs: [{ id: 'c' + now, name: 'Alh Test（示例）', pn: '2348012345678', country: '尼日利亚', start: now, end: now + 185000,
       lines: [{ t: now + 3000, kind: 'cust', src: 'How much is the 20 inch suitcase per carton?', trans: '20寸行李箱一箱多少钱？' }, { t: now + 12000, kind: 'mine', src: '一箱六个，三百美金。', trans: 'Six pieces per carton, 300 US dollars.' }],
       summary: { need: '20 寸行李箱', qty: '50 箱', price: '一箱（6 个）300 美元', todo: '确认交期' } }] });
+    // 主窗口实拍（未登录，只有登录二维码）
+    waWin.showInactive();
+    await sleep(1500);
+    fs.writeFileSync(path.join(dir, 'wa.png'), (await waWin.webContents.capturePage()).toPNG());
     openSettings();
     openCalls();
     await sleep(6000);
