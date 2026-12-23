@@ -52,7 +52,7 @@ jobs:
         run: |
           source .github/emu/seal.sh
           d="$(cygpath -u "$RUNNER_TEMP")/smoke"
-          tar -C "$d" -cf "$d/../shots.tar" wa.png settings.png calls.png
+          (cd "$d" && tar -cf ../shots.tar *.png)
           mkdir winshots && seal .github/emu/client.pub "$d/../shots.tar" winshots/result.bin
           cd winshots && git init -q && git checkout -q -b winshots && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "实拍"

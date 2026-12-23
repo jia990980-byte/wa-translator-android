@@ -1,7 +1,7 @@
 {
   "name": "wa-translator-desktop",
   "productName": "WA翻译助手",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "WhatsApp 翻译助手（Windows 版）",
   "author": "jia990980-byte",
   "private": true,

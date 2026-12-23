@@ -3,7 +3,7 @@
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
-const { app, BrowserWindow, Menu, Tray, ipcMain, session, shell, Notification, dialog, nativeImage } = require('electron');
+const { app, BrowserWindow, WebContentsView, Menu, Tray, ipcMain, session, shell, Notification, dialog, nativeImage, screen } = require('electron');
 const Store = require('./store');
 const socks = require('./socks');
 
@@ -24,7 +24,10 @@ const APP_ONLY = new Set(['aliKey', 'aliWorkspace', 'aliRegion', 'mtModel', 'cal
   'bgNotify', 'proxyOn', 'proxySocks', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass']);
 const HIDE_FROM_WA = ['deepgramKey', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass'];
 
-let store, tray, bgWin, waWin, setWin, callsWin, bgReady;
+let store, tray, bgWin, waWin, waView, setWin, callsWin, bgReady;
+const BAR = 48; // 顶栏高度
+const DEEP = '#0c3d36';
+const overlay = (height) => ({ titleBarStyle: 'hidden', titleBarOverlay: { color: DEEP, symbolColor: '#ffffff', height } });
 let quitting = false;
 const kinds = new Map(); // webContents id → 'bg' | 'wa' | 'ui'
 const waErrors = [];
@@ -249,14 +252,32 @@ function setupWaSession() {
   s.setPermissionCheckHandler((wc, permission, origin) => ok.has(permission) && /^https:\/\/web\.whatsapp\.com/.test(origin || ''));
 }
 
+const loadWa = () => { if (waView) waView.webContents.loadURL(WA_URL, { userAgent: UA }).catch(() => {}); };
+
+// 主窗口：上面一条自己的顶栏（bar.html），下面是 WhatsApp
 async function createWa() {
-  waWin = new BrowserWindow({ width: 1280, height: 840, minWidth: 760, minHeight: 540, icon: ICON, title: 'WA翻译助手', show: !SMOKE, backgroundColor: '#f2f6f5', webPreferences: waPrefs() });
-  wireWa(waWin.webContents);
-  waWin.on('page-title-updated', (e, t) => { e.preventDefault(); const m = t.match(/^\((\d+)\)/); waWin.setTitle(m ? `(${m[1]}) WA翻译助手` : 'WA翻译助手'); });
-  waWin.webContents.on('did-fail-load', (_, code, desc, url, isMain) => {
+  waWin = new BrowserWindow({ width: 1280, height: 840, minWidth: 760, minHeight: 540, icon: ICON, title: 'WA翻译助手', show: !SMOKE, backgroundColor: DEEP, ...overlay(BAR), webPreferences: uiPrefs() });
+  waWin.setMenuBarVisibility(false);
+  kinds.set(waWin.webContents.id, 'ui');
+  waWin.loadFile(path.join(__dirname, 'bar.html'));
+  waView = new WebContentsView({ webPreferences: waPrefs() });
+  waView.setBackgroundColor('#f2f6f5');
+  waWin.contentView.addChildView(waView);
+  const layout = () => {
+    if (!waWin) return;
+    const [width, height] = waWin.getContentSize();
+    waView.setBounds({ x: 0, y: BAR, width, height: Math.max(0, height - BAR) });
+  };
+  for (const ev of ['resize', 'maximize', 'unmaximize', 'restore', 'show', 'enter-full-screen', 'leave-full-screen']) waWin.on(ev, layout);
+  layout();
+  waWin.on('focus', () => { if (waView) waView.webContents.focus(); });
+  wireWa(waView.webContents);
+  waWin.on('page-title-updated', (e) => e.preventDefault());
+  waView.webContents.on('page-title-updated', (_, t) => { const m = t.match(/^\((\d+)\)/); if (waWin) waWin.setTitle(m ? `(${m[1]}) WA翻译助手` : 'WA翻译助手'); });
+  waView.webContents.on('did-fail-load', (_, code, desc, url, isMain) => {
     if (!isMain || code === -3 || SMOKE) return;
     const why = proxyConfig().on ? '打不开 WhatsApp：代理可能连不上（到「设置 → 静态 IP」里测试一下）' : '打不开 WhatsApp：请检查网络或 VPN';
-    dialog.showMessageBox(waWin, { type: 'warning', message: why, detail: desc, buttons: ['重试', '打开设置'] }).then((r) => { if (r.response === 1) openSettings(); else waWin.loadURL(WA_URL, { userAgent: UA }); });
+    dialog.showMessageBox(waWin, { type: 'warning', message: why, detail: desc, buttons: ['重试', '打开设置'] }).then((r) => { if (r.response === 1) openSettings(); else loadWa(); });
   });
   waWin.on('close', (e) => {
     if (quitting || !store.get('bgNotify', true)) return;
@@ -267,22 +288,40 @@ async function createWa() {
       new Notification({ title: 'WA翻译助手还在运行', body: '关掉窗口后仍会提醒新消息。要彻底退出，右键点右下角的图标选「退出」。', icon: ICON }).show();
     }
   });
-  waWin.on('closed', () => { waWin = null; if (!quitting) app.quit(); });
+  waWin.on('closed', () => { waWin = null; waView = null; if (!quitting) app.quit(); });
   await applyProxy();
-  waWin.loadURL(WA_URL, { userAgent: UA }).catch(() => {});
+  loadWa();
 }
+
+function zoomWa(step) {
+  if (!waView) return;
+  const wc = waView.webContents;
+  wc.setZoomLevel(step === 0 ? 0 : Math.max(-3, Math.min(4, wc.getZoomLevel() + step)));
+}
+const viewItems = () => [
+  { label: '放大', accelerator: 'Ctrl+=', click: () => zoomWa(0.5) },
+  { label: '缩小', accelerator: 'Ctrl+-', click: () => zoomWa(-0.5) },
+  { label: '实际大小', accelerator: 'Ctrl+0', click: () => zoomWa(0) },
+  { label: '全屏', accelerator: 'F11', click: () => { if (waWin) waWin.setFullScreen(!waWin.isFullScreen()); } }
+];
+ipcMain.on('open-settings', () => openSettings());
+ipcMain.on('wa-reload', () => { loadWa(); if (waView) waView.webContents.focus(); });
+// 不常用的收在「⋯」里
+ipcMain.on('bar-more', () => Menu.buildFromTemplate([...viewItems(), { type: 'separator' }, { label: '退出', click: () => app.quit() }]).popup({ window: waWin }));
 
 function showWa() {
   if (!waWin) return;
   if (waWin.isMinimized()) waWin.restore();
   waWin.show();
   waWin.focus();
+  if (waView) waView.webContents.focus();
 }
 
 const uiPrefs = () => ({ preload: path.join(__dirname, 'preload-ui.js'), contextIsolation: false, sandbox: false, nodeIntegration: false });
 
 function uiWindow(file, opts) {
-  const w = new BrowserWindow({ icon: ICON, autoHideMenuBar: true, backgroundColor: '#f2f6f5', show: !SMOKE, ...opts, webPreferences: uiPrefs() });
+  const h = Math.min(800, screen.getPrimaryDisplay().workAreaSize.height);
+  const w = new BrowserWindow({ icon: ICON, autoHideMenuBar: true, backgroundColor: '#f2f6f5', show: !SMOKE, ...overlay(36), ...opts, height: h, webPreferences: uiPrefs() });
   w.setMenuBarVisibility(false);
   const id = w.webContents.id;
   kinds.set(id, 'ui');
@@ -296,7 +335,7 @@ function openSettings() {
   setWin = uiWindow(path.join(__dirname, 'settings.html'), { width: 500, height: 800, title: '设置', parent: SMOKE ? undefined : waWin || undefined });
   setWin.on('closed', async () => {
     setWin = null;
-    if (!quitting && await applyProxy() && waWin) waWin.loadURL(WA_URL, { userAgent: UA }).catch(() => {});
+    if (!quitting && await applyProxy() && waWin) loadWa();
   });
 }
 function openCalls() {
@@ -316,12 +355,11 @@ ipcMain.handle('save-text', async (e, text) => {
 });
 
 function buildMenu() {
-  const reload = () => { if (waWin) waWin.loadURL(WA_URL, { userAgent: UA }).catch(() => {}); };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: '设置', click: openSettings, accelerator: 'Ctrl+,' },
     { label: '通话记录', click: openCalls },
     { label: '编辑', submenu: [{ label: '撤销', role: 'undo' }, { label: '重做', role: 'redo' }, { type: 'separator' }, { label: '剪切', role: 'cut' }, { label: '复制', role: 'copy' }, { label: '粘贴', role: 'paste' }, { label: '全选', role: 'selectAll' }] },
-    { label: '查看', submenu: [{ label: '重新载入 WhatsApp', accelerator: 'Ctrl+R', click: reload }, { label: '放大', role: 'zoomIn' }, { label: '缩小', role: 'zoomOut' }, { label: '实际大小', role: 'resetZoom' }, { label: '全屏', role: 'togglefullscreen' }] },
+    { label: '查看', submenu: [{ label: '重新载入 WhatsApp', accelerator: 'Ctrl+R', click: loadWa }, ...viewItems()] },
     { label: '退出', click: () => app.quit() }
   ]));
 }
@@ -346,7 +384,7 @@ app.whenReady().then(async () => {
   setupWaSession();
   createBg();
   await createWa();
-  if (SMOKE) return require('./smoke')({ dir: SMOKE, app, store, waWin, bgWin, openSettings, openCalls, windows: () => ({ setWin, callsWin }), askBg, waErrors });
+  if (SMOKE) return require('./smoke')({ dir: SMOKE, app, store, waWin, waView, bgWin, openSettings, openCalls, windows: () => ({ setWin, callsWin }), askBg, waErrors });
   buildTray();
   if (!store.get('aliKey', '') || !store.get('aliWorkspace', '')) openSettings();
 });

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>WA翻译助手</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 48px; overflow: hidden; background: #0c3d36; }
+  body { color: #e4f5ef; font: 13px/1 "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif; user-select: none; -webkit-app-region: drag; }
+  /* 右上角的最小化/最大化/关闭由系统画，这里给它们让出位置 */
+  nav { display: flex; align-items: center; gap: 4px; height: 48px; padding: 0 10px 0 14px; width: env(titlebar-area-width, calc(100% - 140px)); }
+  .logo { flex: none; width: 28px; height: 28px; }
+  h1 { margin: 0 12px 0 6px; font-size: 14px; color: #fff; white-space: nowrap; }
+  button { -webkit-app-region: no-drag; display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border: 0; border-radius: 16px; background: transparent; color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
+  button:hover { background: rgba(255, 255, 255, .13); }
+  button:active { background: rgba(255, 255, 255, .2); }
+  button:focus-visible { outline: 2px solid #8ff0cb; outline-offset: -2px; }
+  button svg { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  #state { height: 26px; padding: 0 12px 0 10px; border-radius: 13px; background: rgba(255, 255, 255, .1); font-size: 12px; }
+  #state i { width: 8px; height: 8px; border-radius: 4px; background: #8ff0cb; }
+  #state.todo { background: #f29d1f; color: #3b2300; font-weight: 700; }
+  #state.todo i { background: #fff; }
+  #ip { height: 26px; padding: 0 10px; border-radius: 13px; background: #7a63e8; color: #fff; font-size: 12px; }
+  #ip[hidden] { display: none; }
+  .gap { flex: 1; }
+  #more { width: 34px; padding: 0; justify-content: center; }
+  @media (max-width: 900px) { h1 { display: none; } .logo { margin-right: 6px; } }
+</style>
+</head>
+<body>
+<nav>
+  <svg class="logo" viewBox="0 0 28 28" aria-hidden="true">
+    <path fill="#fff" d="M3 8a5 5 0 0 1 5-5h7a5 5 0 0 1 5 5v2.5a5 5 0 0 1-5 5H9l-5 3.5 1.2-4.4A5 5 0 0 1 3 10.5z"/>
+    <path fill="#8ff0cb" stroke="#0c3d36" stroke-width="1.6" d="M10 16.5a4.5 4.5 0 0 1 4.5-4.5h6a4.5 4.5 0 0 1 4.5 4.5v1.6a4.5 4.5 0 0 1-1.9 3.7l1 3.9-4.4-3.1h-5.2a4.5 4.5 0 0 1-4.5-4.5z"/>
+  </svg>
+  <h1>WA翻译助手</h1>
+  <button id="state" title="打开设置"><i></i><span>正在读取设置</span></button>
+  <button id="ip" title="WhatsApp 正从代理的 IP 出去" hidden>静态 IP</button>
+  <span class="gap"></span>
+  <button id="calls"><svg viewBox="0 0 24 24"><path d="M6.6 3.5h2.6l1.4 4.3-2 1.3a12 12 0 0 0 6.3 6.3l1.3-2 4.3 1.4v2.6a2.1 2.1 0 0 1-2.3 2.1C10.6 19 5 13.4 4.5 5.8a2.1 2.1 0 0 1 2.1-2.3z"/></svg>通话记录</button>
+  <button id="settings"><svg viewBox="0 0 24 24"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/></svg>设置</button>
+  <button id="reload" title="重新打开 WhatsApp（Ctrl+R）"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg>刷新</button>
+  <button id="more" title="缩放、全屏、退出" aria-label="更多"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></button>
+</nav>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function show() {
+    window.chrome.storage.local.get({ aliKey: '', aliWorkspace: '', proxyOn: false, proxyHost: '' }, function (s) {
+      var ready = !!(s.aliKey && s.aliWorkspace);
+      $('state').classList.toggle('todo', !ready);
+      $('state').querySelector('span').textContent = ready ? '翻译已开启' : '还没填阿里云账号，点这里填';
+      $('ip').hidden = !(s.proxyOn && s.proxyHost);
+    });
+  }
+  window.chrome.storage.onChanged.addListener(show);
+  show();
+  $('state').onclick = $('settings').onclick = $('ip').onclick = function () { window.watApp.openSettings(); };
+  $('calls').onclick = function () { window.watApp.openCalls(); };
+  $('reload').onclick = function () { window.watApp.reload(); };
+  $('more').onclick = function () { window.watApp.more(); };
+})();
+</script>
+</body>
+</html>
