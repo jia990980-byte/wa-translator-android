@@ -346,10 +346,60 @@
       if (d < 6) for (var i = 0; i < e.children.length && i < 6; i++) stack.push([e.children[i], d + 1]);
     }
   }
+  // WhatsApp 顶部里面怎么套层不固定（手机上头像和名字包在一起），不能按第几块去排：
+  // 按“名字”和“名字右边那几个按钮”找到各自那一块打上记号，mobile.css 只认记号
+  function layoutHeader(head) {
+    var name = head.querySelector("span[data-wat-name]") || head.querySelector("span[dir='auto']");
+    if (!name) return;
+    var nr = name.getBoundingClientRect();
+    var btns = Array.prototype.filter.call(head.querySelectorAll("button, [role='button']"), function (b) {
+      if (b.contains(name) || b.querySelector("img, button, [role='button']") || !b.querySelector("svg, [data-icon]")) return false;
+      var r = b.getBoundingClientRect();
+      return r.width > 0 && r.left > nr.left + 20;
+    });
+    if (!btns.length) return;
+    function lca(a, b) { var n = a; while (n && !n.contains(b)) n = n.parentElement; return n; }
+    function childOf(top, n) { while (n && n.parentElement !== top) n = n.parentElement; return n; }
+    var row = lca(name, btns[btns.length - 1]);
+    if (!row || !head.contains(row)) return;
+    var mark = new Map(), n;
+    for (n = row; n && n !== head; n = n.parentElement) mark.set(n, "row"); // 这一行和它外面套的层：占满整个顶部
+    var left = childOf(row, name), col = left;
+    btns.forEach(function (b) {
+      var a = childOf(row, b);
+      if (!a || a === left) return;
+      mark.set(a, "acts");
+      for (var w = b.parentElement; w && w !== a && w !== row; w = w.parentElement) if (!mark.has(w)) mark.set(w, "wrap");
+      mark.set(b, "btn");
+    });
+    // 头像：从名字往外一层层找，旁边那个四四方方、在名字左边的就是（不管它和名字是不是包在一起）
+    function looksAvatar(c) {
+      var r = c.getBoundingClientRect();
+      return r.width >= 28 && r.width <= 64 && Math.abs(r.width - r.height) <= 4 && r.right <= nr.left + 4;
+    }
+    for (n = name; n && n !== row; n = n.parentElement) {
+      var av = Array.prototype.find.call(n.parentElement.children, function (c) { return c !== n && looksAvatar(c); });
+      if (!av) continue;
+      mark.set(av, "avatar");
+      col = n; // 名字和地区时间放在头像右边这一块
+      if (n !== left) for (var q = n.parentElement; q && q !== row; q = q.parentElement) mark.set(q, "left");
+      break;
+    }
+    if (col && col !== name) mark.set(col, "title");
+    // 这一行里剩下的东西不占地方，免得把按钮从右边顶开
+    Array.prototype.forEach.call(row.children, function (c) {
+      if (!mark.has(c) && c !== left && !c.querySelector("button, [role='button'], img") && c.getBoundingClientRect().width) mark.set(c, "out");
+    });
+    head.querySelectorAll("[data-wat-h]").forEach(function (e) { if (!mark.has(e) && e.dataset.watH !== "out") e.removeAttribute("data-wat-h"); });
+    mark.forEach(function (v, e) { if (e.dataset.watH !== v) e.dataset.watH = v; });
+  }
   function compactHeader(m) {
-    var g = m.querySelector("header > :last-child");
+    var head = m.querySelector("header");
+    if (!head) return;
+    hideTagButton(head);
+    layoutHeader(head);
+    var g = head.querySelector("[data-wat-h='acts']") || head.lastElementChild;
     if (!g) return;
-    hideTagButton(g);
     g.querySelectorAll("button, [role='button']").forEach(function (b) {
       if (b.dataset.watNoCall) return;
       if (/support calling|不支持通话|不支持拨打|无法通话/i.test(b.getAttribute("aria-label") || b.getAttribute("title") || "")) {
@@ -464,9 +514,9 @@
   function tidyChat() {
     var m = document.getElementById("main");
     if (!m) return;
-    compactHeader(m);
     var name = m.querySelector("header span[dir='auto']");
     if (name && !name.dataset.watName) name.dataset.watName = "1";
+    compactHeader(m);
     var rows = m.querySelectorAll('[role="row"]');
     for (var i = 0; i < rows.length; i++) { slimRow(rows[i]); shrinkBubble(rows[i]); }
     fitCards(m);
@@ -715,6 +765,16 @@
     try { var g = window.require && window.require("WAWebVoipGatingUtils"); reason = g ? (" 原因:" + JSON.stringify(g.getUnsupportedBrowserReason()) + " 可通话:" + g.isCallingEnabled()) : ""; } catch (e) { reason = " 原因读取失败"; }
     out.push("能力 coi:" + window.crossOriginIsolated + " sab:" + typeof window.SharedArrayBuffer + " notif:" + typeof window.Notification + " sw:" + typeof window.SharedWorker + reason);
     out.push("chats " + chatsN + " hook " + !!window.__watPageHook + " vw " + window.innerWidth + " doc " + document.documentElement.scrollWidth);
+    // 聊天顶部的层级和大小（不带名字），排版不对时看这个
+    var head = document.querySelector("#main header");
+    if (head) {
+      out.push("顶部 3.8.7:");
+      (function walk(e, d) {
+        var r = e.getBoundingClientRect(), lab = e.getAttribute("aria-label") || "", tag = e.tagName.toLowerCase();
+        out.push(new Array(d + 1).join(" ") + tag + (e.getAttribute("role") ? "[" + e.getAttribute("role") + "]" : "") + (/通话|call|搜索|search|菜单|menu|标签|列表|list/i.test(lab) ? "«" + lab.slice(0, 10) + "»" : "") + (e.dataset && e.dataset.watH ? " " + e.dataset.watH : "") + " " + Math.round(r.left) + "," + Math.round(r.top) + " " + Math.round(r.width) + "x" + Math.round(r.height));
+        if (d < 6 && tag !== "svg") for (var i = 0; i < e.children.length && i < 6; i++) walk(e.children[i], d + 1);
+      })(head, 0);
+    }
     return out.join("\n");
   }
   var chatSnap = "";

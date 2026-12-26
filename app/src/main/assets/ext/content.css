@@ -212,7 +212,7 @@ body.dark .wat-nw-why { background: #3b2a1a; }
 body.dark .wat-nw-go { background: #2a3942; color: #e9edef; border-color: #3b4a54; }
 
 /* 聊天顶部：名字中文、当地时间（浮在旁边，点击穿透） */
-.wat-hdr { position: fixed; z-index: 90; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; line-height: 18px; color: #54656f; }
+.wat-hdr { position: fixed; z-index: 1100; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; line-height: 18px; color: #54656f; }
 .wat-hdr[hidden] { display: none; }
 .wat-hdr-time { font-size: 12px; line-height: 16px; }
 .wat-hdr-time.wat-hdr-night { color: #e65100; font-weight: 600; }

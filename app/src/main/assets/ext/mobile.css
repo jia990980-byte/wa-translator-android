@@ -75,10 +75,6 @@ html.wat-mobile:not(.wat-chat-open):not(.wat-layer-open) [data-wat-pane="list"] 
 
 /* ---------- 聊天页顶部：名字占剩下的宽度，右边按钮挨紧，标签按钮只留图标 ---------- */
 html.wat-mobile #main header { padding-left: 4px !important; padding-right: 2px !important; }
-html.wat-mobile #main header > :last-child { flex: 0 1 auto !important; min-width: 0 !important; }
-html.wat-mobile #main header > :last-child > div { gap: 0 !important; }
-html.wat-mobile #main header > :last-child button { padding: 0 7px !important; min-width: 0 !important; }
-html.wat-mobile #main header > :last-child span > div { margin: 0 !important; }
 html.wat-mobile #main header button[aria-label="添加到列表"] > span + span,
 html.wat-mobile #main header button[aria-label="Add to list"] > span + span { display: none !important; }
 html.wat-mobile #main header button[aria-label="目录"],
@@ -302,22 +298,31 @@ html.wat-mobile:not(.wat-login) .three { min-height: 0 !important; height: 100% 
 html.wat-mobile #main [role="row"] { zoom: 0.92; }
 
 /* ---------- 聊天顶部：图标收窄，名字优先，长名字换成两行 ---------- */
-html.wat-mobile #main header { padding-left: 4px !important; padding-right: 0 !important; }
-html.wat-mobile #main header > :last-child, html.wat-mobile #main header > :last-child div { gap: 0 !important; }
-html.wat-mobile #main header > :last-child button,
-html.wat-mobile #main header > :last-child [role="button"] { min-width: 0 !important; margin: 0 !important; padding-left: 5px !important; padding-right: 5px !important; }
 html.wat-mobile #main header [data-wat-name] { display: -webkit-box !important; -webkit-box-orient: vertical !important; -webkit-line-clamp: 2 !important; white-space: normal !important; overflow: hidden !important; word-break: break-word !important; font-size: 15px !important; line-height: 18px !important; }
-/* 顶部重新排：返回、头像、名字占满中间，右边四个按钮一样大、挨在一起 */
-html.wat-mobile #main header { height: 58px !important; min-height: 58px !important; }
-html.wat-mobile #main header > :first-child { zoom: 0.86; margin: 0 9px 0 0 !important; padding: 0 !important; flex: none !important; }
-html.wat-mobile #main header > :nth-child(2) { flex: 1 1 0 !important; min-width: 0 !important; margin: 0 4px 0 0 !important; padding: 0 !important; }
-html.wat-mobile #main header > :last-child { flex: 0 0 auto !important; margin: 0 !important; padding: 0 !important; }
-html.wat-mobile #main header > :last-child div, html.wat-mobile #main header > :last-child span { margin: 0 !important; padding: 0 !important; }
-html.wat-mobile #main header > :last-child button,
-html.wat-mobile #main header > :last-child [role="button"] { box-sizing: border-box !important; width: 37px !important; min-width: 37px !important; height: 40px !important; margin: 0 !important; padding: 0 !important; justify-content: center !important; align-items: center !important; text-align: center; }
-html.wat-mobile #main header > :last-child svg { max-width: 22px; max-height: 22px; }
-/* 名字下面要放地区和当地时间：名字往上让一点，时间不压到聊天内容上 */
-html.wat-mobile:not(.wat-hdr-covered) body:has(> .wat-hdr-time:not([hidden])) #main header > :nth-child(2) { padding-bottom: 15px !important; }
+/* 顶部重新排：返回、头像、名字（下面是地区和当地时间）占中间，右边几个按钮一样大、靠右。
+   只认 mobile.js 打的记号（data-wat-h），不认 WhatsApp 里第几层第几块 */
+html.wat-mobile #main header { height: 58px !important; min-height: 58px !important; padding-left: 4px !important; padding-right: 0 !important; align-items: center !important; gap: 0 !important; }
+html.wat-mobile #main header [data-wat-h="row"], html.wat-mobile #main header [data-wat-h="left"] { display: flex !important; flex-direction: row !important; align-items: center !important; flex: 1 1 0 !important; min-width: 0 !important; max-width: none !important; margin: 0 !important; padding: 0 !important; gap: 0 !important; }
+html.wat-mobile #main header [data-wat-h="row"] { width: 100% !important; }
+html.wat-mobile #main header [data-wat-h="avatar"] { zoom: 0.86; margin: 0 9px 0 0 !important; padding: 0 !important; flex: none !important; }
+html.wat-mobile #main header [data-wat-h="title"] { display: flex !important; flex-direction: column !important; justify-content: center !important; align-items: stretch !important; flex: 1 1 0 !important; min-width: 0 !important; max-width: none !important; margin: 0 4px 0 0 !important; padding: 0 !important; }
+html.wat-mobile #main header [data-wat-h="title"] > * { min-width: 0; max-width: 100%; }
+html.wat-mobile #main header [data-wat-h="acts"], html.wat-mobile #main header [data-wat-h="wrap"] { display: flex !important; flex-direction: row !important; align-items: center !important; align-self: center !important; flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; height: 40px !important; margin: 0 !important; padding: 0 !important; gap: 0 !important; }
+html.wat-mobile #main header [data-wat-h="acts"] { justify-content: flex-end !important; margin-left: auto !important; }
+html.wat-mobile #main header [data-wat-h="btn"] { box-sizing: border-box !important; display: flex !important; flex: none !important; width: 37px !important; min-width: 37px !important; height: 40px !important; margin: 0 !important; padding: 0 !important; justify-content: center !important; align-items: center !important; text-align: center; }
+html.wat-mobile #main header [data-wat-h="btn"] div, html.wat-mobile #main header [data-wat-h="btn"] span { margin: 0 !important; padding: 0 !important; }
+html.wat-mobile #main header [data-wat-h="btn"] svg { max-width: 22px; max-height: 22px; }
+html.wat-mobile #main header [data-wat-h="out"] { position: absolute !important; }
+.wat-hdr-line { font-size: 11.5px; line-height: 15px; margin-top: 1px; color: #54656f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
+.wat-hdr-line[hidden] { display: none; }
+.wat-hdr-line.wat-hdr-night { color: #e65100; font-weight: 600; }
+.wat-hdr-hide { display: none !important; }
+/* 中文名跟在名字后面；一行放不下就换到下一行；名字本身已经占两行时就不挤它了 */
+.wat-hdr-namerow { display: flex !important; flex-direction: row !important; flex-wrap: wrap !important; align-items: baseline; min-width: 0; max-height: 36px; overflow: hidden; }
+html.wat-mobile #main header .wat-hdr-namerow > [data-wat-name] { flex: 0 0 auto !important; max-width: 100% !important; }
+.wat-hdr-zh { flex: 0 1 auto; max-width: 100%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; line-height: 15px; font-weight: 400; color: #54656f; }
+body.dark .wat-hdr-line, body.dark .wat-hdr-zh { color: #8696a0; }
+body.dark .wat-hdr-line.wat-hdr-night { color: #ff9d5c; }
 /* 翻译失败时的「重试」单独占一行，不压住消息时间 */
 html.wat-mobile #main .wat-translation .wat-btn { display: block; margin: 4px 0 14px; }
 

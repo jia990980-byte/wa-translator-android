@@ -585,6 +585,7 @@
       if (!t || t.length > 120) continue;
       // 只要“自己直接带文字”的元素
       if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+      if (e.closest(".wat-hdr-line, .wat-hdr-zh")) continue; // 我们自己加的字不算
       out.push(e);
     }
     return out;
@@ -638,34 +639,65 @@
     }
     if (!visible) { nameBox.hidden = true; timeBox.hidden = true; saveHdrDiag(); return; }
     refreshHeaderCC(p.name);
-    const phone = document.documentElement.classList.contains("wat-mobile");
     // 右边留给 WhatsApp 的通话、搜索按钮
-    const acts = phone && p.head.lastElementChild ? p.head.lastElementChild.getBoundingClientRect() : null;
-    const maxRight = acts && acts.left > p.nr.left + 80 ? acts.left - 3 : p.hr.right - 150;
+    const maxRight = p.hr.right - 150;
     askNameZh(p.name);
     const zh = nameZh[p.name];
     placeHdr(nameBox, zh ? "（" + zh + "）" : "", p.nr.right + 6, p.nr.top + (p.nr.height - 18) / 2, maxRight);
     const t = curLocal;
     const tText = !t ? "" : window.__watHdrTime ? window.__watHdrTime(t, curCC)
       : t.country + " " + t.time + "（" + watDiffText(t.diff) + (t.night ? "，深夜" : "") + "）";
-    // 手机上名字下面那一行给地区和时间：网页的「在线 / 点击查看资料」在那里就让开；对方正在输入时还是显示网页的
-    const typing = !!p.sub && /正在|typing|recording/i.test(p.sub.textContent || "");
-    const cover = phone && p.sub && tText && !typing ? p.sub : null;
-    if (hiddenSub && hiddenSub !== cover) { hiddenSub.style.visibility = ""; hiddenSub = null; }
-    if (cover) { cover.style.visibility = "hidden"; hiddenSub = cover; }
-    document.documentElement.classList.toggle("wat-hdr-covered", !!cover);
-    if (cover) placeHdr(timeBox, tText, p.nr.left, p.sr.top + (p.sr.height - 16) / 2, maxRight);
-    else if (phone && typing) placeHdr(timeBox, "", 0, 0, 0);
-    else if (p.sr) placeHdr(timeBox, tText ? "· " + tText : "", p.sr.right + 8, p.sr.top + (p.sr.height - 16) / 2, maxRight);
-    else placeHdr(timeBox, tText, p.nr.left, p.nr.bottom + 2, maxRight);
-    timeBox.classList.toggle("wat-hdr-night", !!(t && t.night));
+    const night = !!(t && t.night);
+    const col = document.documentElement.classList.contains("wat-mobile") ? p.head.querySelector('[data-wat-h="title"]') : null;
+    if (col && col.contains(p.nameEl)) {
+      nameBox.hidden = true;
+      timeBox.hidden = true;
+      phoneHeader(col, p.nameEl, zh || "", tText, night);
+    } else {
+      if (p.sr) placeHdr(timeBox, tText ? "· " + tText : "", p.sr.right + 8, p.sr.top + (p.sr.height - 16) / 2, maxRight);
+      else placeHdr(timeBox, tText, p.nr.left, p.nr.bottom + 2, maxRight);
+      timeBox.classList.toggle("wat-hdr-night", night);
+    }
     hdrDiag = "名字「" + p.name.slice(0, 20) + "」" + (zh ? "→" + zh : (needsNameZh(p.name) ? "（中文翻译中/失败）" : "（不用翻译）")) +
       "｜副标题：" + (p.sub ? "「" + (p.sub.textContent || "").trim().slice(0, 12) + "」" : "没有") +
       "｜当地时间：" + (t ? t.time : "没有（" + (curCC ? "区号 " + curCC : "没拿到手机号") + "）");
     saveHdrDiag();
   }
+  // 手机：中文名跟在名字后面，地区和时间写在名字下面一行，都写进网页顶部里面
+  // （浮在上面的字在手机网页里会被白色顶栏盖住，看不到）
+  function phoneHeader(col, nameEl, zh, text, night) {
+    const row = nameEl.parentElement;
+    let z = col.querySelector(".wat-hdr-zh");
+    if (zh && row && row !== col) {
+      if (!z || z.parentElement !== row) {
+        if (z) z.remove();
+        z = el("span", "wat-hdr-zh");
+        row.appendChild(z);
+      }
+      row.classList.add("wat-hdr-namerow");
+      if (z.textContent !== "（" + zh + "）") z.textContent = "（" + zh + "）";
+    } else if (z) z.remove();
+    let line = col.querySelector(":scope > .wat-hdr-line");
+    if (!line) { line = el("div", "wat-hdr-line"); col.appendChild(line); }
+    // 网页自己名字下面那行（在线、点击查看资料）让位；对方正在输入时还是显示它的
+    const others = [...col.children].filter((c) => c !== line && c !== nameEl && !c.contains(nameEl));
+    const typing = others.some((c) => /正在|typing|recording/i.test(c.textContent || ""));
+    const show = !!text && !typing;
+    others.forEach((c) => c.classList.toggle("wat-hdr-hide", show));
+    line.hidden = !show;
+    line.classList.toggle("wat-hdr-night", night);
+    const key = text + "|" + col.clientWidth;
+    if (!show || line.dataset.key === key) return;
+    line.dataset.key = key;
+    // 放不下就依次去掉“深夜”（颜色已经标出来了）、星期、国旗
+    const short = text.replace(/ 深夜$/, "");
+    const shorter = short.replace(/ 周./, "");
+    for (const s of [text, short, shorter, shorter.replace(/^[\u{1F1E6}-\u{1F1FF}]{2} /u, "")]) {
+      if (line.textContent !== s) line.textContent = s;
+      if (line.scrollWidth <= line.clientWidth + 1) break;
+    }
+  }
   let savedHdrDiag = "";
-  let hiddenSub = null;
   function saveHdrDiag() {
     if (hdrDiag === savedHdrDiag) return;
     savedHdrDiag = hdrDiag;
