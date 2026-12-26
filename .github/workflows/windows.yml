@@ -7,6 +7,7 @@ on:
       - 'windows/**'
       - '.github/workflows/windows.yml'
       - 'app/src/main/assets/ext/**'
+      - 'extension/**'
   workflow_dispatch:
 
 permissions:
@@ -64,11 +65,22 @@ jobs:
           name: 试跑结果
           path: ${{ runner.temp }}/smoke/status.json
 
+      - name: 打包网页版插件
+        shell: bash
+        env:
+          PYTHONUTF8: '1'
+        run: |
+          pip install --quiet pillow
+          python extension/build.py
+          cp extension/dist/whatsapp-translator.zip extension/dist/WA-translator-web.zip
+
       # 固定的下载地址；不抢手机版的“最新版”位置
       - name: 发布
         uses: softprops/action-gh-release@v2
         with:
           tag_name: windows
           name: Windows 版（电脑上下载这个）
-          files: windows/dist/WA-translator-Setup.exe
+          files: |
+            windows/dist/WA-translator-Setup.exe
+            extension/dist/WA-translator-web.zip
           make_latest: false
