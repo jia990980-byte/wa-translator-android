@@ -154,6 +154,21 @@
     return row ? row.getAttribute("data-id") : "";
   }
 
+  // 识别过的语音记在本机：再打开聊天直接显示文字和译文，不用重新识别、不再花钱
+  let voiceTexts = {};
+  const VOICE_MAX = 3000;
+  chrome.storage.local.get({ voiceTexts: {} }, (r) => {
+    voiceTexts = r.voiceTexts || {};
+    document.querySelectorAll(".wat-slot.wat-voice").forEach((s) => s.remove());
+    scan();
+  });
+  function rememberVoice(msgId, text, lang) {
+    voiceTexts[msgId] = { text, lang };
+    const keys = Object.keys(voiceTexts);
+    if (keys.length > VOICE_MAX) keys.slice(0, keys.length - VOICE_MAX).forEach((x) => delete voiceTexts[x]);
+    chrome.storage.local.set({ voiceTexts });
+  }
+
   const voiceAutoDone = new Set();
   function processVoice(msg) {
     if (msg.querySelector(".wat-voice")) return;
@@ -171,6 +186,7 @@
     btn.title = settings.deepgramKey ? "用 Deepgram 识别这条语音，并翻译成中文" : "用 Chrome 自带识别（免费，需要等语音那么长的时间），并翻译成中文";
     btn.addEventListener("click", (e) => { e.stopPropagation(); e.preventDefault(); transcribeVoice(slot, msgId); });
     slot.appendChild(btn);
+    if (voiceTexts[msgId]) { transcribeVoice(slot, msgId); return; }
     // 设置里开了“自动转文字”且有 Deepgram Key：新出现的语音自动转
     if (settings.voiceAuto && settings.deepgramKey && !voiceAutoDone.has(msgId)) {
       voiceAutoDone.add(msgId);
@@ -230,10 +246,11 @@
     slot.dataset.busy = "1";
     const setStatus = (t, cls) => slot.replaceChildren(el("span", cls || "wat-loading", t));
     try {
-      let text = "", lang = "";
+      const saved = voiceTexts[msgId];
+      let text = saved ? saved.text : "", lang = saved ? saved.lang : "";
       // 优先用阿里云识别（自动判断语种）；不行再用 Deepgram；最后用 Chrome 自带识别
-      let mode = settings.aliKey && settings.aliWorkspace ? "ali" : (settings.deepgramKey ? "deepgram" : "chrome");
-      setStatus(mode === "chrome" ? "正在下载语音…" : "正在下载并识别语音…");
+      let mode = saved ? "done" : settings.aliKey && settings.aliWorkspace ? "ali" : (settings.deepgramKey ? "deepgram" : "chrome");
+      if (!saved) setStatus(mode === "chrome" ? "正在下载语音…" : "正在下载并识别语音…");
       if (mode === "ali") {
         const d = await requestVoice(msgId, "deepgram");
         try {
@@ -266,6 +283,7 @@
         slot.replaceChildren(el("span", "wat-note", "（没有识别出文字）"), retryBtn(slot, msgId));
         return;
       }
+      if (!saved) rememberVoice(msgId, text, lang);
       const orig = el("div", "wat-voice-orig", "🎤 " + text);
       slot.replaceChildren(orig, el("span", "wat-loading", "翻译中…"));
       let trans = "";

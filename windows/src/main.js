@@ -185,12 +185,16 @@ ipcMain.handle('proxy-test', () => proxyCheck(proxyConfig()));
 
 // ---------------- 新消息提醒（翻成中文） ----------------
 const notes = new Map();
+const heard = new Map(); // 会话名 → 最近几条客户消息，给阿拉伯语翻译做前文
 ipcMain.on('notify', async (e, id, title, body) => {
   if (!store.get('bgNotify', true)) return;
   if (waWin && waWin.isFocused()) return;
+  const lines = heard.get(title) || [];
+  const context = { lines: lines.slice(), quote: '', me: false };
+  if (body) heard.set(title, [...lines, { me: false, text: String(body).slice(0, 200) }].slice(-6));
   let zh = '';
   if (body && store.get('aliKey', '')) {
-    const r = await Promise.race([askBg({ type: 'translate', text: body, target: store.get('incomingLang', 'zh-CN') }), new Promise((x) => setTimeout(x, 6000))]);
+    const r = await Promise.race([askBg({ type: 'translate', text: body, target: store.get('incomingLang', 'zh-CN'), context }), new Promise((x) => setTimeout(x, 6000))]);
     if (r && r.ok && r.translated && r.translated !== body) zh = r.translated;
   }
   const n = new Notification({ title, body: zh ? zh + '\n' + body : body, icon: ICON });

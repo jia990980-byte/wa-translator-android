@@ -458,32 +458,54 @@ async function smartDiag() {
   }
 }
 
+// 译成中文时，先去掉表情和排版记号：同一条消息从“提醒”和“聊天界面”拿到的文字就一致了，只翻一次
+const NOISE = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}-\u{200F}\u{20E3}\u{202A}-\u{202E}\u{2066}-\u{2069}\u{E0020}-\u{E007F}]/gu;
+function cleanText(text) {
+  return String(text).replace(NOISE, "").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").trim() || text;
+}
+const allChinese = (s) => /\p{Script=Han}/u.test(s) && !/(?!\p{Script=Han})\p{L}/u.test(s);
+
+// 同一句话正在翻的时候又来要（提醒和聊天界面几乎同时），等同一个结果，不发第二次请求
+const inflight = new Map();
 async function translate(text, target, context) {
+  const raw = text;
+  if (/^zh/i.test(target)) text = cleanText(text);
+  // 本来就是中文的不用送去翻
+  if (target === "zh-CN" && allChinese(text)) return { translated: raw, detected: "zh-CN" };
+  const k = `${target}|${text}`;
+  let job = inflight.get(k);
+  if (!job) {
+    job = translateOnce(raw, text, target, context).finally(() => inflight.delete(k));
+    inflight.set(k, job);
+  }
+  return job;
+}
+
+function keep(k, v) {
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
+  cache.set(k, v);
+}
+
+async function translateOnce(raw, text, target, context) {
+  const k = `${target}|${text}`;
+  if (cache.has(k)) return cache.get(k);
+  // 翻过的一律用存下来的，不再花钱（以前版本存的也算）
+  for (const id of new Set(["llm1|" + k, "tr3|" + k, `tr3|${target}|${raw}`, `tr2|${target}|${raw}`])) {
+    const saved = await storeGet(id);
+    if (saved && saved.translated) { keep(k, saved); return { ...saved, fromStore: true }; }
+  }
   if (context && /^zh/i.test(target) && /[\u0600-\u06FF\u0750-\u077F]/.test(text)) {
     const { smartArabic } = await chrome.storage.local.get({ smartArabic: true });
     if (smartArabic) {
-      const key = `llm1|${target}|${context.quote || ""}|${text}`;
-      const hit = cache.get(key) || await storeGet(key);
-      if (hit && hit.translated) return { ...hit, fromStore: true };
       try {
         const result = { translated: await smartTranslate(text, context), detected: scriptLang(text) };
-        if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
-        cache.set(key, result);
-        storePut(key, result);
+        keep(k, result);
+        storePut("llm1|" + k, result);
         return result;
       } catch (e) {
         console.warn("大模型翻译没成功，改用翻译模型", e && e.message);
       }
     }
-  }
-  const key = `${target}|${text}`;
-  if (cache.has(key)) return cache.get(key);
-  // tr3：以前整张问候语表一起发，个别短消息被译错了，旧译文不再使用
-  const saved = await storeGet("tr3|" + key);
-  if (saved && saved.translated) {
-    if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
-    cache.set(key, saved);
-    return { ...saved, fromStore: true };
   }
   let translated;
   try {
@@ -495,9 +517,8 @@ async function translate(text, target, context) {
   }
   if (!translated) throw new Error("阿里云没有返回译文");
   const result = { translated, detected: scriptLang(text) };
-  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
-  cache.set(key, result);
-  storePut("tr3|" + key, result);
+  keep(k, result);
+  storePut("tr3|" + k, result);
   return result;
 }
 

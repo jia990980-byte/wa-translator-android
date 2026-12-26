@@ -16,8 +16,14 @@ import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
  * 新消息提醒：客户名 + 中文翻译（原文放在展开里）。
@@ -94,7 +100,7 @@ final class MsgNotify {
         int colon = b.indexOf(": ");
         final String who = colon > 0 && colon < 40 ? b.substring(0, colon + 2) : "";
         final String text = who.isEmpty() ? b : b.substring(who.length());
-        AliClient.translate(c, text, "zh-CN", (r, err) -> {
+        AliClient.translate(c, text, "zh-CN", heardBefore(t, text), (r, err) -> {
             if (r == null || r.trim().isEmpty()) return;
             synchronized (MsgNotify.class) {
                 if (last.get(t) != cur) return; // 已经看过了，或者又来了更新的消息
@@ -102,6 +108,23 @@ final class MsgNotify {
             }
             if (fg && MainActivity.foreground) banner.show(t, who + r.trim(), cur.chatId);
         });
+    }
+
+    private static final Map<String, List<String>> heard = new HashMap<>(); // 会话名 → 最近几条客户消息
+
+    /** 阿拉伯语翻译用的前文：这个客户之前提醒过的几条；同时记下这一条 */
+    private static synchronized JSONObject heardBefore(String chat, String text) {
+        List<String> before = heard.get(chat);
+        if (before == null) heard.put(chat, before = new ArrayList<>());
+        JSONObject context = new JSONObject();
+        try {
+            JSONArray lines = new JSONArray();
+            for (String line : before) lines.put(new JSONObject().put("me", false).put("text", line));
+            context.put("lines", lines);
+        } catch (JSONException ignored) {}
+        before.add(text.length() > 200 ? text.substring(0, 200) : text);
+        if (before.size() > 6) before.remove(0);
+        return context;
     }
 
     /** 已经是中文、或只是表情/图片提示的就不翻 */

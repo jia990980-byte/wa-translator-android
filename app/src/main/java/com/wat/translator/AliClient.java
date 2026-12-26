@@ -177,50 +177,82 @@ final class AliClient {
         return out;
     }
 
-    /** 聊天里的消息：阿拉伯语带上下文翻译，不行再用翻译模型 */
+    // 译成中文时，先去掉表情和排版记号：同一条消息从“提醒”和“聊天界面”拿到的文字就一致了，只翻一次
+    private static final Pattern NOISE = Pattern.compile("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}\\x{FE0F}\\x{200D}-\\x{200F}\\x{20E3}\\x{202A}-\\x{202E}\\x{2066}-\\x{2069}\\x{E0020}-\\x{E007F}]");
+
+    static String cleanText(String s) {
+        String t = NOISE.matcher(s).replaceAll("").replaceAll("[ \\t\\x0B\\f\\r\\u00A0]+", " ").replaceAll(" ?\\n ?", "\n").trim();
+        return t.isEmpty() ? s : t;
+    }
+
+    static boolean allChinese(String s) {
+        boolean han = false;
+        for (int i = 0; i < s.length(); ) {
+            int cp = s.codePointAt(i);
+            i += Character.charCount(cp);
+            if (!Character.isLetter(cp)) continue;
+            if (Character.UnicodeScript.of(cp) != Character.UnicodeScript.HAN) return false;
+            han = true;
+        }
+        return han;
+    }
+
+    // 同一句话正在翻的时候又来要（提醒和聊天界面几乎同时），排队等结果，不发第二次请求
+    private static final java.util.concurrent.ConcurrentHashMap<String, Object> BUSY = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 翻译（同步，在后台线程调用）。翻过的一律用手机里存的；阿拉伯语带上下文用大模型，不行再用翻译模型 */
     static String translateSync(Context c, String text, String target, JSONObject context) throws Exception {
-        if (context != null && Prefs.smartArabic(c) && target.toLowerCase(Locale.ROOT).startsWith("zh")
-                && text.matches("(?s).*[\\u0600-\\u06FF\\u0750-\\u077F].*")) {
-            String key = "llm1|" + target + "|" + context.optString("quote", "") + "|" + text;
-            String saved = Cache.get(c).read(key);
-            if (saved != null && !saved.isEmpty()) return saved;
+        String raw = text;
+        boolean zh = target.toLowerCase(Locale.ROOT).startsWith("zh");
+        if (zh) text = cleanText(text);
+        if ("zh-CN".equals(target) && allChinese(text)) return raw; // 本来就是中文
+        String k = target + "|" + text;
+        Object lock = new Object(), other = BUSY.putIfAbsent(k, lock);
+        if (other != null) lock = other;
+        synchronized (lock) {
             try {
-                String out = smartTranslate(c, text, context);
-                Cache.get(c).write(key, out);
+                String[] ids = { "llm1|" + k, "tr3|" + k, "tr3|" + target + "|" + raw, "tr2|" + target + "|" + raw };
+                for (String id : ids) {
+                    String saved = Cache.get(c).read(id);
+                    if (saved != null && !saved.isEmpty()) return saved;
+                }
+                if (context != null && zh && Prefs.smartArabic(c) && text.matches("(?s).*[\\u0600-\\u06FF\\u0750-\\u077F].*")) {
+                    try {
+                        String out = smartTranslate(c, text, context);
+                        Cache.get(c).write("llm1|" + k, out);
+                        return out;
+                    } catch (Exception e) {
+                        android.util.Log.w("WAT", "大模型翻译没成功，改用翻译模型：" + e.getMessage());
+                    }
+                }
+                String out;
+                try {
+                    out = mtCall(c, text, target, true);
+                } catch (AliError e) {
+                    if (e.status == 400) out = mtCall(c, text, target, false); // 个别模型不认场景说明时，用最简单的方式再翻
+                    else throw e;
+                }
+                if (out == null || out.isEmpty()) throw new AliError(0, "阿里云没有返回译文");
+                Cache.get(c).write("tr3|" + k, out);
                 return out;
-            } catch (Exception e) {
-                android.util.Log.w("WAT", "大模型翻译没成功，改用翻译模型：" + e.getMessage());
+            } finally {
+                BUSY.remove(k);
             }
         }
-        return translateSync(c, text, target);
     }
 
-    /** 翻译（同步，在后台线程调用）。先查手机里保存的译文 */
     static String translateSync(Context c, String text, String target) throws Exception {
-        String key = "tr3|" + target + "|" + text;
-        String saved = Cache.get(c).read(key);
-        if (saved != null && !saved.isEmpty()) return saved;
-        String out;
-        try {
-            out = mtCall(c, text, target, true);
-        } catch (AliError e) {
-            if (e.status == 400) out = mtCall(c, text, target, false); // 个别模型不认场景说明时，用最简单的方式再翻
-            else throw e;
-        }
-        if (out == null || out.isEmpty()) throw new AliError(0, "阿里云没有返回译文");
-        Cache.get(c).write(key, out);
-        return out;
-    }
-
-    /** 只查手机里保存过的译文，不联网 */
-    static String cached(Context c, String text, String target) {
-        return Cache.get(c).read("tr3|" + target + "|" + text);
+        return translateSync(c, text, target, null);
     }
 
     static void translate(Context c, String text, String target, Cb<String> cb) {
+        translate(c, text, target, null, cb);
+    }
+
+    static void translate(Context c, String text, String target, JSONObject context, Cb<String> cb) {
         POOL.execute(() -> {
             try {
-                String r = translateSync(c, text, target);
+                String r = translateSync(c, text, target, context);
                 MAIN.post(() -> cb.done(r, null));
             } catch (Exception e) {
                 String m = e.getMessage() == null ? e.toString() : e.getMessage();
