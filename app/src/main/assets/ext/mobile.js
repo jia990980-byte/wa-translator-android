@@ -458,10 +458,77 @@
     return null;
   }
 
+  // ---------- 整页的资料页（个人主页、推广…）：按手机宽度重新排，字不缩小 ----------
+  function tallness(box) {
+    var h = box.getBoundingClientRect().height, q = [[box, 0]];
+    while (q.length) {
+      var it = q.shift();
+      for (var i = 0; i < it[0].children.length && i < 8; i++) {
+        var e = it[0].children[i];
+        h = Math.max(h, e.getBoundingClientRect().height);
+        if (it[1] < 4) q.push([e, it[1] + 1]);
+      }
+    }
+    return h;
+  }
+  function important(e, k, v) { e.style.setProperty(k, v, "important"); }
+  // 横向滑动的小条（图片条、标签条）才允许超出屏幕；整页的上下滚动区不算
+  function inStrip(e, top) {
+    for (var n = e.parentElement; n && n !== top; n = n.parentElement) {
+      var o = getComputedStyle(n).overflowX;
+      if ((o === "auto" || o === "scroll") && n.clientHeight < window.innerHeight * 0.4) return true;
+    }
+    return false;
+  }
+  // 返回 true：已经排进屏幕里了
+  function reflow(box) {
+    var W = window.innerWidth;
+    var els = box.querySelectorAll("*");
+    var sig = els.length + ":" + W + ":" + (box.scrollWidth > W + 2 ? 1 : 0);
+    if (box.dataset.watFlow === sig) return box.dataset.watFits === "1";
+    box.style.removeProperty("zoom");
+    var n = Math.min(els.length, 2500), i, e, r, cs;
+    for (i = 0; i < n; i++) {
+      e = els[i];
+      if (!(e instanceof HTMLElement)) continue;
+      r = e.getBoundingClientRect();
+      if (!r.width) continue;
+      cs = getComputedStyle(e);
+      if (parseFloat(cs.minWidth) > W * 0.5) important(e, "min-width", "0px");
+      if ((r.width > W + 1 || (r.right > W + 2 && r.width > W * 0.6)) && !inStrip(e, box)) {
+        var side = Math.max(0, (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0));
+        important(e, "box-sizing", "border-box");
+        important(e, "max-width", "min(calc(100% - " + side + "px), 100vw)");
+        important(e, "min-width", "0px");
+        r = e.getBoundingClientRect();
+        cs = getComputedStyle(e);
+      }
+      // 电脑版页面两边的大留白：左右都很宽才算（单边的缩进一般是给图标留的位置）
+      if (r.width >= W * 0.6 && parseFloat(cs.paddingLeft) > 24 && parseFloat(cs.paddingRight) > 24) {
+        important(e, "box-sizing", "border-box");
+        important(e, "padding-left", "16px");
+        important(e, "padding-right", "16px");
+      }
+      if (/flex/.test(cs.display) && !/column/.test(cs.flexDirection) && e.scrollWidth > e.clientWidth + 4 && !/auto|scroll/.test(cs.overflowX)) {
+        for (var c = 0; c < e.children.length; c++) { important(e.children[c], "min-width", "0px"); important(e.children[c], "flex-shrink", "1"); }
+      }
+    }
+    var fits = true;
+    for (i = 0; i < n && fits; i++) {
+      r = els[i].getBoundingClientRect();
+      if (r.width && r.height && r.right > W + 2 && !inStrip(els[i], box)) fits = false;
+    }
+    box.dataset.watFlow = els.length + ":" + W + ":" + (box.scrollWidth > W + 2 ? 1 : 0);
+    box.dataset.watFits = fits ? "1" : "0";
+    return fits;
+  }
+  window.__watReflow = reflow;
+
   function fitLayer2() {
     var l2 = document.querySelector('[data-wat-pane="layer2"]');
     var c = l2 && l2.firstElementChild;
     if (!c) return;
+    if (tallness(c) >= window.innerHeight * 0.7 && reflow(c)) return;
     var W = window.innerWidth, maxR = 0, n = 0;
     var q = [[c, 0]];
     while (q.length && n < 400) {
@@ -630,27 +697,34 @@
   setInterval(function () { if (chatOpen) chatSnap = snapshot(); }, 4000);
 
   // ---------- 弹出菜单（标签、更多…）被屏幕边切掉时，挪回屏幕里 ----------
+  // 只挪「比屏幕窄的弹出菜单」。整页的面板（设置、个人主页…）一律不动：以前会左右来回挪，页面一直晃。
   function fixPopups() {
-    var W = window.innerWidth;
+    var W = window.innerWidth, H = window.innerHeight;
     document.querySelectorAll('[role="menu"], [role="listbox"], [role="dialog"], [role="application"]').forEach(function (m) {
       if (m.closest(".wat-sheet-mask") || m.closest("#main footer") || m.dataset.watZoom) return;
       var r = m.getBoundingClientRect();
       if (!r.width) return;
+      var page = r.height >= H * 0.75;
       // 比屏幕还宽（表情面板 560 宽）：先收窄到屏幕宽度
-      if (r.width > W - 16 && !m.dataset.watNarrow) {
+      if (!page && r.width > W - 16 && !m.dataset.watNarrow) {
         m.dataset.watNarrow = "1";
         m.style.setProperty("width", (W - 16) + "px", "important");
         m.style.setProperty("max-width", (W - 16) + "px", "important");
         m.style.setProperty("min-width", "0", "important");
         r = m.getBoundingClientRect();
       }
-      var shift = 0;
-      if (r.left < 6) shift = 8 - r.left;
-      else if (r.right > W - 6) shift = (W - 8) - r.right;
-      if (Math.abs(shift) < 1) return;
-      var cur = parseFloat(m.dataset.watShift || "0");
-      m.dataset.watShift = String(cur + shift);
-      m.style.setProperty("translate", (cur + shift) + "px 0", "important");
+      var cur = parseFloat(m.dataset.watShift || "0"), want = 0;
+      if (!page && r.width <= W - 15) {
+        // 按「没挪之前」的位置算，算几次结果都一样，不会来回跳
+        var k = m.offsetWidth ? r.width / m.offsetWidth : 1;
+        var left = r.left - cur * k;
+        if (left < 6) want = (8 - left) / k;
+        else if (left + r.width > W - 6) want = (W - 8 - left - r.width) / k;
+      }
+      if (Math.abs(want - cur) < 1) return;
+      if (Math.abs(want) < 1) { delete m.dataset.watShift; m.style.removeProperty("translate"); return; }
+      m.dataset.watShift = String(want);
+      m.style.setProperty("translate", want + "px 0", "important");
     });
   }
   setInterval(fixPopups, 250);
@@ -670,6 +744,7 @@
       // 缩内容、不缩弹窗这层（弹窗本身是铺满屏幕的）
       var box = d;
       while (box.children.length === 1 && box.firstElementChild.children.length) box = box.firstElementChild;
+      if (d.getBoundingClientRect().height >= window.innerHeight * 0.7 && box.getBoundingClientRect().height >= window.innerHeight * 0.7 && reflow(box)) return;
       var lo = Infinity, hi = -Infinity;
       box.querySelectorAll("*").forEach(function (e) {
         if (e.children.length && e.tagName !== "BUTTON") return;

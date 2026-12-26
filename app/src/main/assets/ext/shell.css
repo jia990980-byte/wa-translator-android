@@ -46,6 +46,7 @@ body.dark .wsh-tabs .wsh-tab { color: #b9bec9; }
 
 /* ---------- 聊天列表：我们的名字、圆角搜索框、胶囊筛选、右下角新聊天 ---------- */
 html.wsh.wsh-tabs-on #pane-side { padding-bottom: 92px !important; }
+html.wsh.wsh-tabs-on [data-wsh-room] { padding-bottom: 92px !important; }
 html.wsh.wsh-tabs-on.wat-layer-open [data-wat-pane="layer"] > :first-child { height: calc(100% - 82px - env(safe-area-inset-bottom)) !important; }
 html.wsh [data-wsh-brand] { display: inline-flex !important; align-items: center; font-size: 0 !important; line-height: 30px !important; white-space: nowrap; }
 html.wsh [data-wsh-brand]::before { content: ""; width: 30px; height: 30px; border-radius: 9px; margin-right: 9px; background: #3b7cf6 var(--wsh-logo) center / cover; }

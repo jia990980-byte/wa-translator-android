@@ -9,6 +9,22 @@
   const save = (o) => chrome.storage.local.set(o).then(refresh);
   const radio = (name, value) => { const r = document.querySelector('input[name="' + name + '"][value="' + value + '"]'); if (r) r.checked = true; };
 
+  // 地址框里贴的是整串时（地址:端口:账号:密码、账号:密码@地址:端口、socks5://…），拆到各个框里
+  function splitProxy() {
+    const raw = $('proxyHost').value.replace(/\uFF1A/g, ':').replace(/[\u3002\uFF0E]/g, '.').trim();
+    let m, p = null;
+    if ((m = raw.match(/^(socks5h?|socks|https?):\/\/(?:([^:@\s]*):([^\s]*)@)?([^:\/\s@]+):(\d+)\/?$/i))) p = [m[4], m[5], m[2], m[3], /^socks/i.test(m[1])];
+    else if ((m = raw.match(/^([^:@\s]+):(\S*)@([^:\s@]+):(\d+)$/))) p = [m[3], m[4], m[1], m[2]];
+    else if ((m = raw.match(/^([^:\s@\/]+):(\d+):([^:\s]+):(\S+)$/))) p = [m[1], m[2], m[3], m[4]];
+    else if ((m = raw.match(/^([^:\s@\/]+):(\d+)$/))) p = [m[1], m[2]];
+    if (!p) { $('proxyHost').value = raw; return; }
+    $('proxyHost').value = p[0];
+    $('proxyPort').value = p[1];
+    if (p[2] !== undefined) $('proxyUser').value = p[2];
+    if (p[3] !== undefined) $('proxyPass').value = p[3];
+    if (p[4] !== undefined) { radio('proxySocks', p[4] ? '1' : '0'); save({ proxySocks: p[4] }); }
+  }
+
   function collectText() {
     const o = {};
     for (const k of TEXT) {
@@ -42,7 +58,8 @@
     radio('proxySocks', s.proxySocks ? '1' : '0');
     if (!s.aliKey || !s.aliWorkspace) $('gAli').open = true;
   });
-  window.watApp.info().then((i) => { $('autoStart').checked = i.autoStart; });
+  window.watApp.info().then((i) => { $('autoStart').checked = i.autoStart; $('ver').textContent = '当前版本 ' + i.version; });
+  $('update').addEventListener('click', () => window.watApp.update());
 
   for (const k of ['aliKey', 'aliWorkspace']) $(k).addEventListener('change', () => save(collectText()));
   for (const k of SWITCH) $(k).addEventListener('change', (e) => save({ [k]: e.target.checked, ...(k === 'proxyOn' ? collectText() : {}) }));
@@ -60,11 +77,12 @@
     else out('aliOut', '❌ 失败：' + ((r && r.error) || '没有响应').replace('扩展设置', '设置'), 'bad');
   });
   $('testProxy').addEventListener('click', async () => {
+    splitProxy();
     await save({ ...collectText(), proxyOn: $('proxyOn').checked });
     out('proxyOut', '测试中…');
     const r = await window.watApp.testProxy();
-    out('proxyOut', r, r.startsWith('✅') ? 'ok' : 'bad');
+    out('proxyOut', r, r.startsWith('✅') ? 'ok' : r.startsWith('⚠') ? 'warn' : 'bad');
   });
-  $('done').addEventListener('click', async () => { await save(collectText()); window.watApp.done(); });
+  $('done').addEventListener('click', async () => { splitProxy(); await save(collectText()); window.watApp.done(); });
   window.addEventListener('beforeunload', () => { chrome.storage.local.set(collectText()); });
 })();

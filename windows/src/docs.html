@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<title>外贸单证</title>
+<style>
+  :root { --bg:#f2f3f6; --card:#fff; --ink:#14161a; --sub:#6b7280; --line:#e6e8ed; --blue:#1b66f5; --soft:#e8f0fe; --field:#f3f4f7; --bad:#d0433a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; overflow: hidden; background: var(--bg); color: var(--ink); font: 14px/1.6 "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif; }
+  header { height: 58px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--card); border-bottom: 1px solid var(--line); }
+  button { border: 0; font: inherit; color: inherit; cursor: pointer; background: transparent; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .ic { width: 36px; height: 36px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+  .ic:hover { background: var(--field); }
+  .ic:disabled { opacity: .3; cursor: default; }
+  .ic svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  form { flex: 1; min-width: 0; display: flex; gap: 8px; }
+  input { flex: 1; min-width: 0; height: 36px; border: 0; border-radius: 18px; background: var(--field); padding: 0 16px; font: inherit; color: var(--ink); }
+  .primary { height: 36px; padding: 0 18px; border-radius: 18px; background: var(--blue); color: #fff; font-weight: 700; white-space: nowrap; }
+  .soft { height: 36px; padding: 0 16px; border-radius: 18px; background: var(--soft); color: var(--blue); font-weight: 700; white-space: nowrap; }
+  #tip { max-width: 440px; margin: 14vh auto 0; padding: 0 20px; text-align: center; }
+  #tip h1 { font-size: 20px; margin: 0 0 8px; }
+  #tip p { margin: 0; color: var(--sub); }
+  #tip.bad h1 { color: var(--bad); }
+  #tip[hidden] { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <button class="ic" id="back" title="后退" aria-label="后退" disabled><svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg></button>
+  <button class="ic" id="reload" title="刷新" aria-label="刷新"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5M19 4v4h-4"/></svg></button>
+  <form id="f">
+    <input id="url" placeholder="你的单证后台网址，例如 www.example.com" spellcheck="false" autocomplete="off">
+    <button class="primary">打开</button>
+  </form>
+  <button class="soft" id="folder">下载的单证</button>
+</header>
+<div id="tip" hidden><h1></h1><p></p></div>
+<script src="docs-page.js"></script>
+</body>
+</html>

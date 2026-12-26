@@ -52,9 +52,27 @@ if (here) {
 
   contextBridge.executeInMainWorld({ func: require('../gen/page-hook.js') });
 
+  // 电脑版外壳（右边工具栏、输入框上方的翻译条）只在主页面里开。
+  // 这些接口放在隔离环境里，WhatsApp 网页自己看不到、调不到
+  if (top && location.hostname === 'web.whatsapp.com') {
+    window.WatNative = {
+      version: () => ipcRenderer.sendSync('app-version'),
+      openSettings: () => ipcRenderer.send('open-settings'),
+      openNotifySettings: () => ipcRenderer.send('open-settings'),
+      openCalls: () => ipcRenderer.send('open-calls'),
+      openDocs: () => ipcRenderer.send('open-docs')
+    };
+    window.__watShim = chrome;
+    window.__watDeskShell = true;
+    // 单证做好后放进当前聊天（只是放进预览框，发送还是自己点）
+    ipcRenderer.on('attach', (_, f) => { if (window.__watAttach) window.__watAttach(f.name, f.mime, f.b64); });
+  }
+
+  const css = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
   const start = () => {
     try {
-      webFrame.insertCSS(fs.readFileSync(path.join(__dirname, '..', 'gen', 'content.css'), 'utf8'));
+      webFrame.insertCSS(css('../gen/content.css'));
+      if (window.WatNative) { webFrame.insertCSS(css('../gen/shell.css')); webFrame.insertCSS(css('desk.css')); }
       require('../gen/content.js')(chrome);
       document.documentElement.dataset.watContent = '1';
     } catch (e) {

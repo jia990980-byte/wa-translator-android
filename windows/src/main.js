@@ -3,9 +3,11 @@
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
-const { app, BrowserWindow, Menu, Tray, ipcMain, session, shell, Notification, dialog, nativeImage } = require('electron');
+const { app, BrowserWindow, Menu, Tray, ipcMain, session, shell, Notification, dialog, nativeImage, net } = require('electron');
 const Store = require('./store');
 const socks = require('./socks');
+const proxyCheck = require('./proxycheck');
+const makeDocs = require('./docs');
 
 const SMOKE = process.env.WAT_SMOKE || ''; // 云端试跑：结果写到这个文件夹
 if (SMOKE) app.setPath('userData', path.join(SMOKE, 'profile'));
@@ -21,10 +23,10 @@ const isWaUrl = (u) => { try { return new URL(u).origin === 'https://web.whatsap
 
 // 这些设置只能在设置页改，网页里的脚本改不了
 const APP_ONLY = new Set(['aliKey', 'aliWorkspace', 'aliRegion', 'mtModel', 'callVoice', 'aliVoice', 'numberCheck', 'callLog', 'deepgramKey',
-  'bgNotify', 'proxyOn', 'proxySocks', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass']);
+  'bgNotify', 'proxyOn', 'proxySocks', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass', 'docsUrl']);
 const HIDE_FROM_WA = ['deepgramKey', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass'];
 
-let store, tray, bgWin, waWin, setWin, callsWin, bgReady;
+let store, tray, bgWin, waWin, setWin, callsWin, bgReady, docs;
 let quitting = false;
 const kinds = new Map(); // webContents id → 'bg' | 'wa' | 'ui'
 const waErrors = [];
@@ -78,7 +80,23 @@ async function askBg(msg) {
     bgWin.webContents.send('msg', id, msg);
   });
 }
-ipcMain.handle('msg', (_, msg) => askBg(msg));
+ipcMain.handle('msg', (_, msg) => (msg && msg.type === 'rates' ? rates() : askBg(msg)));
+
+// ---------------- 汇率（报价换算用） ----------------
+async function rates() {
+  const old = store.get('ratesCache', null);
+  if (old && Date.now() - old.got < 12 * 3600 * 1000) return { ok: true, rates: old.rates, unix: old.unix };
+  try {
+    const res = await net.fetch('https://open.er-api.com/v6/latest/CNY', { signal: AbortSignal.timeout(12000) });
+    const j = await res.json();
+    if (j.result !== 'success' || !j.rates) throw new Error('汇率返回不对');
+    store.set({ ratesCache: { got: Date.now(), unix: j.time_last_update_unix, rates: j.rates } });
+    return { ok: true, rates: j.rates, unix: j.time_last_update_unix };
+  } catch (e) {
+    if (old) return { ok: true, rates: old.rates, unix: old.unix };
+    return { ok: false, error: '取不到汇率' };
+  }
+}
 ipcMain.on('msg-reply', (_, id, r) => { const f = pending.get(id); if (f) { pending.delete(id); f(r); } });
 
 // 长连接（通话同传用）：页面 ↔ 后台页
@@ -157,22 +175,7 @@ app.on('login', (event, wc, details, authInfo, callback) => {
   if (c.socks) callback(socks.USER, socks.TOKEN);
   else callback(c.user, c.pass);
 });
-ipcMain.handle('proxy-test', async () => {
-  const c = proxyConfig();
-  if (!c.host || !c.port) return '❌ 请先填写代理地址和端口';
-  try {
-    if (c.socks) (await socks.open(c, 'web.whatsapp.com', 443)).destroy();
-    else await new Promise((resolve, reject) => {
-      const headers = c.user ? { 'Proxy-Authorization': 'Basic ' + Buffer.from(c.user + ':' + c.pass).toString('base64') } : {};
-      const req = http.request({ host: c.host, port: Number(c.port), method: 'CONNECT', path: 'web.whatsapp.com:443', headers, timeout: 15000 });
-      req.on('connect', (res, sock) => { sock.destroy(); res.statusCode === 200 ? resolve() : reject(new Error(res.statusCode === 407 ? '代理账号或密码不对' : '代理返回 ' + res.statusCode)); });
-      req.on('timeout', () => req.destroy(new Error('连接超时')));
-      req.on('error', reject);
-      req.end();
-    });
-    return '✅ 代理可以用，已经连到 WhatsApp';
-  } catch (e) { return '❌ ' + (e.message || e); }
-});
+ipcMain.handle('proxy-test', () => proxyCheck(proxyConfig()));
 
 // ---------------- 新消息提醒（翻成中文） ----------------
 const notes = new Map();
@@ -250,7 +253,9 @@ function setupWaSession() {
 }
 
 async function createWa() {
-  waWin = new BrowserWindow({ width: 1280, height: 840, minWidth: 760, minHeight: 540, icon: ICON, title: 'WA翻译助手', show: !SMOKE, backgroundColor: '#f2f6f5', webPreferences: waPrefs() });
+  // 菜单栏收起来（按 Alt 才出现），常用的功能都在右边工具栏里
+  waWin = new BrowserWindow({ width: 1320, height: 860, minWidth: 820, minHeight: 560, icon: ICON, title: 'WA翻译助手', show: !SMOKE, autoHideMenuBar: true, backgroundColor: '#f2f3f6', webPreferences: waPrefs() });
+  waWin.setMenuBarVisibility(false);
   wireWa(waWin.webContents);
   waWin.on('page-title-updated', (e, t) => { e.preventDefault(); const m = t.match(/^\((\d+)\)/); waWin.setTitle(m ? `(${m[1]}) WA翻译助手` : 'WA翻译助手'); });
   waWin.webContents.on('did-fail-load', (_, code, desc, url, isMain) => {
@@ -282,7 +287,7 @@ function showWa() {
 const uiPrefs = () => ({ preload: path.join(__dirname, 'preload-ui.js'), contextIsolation: false, sandbox: false, nodeIntegration: false });
 
 function uiWindow(file, opts) {
-  const w = new BrowserWindow({ icon: ICON, autoHideMenuBar: true, backgroundColor: '#f2f6f5', show: !SMOKE, ...opts, webPreferences: uiPrefs() });
+  const w = new BrowserWindow({ icon: ICON, autoHideMenuBar: true, backgroundColor: '#f2f3f6', show: !SMOKE, ...opts, webPreferences: uiPrefs() });
   w.setMenuBarVisibility(false);
   const id = w.webContents.id;
   kinds.set(id, 'ui');
@@ -305,6 +310,9 @@ function openCalls() {
   callsWin.on('closed', () => { callsWin = null; });
 }
 ipcMain.on('open-calls', openCalls);
+ipcMain.on('open-settings', openSettings);
+ipcMain.on('open-docs', () => docs.open());
+ipcMain.on('open-update', () => shell.openExternal('https://github.com/jia990980-byte/wa-translator-android/releases/download/windows/WA-translator-Setup.exe'));
 ipcMain.on('settings-done', () => { if (setWin) setWin.close(); showWa(); });
 ipcMain.handle('app-info', () => ({ version: app.getVersion(), autoStart: app.getLoginItemSettings().openAtLogin, chrome: process.versions.chrome }));
 ipcMain.handle('auto-start', (_, on) => { app.setLoginItemSettings({ openAtLogin: !!on }); });
@@ -320,6 +328,7 @@ function buildMenu() {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: '设置', click: openSettings, accelerator: 'Ctrl+,' },
     { label: '通话记录', click: openCalls },
+    { label: '单证', click: () => docs.open() },
     { label: '编辑', submenu: [{ label: '撤销', role: 'undo' }, { label: '重做', role: 'redo' }, { type: 'separator' }, { label: '剪切', role: 'cut' }, { label: '复制', role: 'copy' }, { label: '粘贴', role: 'paste' }, { label: '全选', role: 'selectAll' }] },
     { label: '查看', submenu: [{ label: '重新载入 WhatsApp', accelerator: 'Ctrl+R', click: reload }, { label: '放大', role: 'zoomIn' }, { label: '缩小', role: 'zoomOut' }, { label: '实际大小', role: 'resetZoom' }, { label: '全屏', role: 'togglefullscreen' }] },
     { label: '退出', click: () => app.quit() }
@@ -330,7 +339,7 @@ function buildTray() {
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
   tray.setToolTip('WA翻译助手');
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: '打开', click: showWa }, { label: '设置', click: openSettings }, { label: '通话记录', click: openCalls },
+    { label: '打开', click: showWa }, { label: '单证', click: () => docs.open() }, { label: '通话记录', click: openCalls }, { label: '设置', click: openSettings },
     { type: 'separator' }, { label: '退出', click: () => app.quit() }
   ]));
   tray.on('click', showWa);
@@ -342,11 +351,12 @@ app.on('window-all-closed', () => app.quit());
 app.whenReady().then(async () => {
   store = new Store(path.join(app.getPath('userData'), 'data.json'));
   store.onChange(broadcast);
+  docs = makeDocs({ store: () => store, icon: ICON, hidden: !!SMOKE, sendToChat: (file) => { if (!waWin) return; showWa(); waWin.webContents.send('attach', file); } });
   buildMenu();
   setupWaSession();
   createBg();
   await createWa();
-  if (SMOKE) return require('./smoke')({ dir: SMOKE, app, store, waWin, bgWin, openSettings, openCalls, windows: () => ({ setWin, callsWin }), askBg, waErrors });
+  if (SMOKE) return require('./smoke')({ dir: SMOKE, app, store, waWin, bgWin, openSettings, openCalls, openDocs: () => docs.open(), windows: () => ({ setWin, callsWin }), askBg, waErrors });
   buildTray();
   if (!store.get('aliKey', '') || !store.get('aliWorkspace', '')) openSettings();
 });

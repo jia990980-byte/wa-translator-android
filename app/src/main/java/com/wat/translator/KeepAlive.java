@@ -20,7 +20,7 @@ import android.os.PowerManager;
  * 开一个前台服务（通知栏里有一条安静的常驻通知），让 WhatsApp 网页一直连着。
  */
 public class KeepAlive extends Service {
-    static final String CH = "keep";
+    static final String CH = "keep2";
     private static final int ID_ON = 8, ID_LOST = 7;
     private static boolean on;
 
@@ -80,7 +80,7 @@ public class KeepAlive extends Service {
         MsgNotify.channel(c);
         PendingIntent pi = PendingIntent.getActivity(c, 4, new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, MsgNotify.CH) : new Notification.Builder(c);
-        b.setSmallIcon(android.R.drawable.stat_notify_error)
+        b.setSmallIcon(R.drawable.ic_stat).setColor(0xFF2B6CF0)
             .setContentTitle("新消息提醒已停止")
             .setContentText("App 被关掉了，点这里重新打开，继续接收客户消息")
             .setAutoCancel(true)
@@ -102,13 +102,20 @@ public class KeepAlive extends Service {
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CH) == null) {
             NotificationChannel ch = new NotificationChannel(CH, "后台接收消息", NotificationManager.IMPORTANCE_LOW);
             ch.setShowBadge(false);
+            ch.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
             nm.createNotificationChannel(ch);
+            try { nm.deleteNotificationChannel("keep"); } catch (Exception ignored) {} // 旧版本的分类
         }
         PendingIntent pi = PendingIntent.getActivity(this, 2, new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
-        b.setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentTitle("WA翻译助手正在后台接收消息")
-            .setContentText("客户发来消息会在这里提醒，并翻成中文")
+        // 系统要求常驻后台必须挂一条通知：锁屏上不显示、不带时间、不出声
+        b.setSmallIcon(R.drawable.ic_stat)
+            .setColor(0xFF2B6CF0)
+            .setContentTitle("后台接收消息中")
+            .setContentText("客户发来消息会另外提醒")
+            .setVisibility(Notification.VISIBILITY_SECRET)
+            .setShowWhen(false)
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setContentIntent(pi);
         Notification n = b.build();

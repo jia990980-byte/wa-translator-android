@@ -1,5 +1,6 @@
-// 手机 App 外壳：底部四个标签（聊天 / 通话 / 工作台 / 我的）、聊天页顶部的语言和报价币种、
-// 输入框上方的翻译条、常用语、价格换算、客户跟进、单证入口。
+// App 外壳。手机：底部四个标签（聊天 / 通话 / 工作台 / 我的）、聊天页顶部的语言和报价币种、输入框上方的翻译条。
+// 电脑（__watDeskShell）：右边一条工具栏和侧面板，翻译条固定在输入框上方。
+// 两边共用：常用语、价格换算、汇率、客户跟进、单证入口。
 // 只读写本机的数据；任何消息都要你自己点发送才会发出去。
 (function () {
   "use strict";
@@ -10,6 +11,8 @@
   var rt = window.__watShim.runtime;
   var html = document.documentElement;
   html.classList.add("wsh");
+  var DESK = !!window.__watDeskShell; // 电脑版
+  if (DESK) html.classList.add("wsh-desk");
 
   function $(s, root) { return (root || document).querySelector(s); }
   function A() { return window.__watApi || null; }
@@ -60,6 +63,7 @@
     shield: '<path d="M12 3.500l7.500 2.800v5.200c0 4.600-3.100 7.800-7.500 9-4.400-1.200-7.500-4.400-7.500-9V6.300z"/><path d="M8.800 11.800l2.300 2.300 4.200-4.200"/>',
     update: '<path d="M7 17.500a4.500 4.500 0 0 1-.500-9A6 6 0 0 1 18 9.800a3.900 3.900 0 0 1-.500 7.700M12 11.500V20M9 17l3 3 3-3"/>',
     search: '<circle cx="11" cy="11" r="6.500"/><path d="M16 16l4 4"/>',
+    close: '<path d="M6 6l12 12M18 6L6 18"/>',
     addme: '<circle cx="10" cy="8.500" r="3.500"/><path d="M3.500 19.500c1-3.300 3.500-5 6.500-5 1.500 0 2.900.4 4 1.200M18 13v6M15 16h6"/>',
     send: '<path d="M4 12L20 4.500 15 20l-3.500-6.500zM11.500 13.500L20 4.500"/>'
   };
@@ -134,14 +138,18 @@
   // ---------- 弹出面板 ----------
   var sheets = [];
   function openSheet(opts) {
-    var mask = el("div", "wsh-mask"), box = el("div", "wsh-sheet" + (opts.full ? " wsh-full" : opts.tall ? " wsh-tall" : ""));
+    var mask = el("div", "wsh-mask" + (opts.full ? " wsh-drawer" : "")), box = el("div", "wsh-sheet" + (opts.full ? " wsh-full" : opts.tall ? " wsh-tall" : ""));
     var head = el("div", "wsh-sh-head");
     var s = { mask: mask, body: el("div", "wsh-sh-body") };
+    // 电脑上：弹窗打开时键盘不能还停在聊天输入框里
+    var typing = DESK ? document.activeElement : null;
+    if (typing && typing.blur) typing.blur();
     s.close = function (silent) {
       var i = sheets.indexOf(s);
       if (i < 0) return;
       sheets.splice(i, 1);
       mask.remove();
+      if (typing && typing.isContentEditable && typing.isConnected && !sheets.length) typing.focus();
       if (opts.onClose && silent !== true) opts.onClose();
     };
     s.left = btn("wsh-sh-btn", opts.left || "关闭", function () { s.close(); });
@@ -354,9 +362,11 @@
         card.appendChild(r);
       });
       s.body.append(card, note(rateNote(cur)));
-      s.body.appendChild(btn("wsh-primary", "用换算价", function () { finish(converted(text, found, cur)); }));
+      var use = btn("wsh-primary", "用换算价", function () { finish(converted(text, found, cur)); });
+      s.body.appendChild(use);
       s.body.appendChild(btn("wsh-ghost", "保留人民币价", function () { finish(text); }));
       if (!(S.myRates[cur] > 0)) ratesCredit(s.body);
+      if (DESK) use.focus(); // 再按一次回车 = 用换算价
     });
   }
 
@@ -571,6 +581,7 @@
       var acts = el("div", "wsh-acts");
       acts.append(btn("", "发消息", function () {
         s.close();
+        if (DESK) return openChat(c.chat, c.name, c.pn);
         if ($("#main")) return;
         go("chats");
         if (!(window.__watOpenChat && window.__watOpenChat(c.chat, c.name))) toast("在列表里没找到这个聊天", true);
@@ -635,10 +646,23 @@
     return ch ? ch.toUpperCase() : "客";
   }
 
+  // 电脑版：打开某个客户的聊天。先点列表里那一行，列表里没有再让网页自己打开
+  function openChat(chat, title, pn) {
+    var spans = document.querySelectorAll("#pane-side span[title]");
+    for (var i = 0; i < spans.length; i++) {
+      if (spans[i].getAttribute("title") !== title) continue;
+      ["mousedown", "mouseup", "click"].forEach(function (type) { spans[i].dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0 })); });
+      return;
+    }
+    window.postMessage({ __wat: "open-chat", chat: chat || "", pn: pn || "" }, "*");
+  }
+
   // ---------- 聊天列表里的聊天（选客户用） ----------
   var chatList = [];
   window.addEventListener("message", function (e) {
-    if (e.source === window && e.data && e.data.__wat === "chats-info") chatList = e.data.list || [];
+    if (e.source !== window || !e.data) return;
+    if (e.data.__wat === "chats-info") chatList = e.data.list || [];
+    else if (e.data.__wat === "open-chat-failed") toast("在列表里没找到这个聊天，用左上角的搜索找一下", true);
   });
   function sheetPick() {
     window.postMessage({ __wat: "chats-req", reqId: Date.now() }, "*");
@@ -768,9 +792,10 @@
     sub = s || "";
     if (p === "chats") {
       closePage();
-      if (html.classList.contains("wat-layer-open")) clickRail(/^(对话|Chats)$/i);
+      if (!DESK && html.classList.contains("wat-layer-open")) clickRail(/^(对话|Chats)$/i);
     } else if (!same || !pageEl) renderPage();
     syncTabs();
+    if (DESK) { syncRail(); layoutDesk(); }
   }
   function closePage() {
     if (pageEl) pageEl.remove();
@@ -796,6 +821,16 @@
   }
   function pageHead(root, title, action, back) {
     var h = el("div", "wsh-head");
+    if (DESK) { // 侧面板：标题靠左，右上角关闭
+      h.appendChild(el("h1", "", title));
+      if (action) h.appendChild(btn("wsh-head-act", action.text, action.fn));
+      var x = btn("wsh-head-x", "", function () { go("chats"); });
+      x.appendChild(icon("close", 18));
+      x.setAttribute("aria-label", "关闭");
+      h.appendChild(x);
+      root.appendChild(h);
+      return;
+    }
     h.appendChild(back ? btn("wsh-head-btn wsh-head-back", "", back) : el("span", "wsh-head-btn"));
     if (back) { h.firstChild.appendChild(icon("back", 24)); h.firstChild.setAttribute("aria-label", "返回"); }
     h.appendChild(el("h1", "", title));
@@ -851,8 +886,8 @@
     var fold = btn("wsh-fold" + (toolsOpen ? " on" : ""), "", function () { toolsOpen = !toolsOpen; renderPage(); });
     fold.append(el("span", "", "小工具"), icon("down", 14));
     fold.setAttribute("aria-expanded", String(toolsOpen));
-    root.appendChild(fold);
-    if (toolsOpen) {
+    if (!DESK) root.appendChild(fold); // 电脑上这两个工具在右边工具栏里
+    if (!DESK && toolsOpen) {
       var tools = el("div", "wsh-card wsh-tools");
       [["fx", "汇率换算", "报价换币种", sheetFx], ["doc", "外贸单证", "PI、报价单", openDocs]].forEach(function (t) {
         var b = btn("wsh-tool " + t[0], "", t[3]);
@@ -867,7 +902,7 @@
     var all = customers();
     if (!all.length) {
       var e = el("div", "wsh-empty");
-      e.append(el("b", "", "还没有跟进中的客户"), el("p", "", "打开一个聊天，点上面的「跟进」设好阶段和下次联系时间，到期会排到最上面。"), btn("wsh-go", "选一个客户开始跟进", sheetPick));
+      e.append(el("b", "", "还没有跟进中的客户"), el("p", "", "打开一个聊天，点" + (DESK ? "输入框上面" : "上面") + "的「跟进」设好阶段和下次联系时间，到期会排到最上面。"), btn("wsh-go", "选一个客户开始跟进", sheetPick));
       root.appendChild(e);
       return;
     }
@@ -1010,7 +1045,8 @@
       setRow("globe", "翻译总开关", "关闭后收发消息都不翻译", sw("翻译总开关", set.autoTranslate !== false || set.enterTranslate !== false, function (v) {
         put("autoTranslate", v); put("enterTranslate", v); setTimeout(renderPage, 60);
       })),
-      setRow("plane", "点发送直接发出", "关掉后先看译文再发；长按发送键也能先看", sw("点发送直接发出", !S.previewFirst, function (v) { save("previewFirst", !v); put("previewFirst", !v); })),
+      setRow("plane", DESK ? "回车直接发出" : "点发送直接发出", DESK ? "关掉后回车先显示译文，再按一次才发出" : "关掉后先看译文再发；长按发送键也能先看",
+        sw(DESK ? "回车直接发出" : "点发送直接发出", !S.previewFirst, function (v) { save("previewFirst", !v); put("previewFirst", !v); })),
       setRow("cash", "报价自动换成客户货币", "发送时把人民币价格换算好，发前让你确认", sw("报价自动换成客户货币", S.priceConvert, function (v) { save("priceConvert", v); })),
       setRow("trend", "报价上浮", "换算后再加价，客户只看到最终价格",
         valueSelect(String(S.markup || 0), [["0", "不上浮"], ["3", "3%"], ["5", "5%"], ["10", "10%"]], function (v) { save("markup", +v); })),
@@ -1043,9 +1079,7 @@
     barEl.addEventListener("mousedown", function (e) { e.preventDefault(); });
     langChip = btn("wsh-cb wsh-cb-lang", "", sheetLang);
     curChip = btn("wsh-cb wsh-cb-cur", "", function () { sheetCur(false); });
-    stageChip = btn("wsh-cb wsh-cb-stage", "", function () {
-      refreshCinfo(true).then(function (c) { sheetCustomer(crmKey(c), { name: c.title, pn: c.pn, chat: c.chat }); });
-    });
+    stageChip = btn("wsh-cb wsh-cb-stage", "", openStage);
     barEl.append(langChip, curChip, stageChip);
     document.body.appendChild(barEl);
     paintBars();
@@ -1061,13 +1095,18 @@
     backEl.setAttribute("aria-label", "返回");
     document.body.appendChild(backEl);
   }
+  function openStage() {
+    refreshCinfo(true).then(function (c) { sheetCustomer(crmKey(c), { name: c.title, pn: c.pn, chat: c.chat }); });
+  }
   function chip(node, ic, text) {
+    if (node.dataset.v === ic + text) return; // 内容没变就不动页面
+    node.dataset.v = ic + text;
     node.textContent = "";
     node.append(icon(ic, 14), el("span", "", text), icon("down", 12));
   }
   function paintBars() {
-    if (barEl) {
-      chip(langChip, "globe", cinfo.lang ? short(cinfo.lang) : "选语言");
+    if (barEl || (DESK && curChip)) {
+      if (langChip) chip(langChip, "globe", cinfo.lang ? short(cinfo.lang) : "选语言");
       chip(curChip, "coin", curName(curFor(cinfo.key)));
       var c = S.crm[crmKey(cinfo)];
       chip(stageChip, "tag", c ? c.stage + (c.next ? "，" + dueText(c.next) : "") : "跟进");
@@ -1116,10 +1155,15 @@
     compEl.addEventListener("touchstart", function () { lastUse = Date.now(); }, { passive: true });
     var row = el("div", "wsh-comp-row");
     compLang = btn("wsh-comp-lang", "", sheetLang);
+    if (DESK) {
+      curChip = btn("wsh-cb wsh-cb-cur", "", function () { sheetCur(false); });
+      stageChip = btn("wsh-cb wsh-cb-stage", "", openStage);
+    }
     var tools = el("span", "wsh-comp-tools");
     [["bolt", "快捷回复", "q", function () { sheetQuick(false); }], ["doc", "单证", "d", openDocs]].forEach(function (t) {
       var b = btn("wsh-comp-tool " + t[2], "", t[3]);
       b.append(icon(t[0], 18), el("span", "", t[1]));
+      b.title = t[1];
       tools.appendChild(b);
     });
     var auto = el("span", "wsh-comp-auto");
@@ -1129,16 +1173,21 @@
     });
     compSwitch.setAttribute("aria-label", "发送自动翻译");
     auto.append(el("span", "", "自动翻译"), compSwitch);
-    row.append(compLang, tools, auto);
+    if (DESK) row.append(compLang, curChip, stageChip, tools, auto);
+    else row.append(compLang, tools, auto);
     compHint = el("div", "wsh-comp-hint");
     compEl.append(compHint, row);
-    document.body.appendChild(compEl);
+    if (!DESK) document.body.appendChild(compEl); // 电脑上放进聊天里（见 composeBar）
   }
   function paintCompose() {
     if (!compEl) return;
-    compLang.textContent = "";
-    compLang.append(el("small", "", !cinfo.lang ? "译成" : cinfo.remembered ? "译成，已记住" : "译成，自动"),
-      el("b", "", cinfo.lang ? short(cinfo.lang) : "选语言"), icon("down", 12));
+    var from = !cinfo.lang ? "译成" : cinfo.remembered ? "译成，已记住" : "译成，自动";
+    var to = cinfo.lang ? short(cinfo.lang) : "选语言";
+    if (compLang.dataset.v !== from + to) {
+      compLang.dataset.v = from + to;
+      compLang.textContent = "";
+      compLang.append(el("small", "", from), el("b", "", to), icon("down", 12));
+    }
     var a = A();
     if (a) {
       var on = a.getSettings().enterTranslate !== false;
@@ -1157,6 +1206,7 @@
   }
   function composeBar(show) {
     var a = A(), box = show && a ? a.getInput() : null, footer = show ? $("#main footer") : null;
+    if (DESK) return deskCompose(box, footer);
     var composing = !!box && !!footer && (!!(box.innerText || "").trim() || (document.activeElement === box && !box.hasAttribute("inputmode")));
     if (!composing && compOn && box && footer && (Date.now() - lastUse < 800 || sheets.length)) composing = true;
     compOn = composing;
@@ -1213,9 +1263,152 @@
     });
   }
 
+  // ---------- 电脑版：翻译条一直在输入框上方，放在聊天里面，不盖住任何东西 ----------
+  function deskCompose(box, footer) {
+    if (!box || !footer) {
+      if (compEl) compEl.remove();
+      return;
+    }
+    ensureCompose();
+    if (compEl.nextSibling !== footer) footer.parentNode.insertBefore(compEl, footer);
+    compEl.hidden = false;
+    refreshCinfo(false);
+    paintBars();
+  }
+
+  // ---------- 电脑版：右边的工具栏和侧面板 ----------
+  var RAIL = [["work", "工作台", "work"], ["quick", "常用语", "bolt"], ["fx", "汇率", "fx"], ["doc", "单证", "doc"], null,
+    ["calls", "通话", "phone"], ["tr", "翻译", "globe"], ["set", "设置", "gear"]];
+  var RAIL_W = 68, PANEL_W = 364, railEl = null;
+  function railClick(k) {
+    if (k === "work") { if (page === "work") go("chats"); else go("work"); }
+    else if (k === "tr") { if (page === "me") go("chats"); else go("me", "tr"); }
+    else if (k === "quick") sheetQuick(false);
+    else if (k === "fx") sheetFx();
+    else if (k === "doc") openDocs();
+    else if (k === "calls") N.openCalls();
+    else if (k === "set") N.openSettings();
+  }
+  function ensureRail() {
+    if (railEl && railEl.isConnected) return;
+    railEl = el("nav", "wsh-rail");
+    railEl.appendChild(el("span", "wsh-logo"));
+    RAIL.forEach(function (t) {
+      if (!t) return railEl.appendChild(el("span", "wsh-rail-gap"));
+      var b = btn("wsh-rail-b", "", function () { railClick(t[0]); });
+      b.dataset.p = t[0];
+      b.append(icon(t[2], 22), el("span", "", t[1]), el("i", "wsh-badge"));
+      railEl.appendChild(b);
+    });
+    document.body.appendChild(railEl);
+    syncRail();
+  }
+  function syncRail() {
+    if (!railEl) return;
+    var cur = page === "work" ? "work" : page === "me" ? "tr" : "";
+    Array.prototype.forEach.call(railEl.querySelectorAll(".wsh-rail-b"), function (b) {
+      b.classList.toggle("on", b.dataset.p === cur);
+      var i = b.querySelector(".wsh-badge"), n = b.dataset.p === "work" ? dueCount() : 0, t = n > 99 ? "99+" : n ? String(n) : "";
+      if (i.textContent !== t) i.textContent = t;
+    });
+  }
+  // 给工具栏和侧面板让出位置：网页整体变窄。窗口太窄时侧面板改成浮在上面
+  function layoutDesk() {
+    var app = document.getElementById("app") || document.getElementById("side") || document.querySelector('body > div[id^="mount"]');
+    while (app && app.parentElement && app.parentElement !== document.body) app = app.parentElement;
+    if (app && app.parentElement === document.body && !app.hasAttribute("data-wsh-root")) app.setAttribute("data-wsh-root", "1");
+    var open = !!pageEl, push = open && window.innerWidth - RAIL_W - PANEL_W >= 760;
+    var side = (RAIL_W + (push ? PANEL_W : 0)) + "px";
+    if (html.style.getPropertyValue("--wsh-side") !== side) html.style.setProperty("--wsh-side", side);
+    html.classList.toggle("wsh-panel-over", open && !push);
+  }
+  // 聊天列表：名字后面显示国家和当地时间，跟进中的客户带阶段标签
+  var rowsAsked = 0;
+  function normName(x) { return String(x || "").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\u00a0]/g, " ").replace(/\s+/g, " ").trim().toLowerCase(); }
+  function deskRows() {
+    if (Date.now() - rowsAsked > (chatList.length ? 30000 : 4000)) {
+      rowsAsked = Date.now();
+      window.postMessage({ __wat: "chats-req", reqId: rowsAsked }, "*");
+    }
+    var pane = document.getElementById("pane-side");
+    if (!pane) return;
+    var byName = {};
+    chatList.forEach(function (c) { byName[normName(c.title)] = c.pn; });
+    var seen = new Set();
+    Array.prototype.forEach.call(pane.querySelectorAll('[role="row"], [role="listitem"]'), function (row) {
+      if (seen.has(row)) return;
+      seen.add(row);
+      var s = row.querySelector("span[title]") || row.querySelector('span[dir="auto"]');
+      var holder = s && s.parentElement;
+      if (!holder) return;
+      var pn = byName[normName(s.getAttribute("title") || s.textContent)];
+      var cc = pn ? watTzCode(pn) : "", t = cc ? watLocalTime(cc) : null;
+      var meta = holder.querySelector(":scope > .wat-row-meta");
+      if (!t) { if (meta) meta.remove(); return; }
+      if (!meta) { meta = el("span", "wat-row-meta"); holder.appendChild(meta); }
+      var text = t.country + " " + t.time;
+      if (meta.dataset.pn !== pn) meta.dataset.pn = pn;
+      if (meta.textContent !== text) meta.textContent = text;
+      meta.classList.toggle("wat-night", !!t.night);
+    });
+  }
+  function deskTick() {
+    if (!document.body) return;
+    ensureRail();
+    layoutDesk();
+    composeBar(!!document.getElementById("main"));
+    if (ticks++ % 4 === 0) { deskRows(); rowTags(); syncRail(); }
+  }
+  if (DESK) {
+    // Esc 先关我们的弹窗和侧面板，别让网页把聊天关掉
+    window.addEventListener("keydown", function (e) {
+      if (e.key !== "Escape") return;
+      if (sheets.length) sheets[sheets.length - 1].close();
+      else if (pageEl && pageEl.contains(e.target)) go("chats");
+      else return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+    window.addEventListener("resize", function () { if (document.body) layoutDesk(); });
+  }
+
+  // ---------- WhatsApp 自己的整页（设置、个人主页、推广…）盖在聊天列表上 ----------
+  function waPage() {
+    var side = document.getElementById("side");
+    if (!side) return null;
+    var hit = document.elementFromPoint(window.innerWidth / 2, window.innerHeight * 0.45);
+    if (!hit || hit === document.body || hit === document.documentElement || side.contains(hit) || hit.contains(side)) return null;
+    if (hit.closest(".wsh-tabs, .wsh-page, .wsh-mask, .wsh-offline, .wat-banner, .wat-widget, .wat-sheet-mask")) return null;
+    var box = hit;
+    while (box.parentElement && box.parentElement !== document.body && !box.parentElement.contains(side)) box = box.parentElement;
+    // 空的浮层（什么都没打开时 WhatsApp 也留着一层）不算一页
+    if (!box.textContent.trim() && !box.querySelector("img, svg, canvas, video, input")) return null;
+    return { hit: hit, box: box };
+  }
+  // 这一页自己左上角有没有「返回 / 关闭」
+  function pageHasBack() {
+    var list = document.querySelectorAll('[aria-label="返回"], [aria-label="关闭"], [aria-label="Back"], [aria-label="Close"], [data-icon^="back"], [data-icon="x"], [data-icon="x-refreshed"], [data-icon="x-alt"]');
+    for (var i = 0; i < list.length; i++) {
+      var r = list[i].getBoundingClientRect();
+      if (!r.width || r.top > 130 || r.left > 90 || r.left < 0) continue;
+      var h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (h && (list[i].contains(h) || h.contains(list[i]))) return true;
+    }
+    return false;
+  }
+  // 没有返回键的页（设置首页）保留底部标签，滚动区底下多留一条，最后一行不被盖住
+  function roomForTabs(hit) {
+    for (var n = hit; n && n !== document.body; n = n.parentElement) {
+      if (!/auto|scroll/.test(getComputedStyle(n).overflowY) || n.clientHeight < window.innerHeight * 0.6) continue;
+      n.setAttribute("data-wsh-room", "1");
+      return;
+    }
+  }
+
   // ---------- 定时对齐界面 ----------
   var maxH = window.innerHeight, lastW = window.innerWidth, ticks = 0;
   function tick() {
+    if (DESK) return deskTick();
     if (!document.body) return;
     if (window.innerWidth !== lastW) { lastW = window.innerWidth; maxH = 0; }
     maxH = Math.max(maxH, window.innerHeight);
@@ -1226,13 +1419,16 @@
     if (chat && page !== "chats") { page = "chats"; sub = ""; closePage(); }
     if (!pageEl) html.classList.remove("wsh-page-open", "wsh-page-new");
     if (!loggedIn && page !== "chats") { page = "chats"; closePage(); }
-    var showTabs = loggedIn && !chat && !viewer && !kb && page !== "new";
+    var wa = loggedIn && !chat && !viewer && page === "chats" ? waPage() : null;
+    if (wa && window.__watReflow && !wa.box.closest('[data-wat-pane="layer2"]')) window.__watReflow(wa.box);
+    var showTabs = loggedIn && !chat && !viewer && !kb && page !== "new" && !(wa && pageHasBack());
+    if (wa && showTabs) roomForTabs(wa.hit);
     if (loggedIn) ensureTabs();
     html.classList.toggle("wsh-tabs-on", showTabs);
     if (loggedIn) {
       brand();
       searchBox();
-      plus(showTabs && page === "chats" && !html.classList.contains("wat-layer-open") && !popupOpen());
+      plus(showTabs && page === "chats" && !wa && !html.classList.contains("wat-layer-open") && !popupOpen());
       if (++ticks % 4 === 0) { syncTabs(); rowTags(); }
     } else if (plusEl) plusEl.hidden = true;
     chatBar(chat && !viewer);
@@ -1271,7 +1467,8 @@
 
   // ---------- 单证做好了：放进当前聊天（发送前 WhatsApp 会让你预览，自己点发送） ----------
   window.__watAttach = function (name, mime, b64) {
-    if (!document.getElementById("main")) { toast("文件已存到「下载/WA单证」。打开客户聊天后，点 ➕ → 文档就能发"); return; }
+    var folder = DESK ? "「文档」里的「WA单证」" : "「下载/WA单证」";
+    if (!document.getElementById("main")) { toast("文件已存到" + folder + "。打开客户聊天后，点 ➕ → 文档就能发"); return; }
     var bin = atob(b64), u8 = new Uint8Array(bin.length);
     for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     var dt = new DataTransfer();
@@ -1289,7 +1486,7 @@
       var box = A() && A().getInput();
       if (box) box.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt }));
       setTimeout(function () {
-        if (!previewShown()) toast("没能自动带上。点 ➕ → 文档，在「下载/WA单证」里选它");
+        if (!previewShown()) toast("没能自动带上。点 ➕ → 文档，在" + folder + "里选它");
       }, 1500);
     }, 1500);
   };
@@ -1301,7 +1498,7 @@
   window.__watHdrTime = function (t, cc) {
     var wd = "";
     try { wd = new Intl.DateTimeFormat("zh-CN", { timeZone: t.tz, weekday: "short" }).format(new Date()); } catch (e) {}
-    return (FLAG[cc] ? FLAG[cc] + " " : "") + t.country + " · " + wd + " " + t.time + (t.night ? " 深夜" : "");
+    return (FLAG[cc] && !DESK ? FLAG[cc] + " " : "") + t.country + " · " + wd + " " + t.time + (t.night ? " 深夜" : "");
   };
 
   // ---------- 返回键 ----------

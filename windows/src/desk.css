@@ -1,0 +1,75 @@
+/* 电脑版专用：右边工具栏、侧面板、居中弹窗、输入框上方的翻译条。基础样式在 shell.css */
+html.wsh-desk { --wsh-side: 68px; --wsh-font: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif; }
+
+/* 网页让出右边的位置 */
+html.wsh-desk [data-wsh-root] { width: calc(100% - var(--wsh-side)) !important; }
+
+/* ---------- 右边工具栏（层级放低：图片大图、弹窗铺满屏幕时能盖过它） ---------- */
+.wsh-rail {
+  position: fixed; top: 0; bottom: 0; right: 0; width: 68px; z-index: 1; box-sizing: border-box; padding: 12px 0;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; overflow-y: auto; scrollbar-width: none;
+  background: var(--wsh-card); border-left: 1px solid var(--wsh-line); font-family: var(--wsh-font); letter-spacing: 0; user-select: none;
+}
+.wsh-rail .wsh-logo { width: 38px; height: 38px; border-radius: 11px; margin-bottom: 10px; }
+.wsh-rail-gap { flex: 1; min-height: 8px; }
+.wsh-rail button.wsh-rail-b {
+  position: relative; flex: none; width: 58px; height: 54px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  margin: 0; padding: 0; border: 0; border-radius: 14px; background: transparent; color: var(--wsh-sub); font: 600 11px/13px var(--wsh-font); cursor: pointer;
+}
+.wsh-rail button.wsh-rail-b:hover { background: var(--wsh-pill); color: var(--wsh-ink); }
+.wsh-rail button.wsh-rail-b.on { background: var(--wsh-accent-soft); color: var(--wsh-accent); }
+.wsh-rail button:focus-visible, .wsh-page button:focus-visible, .wsh-mask button:focus-visible, .wsh-compose button:focus-visible { outline: 2px solid var(--wsh-accent); outline-offset: 1px; }
+.wsh-rail .wsh-badge { top: 3px; left: auto; right: 6px; }
+
+/* ---------- 侧面板（工作台、翻译设置） ---------- */
+html.wsh-desk .wsh-page { inset: 0 68px 0 auto; width: 364px; z-index: 2; padding: 0 14px 24px; border-left: 1px solid var(--wsh-line); }
+html.wsh-desk.wsh-panel-over .wsh-page { z-index: 2300; box-shadow: -12px 0 32px rgba(16, 24, 44, 0.18); }
+html.wsh-desk .wsh-head { display: flex; align-items: center; gap: 8px; min-height: 58px; padding: 0 10px 0 16px; }
+html.wsh-desk .wsh-head h1 { flex: 1; text-align: left; font-size: 17px; }
+.wsh-head button.wsh-head-act { height: 32px; padding: 0 12px; border-radius: 16px; background: var(--wsh-accent); color: #fff; font-size: 13px; font-weight: 700; }
+.wsh-head button.wsh-head-x { width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: var(--wsh-sub); }
+.wsh-head button.wsh-head-x:hover { background: var(--wsh-pill); }
+html.wsh-desk .wsh-filters { flex-wrap: wrap; }
+html.wsh-desk .wsh-empty { padding-top: 56px; }
+
+/* ---------- 弹窗居中；客户资料从右边滑出 ---------- */
+@keyframes wsh-pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes wsh-side-in { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+html.wsh-desk .wsh-mask { align-items: center; justify-content: center; }
+html.wsh-desk .wsh-sheet { width: 440px; max-width: calc(100% - 32px); max-height: min(720px, calc(100% - 40px)); border-radius: 18px; box-shadow: 0 24px 64px rgba(10, 20, 44, 0.28); animation: wsh-pop 0.16s ease-out; }
+html.wsh-desk .wsh-sheet.wsh-tall { height: min(660px, calc(100% - 40px)); }
+html.wsh-desk .wsh-sheet .wsh-sh-head { padding-top: 10px; }
+html.wsh-desk .wsh-sheet .wsh-sh-head::before { display: none; }
+html.wsh-desk .wsh-mask.wsh-drawer { align-items: flex-end; }
+html.wsh-desk .wsh-drawer .wsh-sheet { width: 420px; max-width: 100%; height: 100%; max-height: 100%; border-radius: 0; padding-top: 0; animation: wsh-side-in 0.18s ease-out; }
+@media (prefers-reduced-motion: reduce) { html.wsh-desk .wsh-sheet, html.wsh-desk .wsh-drawer .wsh-sheet { animation: none; } }
+
+/* 鼠标移上去有反应 */
+html.wsh-desk .wsh-rows button.wsh-row:hover, html.wsh-desk .wsh-qr .wsh-qr-t:hover { background: var(--wsh-pill); }
+html.wsh-desk button.wsh-primary:hover { filter: brightness(1.07); }
+html.wsh-desk .wsh-sh-btn:hover, html.wsh-desk .wsh-textbtn:hover { color: var(--wsh-ink); }
+
+/* ---------- 输入框上方的翻译条 ---------- */
+html.wsh-desk .wsh-compose { position: static; flex: none; width: auto; z-index: auto; container-type: inline-size; user-select: none; }
+html.wsh-desk.wsh-composing #main footer { margin-top: 0 !important; }
+html.wsh-desk .wsh-comp-hint { padding: 6px 16px 0; }
+html.wsh-desk .wsh-comp-row { height: 46px; padding: 0 14px; gap: 8px; }
+html.wsh-desk .wsh-compose .wsh-comp-lang { flex: none; min-width: 0; display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px 0 13px; border-radius: 16px; }
+html.wsh-desk .wsh-comp-lang small { font-size: 12.5px; }
+html.wsh-desk .wsh-comp-lang b { max-width: 110px; }
+html.wsh-desk .wsh-compose .wsh-cb { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px 0 11px; border-radius: 16px; background: var(--wsh-pill); color: var(--wsh-ink); font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; }
+html.wsh-desk .wsh-compose .wsh-cb[hidden] { display: none; }
+html.wsh-desk .wsh-comp-tools { justify-content: flex-end; gap: 2px; min-width: 0; }
+html.wsh-desk .wsh-compose .wsh-comp-tool { flex-direction: row; gap: 6px; min-width: 32px; height: 32px; padding: 0 10px; border-radius: 16px; font-size: 12.5px; font-weight: 600; color: var(--wsh-ink); }
+html.wsh-desk .wsh-compose .wsh-comp-tool:hover, html.wsh-desk .wsh-compose .wsh-cb:hover { background: var(--wsh-accent-soft); }
+html.wsh-desk .wsh-comp-auto { flex-direction: row; gap: 8px; font-size: 12.5px; padding-left: 6px; white-space: nowrap; }
+@container (max-width: 640px) { .wsh-comp-tool > span:not(.wsh-ic), .wsh-comp-auto > span:first-child, .wsh-comp-lang small { display: none; } }
+@container (max-width: 440px) { .wsh-comp-tools { display: none !important; } }
+
+/* ---------- 聊天列表：国家、当地时间、跟进阶段 ---------- */
+html.wsh-desk #pane-side .wat-row-meta { flex: 0 1 auto; margin-left: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; font-weight: 400; color: #8696a0; }
+html.wsh-desk #pane-side .wat-row-meta.wat-night { color: #d9730d; }
+
+/* 翻译代码自带的弹出框（通话字幕、数字提醒）别被工具栏挡住 */
+html.wsh-desk .wat-widget { right: calc(var(--wsh-side) + 16px) !important; bottom: 130px !important; }
+html.wsh-desk .wat-numwarn { right: 0; bottom: 0; }

@@ -3,19 +3,31 @@ package com.wat.translator;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Base64;
 
 import androidx.webkit.ProxyConfig;
 import androidx.webkit.ProxyController;
 import androidx.webkit.WebViewFeature;
 
-import java.net.InetSocketAddress;
-import java.util.concurrent.Executor;
-import java.util.concurrent.TimeUnit;
+import org.json.JSONObject;
 
-import okhttp3.Credentials;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.Response;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.ConnectException;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import java.util.concurrent.Executor;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import javax.net.ssl.SSLException;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
 
 /** 网络代理（静态 IP）：只影响本 App 里的网页（WhatsApp），别的应用、翻译接口都不走它 */
 final class NetProxy {
@@ -74,31 +86,137 @@ final class NetProxy {
         return user(c).isEmpty() ? null : new String[] { user(c), pass(c) };
     }
 
-    /** 在后台线程调用：走代理访问一次 WhatsApp，返回给用户看的结果 */
+    /**
+     * 整串粘贴也认：地址:端口:账号:密码、账号:密码@地址:端口、socks5://…、地址:端口。
+     * 返回 {地址, 端口, 账号, 密码, 类型("socks"/"http"/"")}；账号密码为 null 表示串里没带；不是整串返回 null。
+     */
+    static String[] parse(String raw) {
+        String s = raw.replace('\uFF1A', ':').replace('\u3002', '.').replace('\uFF0E', '.').trim();
+        Matcher m = URL.matcher(s);
+        if (m.matches()) return new String[] { m.group(4), m.group(5), m.group(2), m.group(3), m.group(1).toLowerCase().startsWith("socks") ? "socks" : "http" };
+        m = AT.matcher(s);
+        if (m.matches()) return new String[] { m.group(3), m.group(4), m.group(1), m.group(2), "" };
+        m = FOUR.matcher(s);
+        if (m.matches()) return new String[] { m.group(1), m.group(2), m.group(3), m.group(4), "" };
+        m = TWO.matcher(s);
+        if (m.matches()) return new String[] { m.group(1), m.group(2), null, null, "" };
+        return null;
+    }
+
+    private static final Pattern URL = Pattern.compile("(?i)(socks5h?|socks|https?)://(?:([^:@\\s]*):([^\\s]*)@)?([^:/\\s@]+):(\\d+)/?");
+    private static final Pattern AT = Pattern.compile("([^:@\\s]+):(\\S*)@([^:\\s@]+):(\\d+)");
+    private static final Pattern FOUR = Pattern.compile("([^:\\s@/]+):(\\d+):([^:\\s]+):(\\S+)");
+    private static final Pattern TWO = Pattern.compile("([^:\\s@/]+):(\\d+)");
+
+    /** 在后台线程调用：走代理连一次 WhatsApp 并查出口 IP。返回给用户看的结果（✅ / ⚠️ / ❌ 开头） */
     static String test(Context c) {
         if (host(c).isEmpty() || port(c) == 0) return "❌ 请先填写代理地址和端口";
+        boolean socks = socks(c);
+        String h = host(c), u = user(c), pw = pass(c);
+        int p = port(c);
         try {
-            final String user = user(c), pass = pass(c);
-            if (socks(c)) {
-                SocksRelay.open(host(c), port(c), user, pass, "web.whatsapp.com", 443).close();
-                return "✅ 代理能连上 WhatsApp";
-            }
-            OkHttpClient.Builder b = new OkHttpClient.Builder()
-                .proxy(new java.net.Proxy(java.net.Proxy.Type.HTTP, new InetSocketAddress(host(c), port(c))))
-                .connectTimeout(12, TimeUnit.SECONDS)
-                .readTimeout(12, TimeUnit.SECONDS);
-            if (!user.isEmpty()) {
-                b.proxyAuthenticator((route, resp) -> resp.request().header("Proxy-Authorization") != null ? null
-                    : resp.request().newBuilder().header("Proxy-Authorization", Credentials.basic(user, pass)).build());
-            }
-            try (Response r = b.build().newCall(new Request.Builder().url("https://web.whatsapp.com/").head().build()).execute()) {
-                if (r.code() == 407) return "❌ 代理账号或密码不对";
-                return "✅ 代理能连上 WhatsApp";
-            }
+            return check(socks, h, p, u, pw);
         } catch (Exception e) {
+            // 像是类型选错了：换另一种试一下
             String m = String.valueOf(e.getMessage());
-            if (m.contains("407")) return "❌ 代理账号或密码不对";
-            return "❌ 代理连不上：" + m;
+            if (m.contains("不是") || m.contains("直接断开") || m.contains("Read timed out")) {
+                try {
+                    check(!socks, h, p, u, pw);
+                    return "⚠️ 类型选错了：上面改选 " + (socks ? "HTTP" : "SOCKS5") + "，再点一次测试";
+                } catch (Exception ignored) {}
+            }
+            return "❌ " + reason(e);
         }
+    }
+
+    private static String check(boolean socks, String h, int p, String u, String pw) throws IOException {
+        long t0 = System.nanoTime();
+        tls(tunnel(socks, h, p, u, pw, "web.whatsapp.com"), "web.whatsapp.com").close();
+        String out = "✅ 连接成功，能打开 WhatsApp（" + String.format(java.util.Locale.CHINA, "%.1f", (System.nanoTime() - t0) / 1e9) + " 秒）";
+        String ip = exitIp(socks, h, p, u, pw);
+        return out + (ip == null ? "\n出口 IP 这次没查到，不影响使用" : "\n出口 IP：" + ip);
+    }
+
+    /** 别人看到的是哪个 IP（顺带查国家）。查不到返回 null */
+    private static String exitIp(boolean socks, String h, int p, String u, String pw) {
+        try {
+            JSONObject o = new JSONObject(get(socks, h, p, u, pw, "api.country.is"));
+            String cc = o.optString("country", "");
+            String name = cc.isEmpty() ? "" : new java.util.Locale("", cc).getDisplayCountry(java.util.Locale.SIMPLIFIED_CHINESE);
+            return o.getString("ip") + (name.isEmpty() ? "" : "（" + name + "）");
+        } catch (Exception ignored) {}
+        try {
+            String ip = get(socks, h, p, u, pw, "api.ipify.org");
+            if (ip.matches("[0-9a-fA-F.:]{3,45}")) return ip;
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    /** 经代理发一个 HTTPS GET /，返回正文 */
+    private static String get(boolean socks, String h, int p, String u, String pw, String site) throws IOException {
+        try (Socket s = tls(tunnel(socks, h, p, u, pw, site), site)) {
+            OutputStream out = s.getOutputStream();
+            out.write(("GET / HTTP/1.0\r\nHost: " + site + "\r\nUser-Agent: Mozilla/5.0\r\nAccept: */*\r\nConnection: close\r\n\r\n").getBytes("US-ASCII"));
+            out.flush();
+            InputStream in = s.getInputStream();
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            byte[] buf = new byte[2048];
+            int n;
+            while (b.size() < 16384 && (n = in.read(buf)) >= 0) b.write(buf, 0, n);
+            String r = b.toString("UTF-8");
+            int i = r.indexOf("\r\n\r\n");
+            if (i < 0 || !r.startsWith("HTTP/1.") || !r.substring(8, 13).equals(" 200 ")) throw new IOException("查询失败");
+            return r.substring(i + 4).trim();
+        }
+    }
+
+    /** 打通一条到目标网站 443 端口的通道 */
+    private static Socket tunnel(boolean socks, String h, int p, String u, String pw, String site) throws IOException {
+        if (socks) return SocksRelay.open(h, p, u, pw, site, 443);
+        Socket s = new Socket();
+        try {
+            s.connect(new InetSocketAddress(h, p), 12000);
+            s.setSoTimeout(20000);
+            String auth = u.isEmpty() ? "" : "Proxy-Authorization: Basic " + Base64.encodeToString((u + ":" + pw).getBytes("UTF-8"), Base64.NO_WRAP) + "\r\n";
+            s.getOutputStream().write(("CONNECT " + site + ":443 HTTP/1.1\r\nHost: " + site + ":443\r\n" + auth + "\r\n").getBytes("UTF-8"));
+            InputStream in = s.getInputStream();
+            StringBuilder head = new StringBuilder();
+            int x;
+            while (head.length() < 16384 && head.indexOf("\r\n\r\n") < 0 && (x = in.read()) >= 0) head.append((char) x);
+            String line = head.toString().split("\r\n", 2)[0];
+            if (!line.startsWith("HTTP/")) throw new IOException("这个地址不是 HTTP 代理");
+            if (line.contains(" 407")) throw new IOException(u.isEmpty() ? "这个代理需要账号密码" : "代理账号或密码不对");
+            if (!line.contains(" 200")) throw new IOException("代理拒绝访问这个网站（" + line + "）");
+            return s;
+        } catch (IOException e) {
+            try { s.close(); } catch (IOException ignored) {}
+            throw e;
+        }
+    }
+
+    private static SSLSocket tls(Socket raw, String site) throws IOException {
+        try {
+            raw.setSoTimeout(15000);
+            SSLSocket s = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault()).createSocket(raw, site, 443, true);
+            SSLParameters sp = s.getSSLParameters();
+            sp.setEndpointIdentificationAlgorithm("HTTPS"); // 核对证书上的域名
+            s.setSSLParameters(sp);
+            s.startHandshake();
+            return s;
+        } catch (IOException e) {
+            try { raw.close(); } catch (IOException ignored) {}
+            throw e;
+        }
+    }
+
+    private static String reason(Exception e) {
+        String m = String.valueOf(e.getMessage());
+        if (m.contains("账号或密码")) return m + "（照服务商给的复制，别带空格）";
+        if (e instanceof SSLException) return "代理连上了，但打开 WhatsApp 失败（加密握手不通），换一个节点或问服务商";
+        if (e instanceof UnknownHostException) return "代理地址写错了，或手机现在没网";
+        if (e instanceof SocketTimeoutException) return "连接超时：检查地址和端口；手机 VPN 要开着（很多静态 IP 在国内直连不了）";
+        if (e instanceof ConnectException) return "连不上代理服务器：检查地址和端口；手机 VPN 要开着";
+        if (m.matches("(?s).*[\\u4e00-\\u9fa5].*")) return m;
+        return "代理连不上：" + m;
     }
 }

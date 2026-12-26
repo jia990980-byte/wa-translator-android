@@ -40,7 +40,7 @@ public class SettingsActivity extends Activity {
 
     /** 一个分组卡片：图标、标题、当前状态，点开看详细设置 */
     private static final class Group { LinearLayout card, body; TextView sub; ImageView arrow; }
-    private Group gAli, gCall, gLog, gNotify, gProxy, gNum, gHelp;
+    private Group gAli, gCall, gLog, gNotify, gProxy, gNum;
     private LinearLayout root;
 
     @Override
@@ -56,11 +56,9 @@ public class SettingsActivity extends Activity {
 
         LinearLayout scrollBody = new LinearLayout(this);
         scrollBody.setOrientation(LinearLayout.VERTICAL);
-        scrollBody.addView(hero());
-
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(14), dp(2), dp(14), dp(18));
+        root.setPadding(dp(14), dp(6), dp(14), dp(18));
         scrollBody.addView(root);
 
         // 阿里云账号
@@ -205,6 +203,19 @@ public class SettingsActivity extends Activity {
         banner.setOnClickListener(v -> { MsgNotify.channel(this); openNotifySettings(MsgNotify.CH); });
         cn.addView(banner, full(44, 8));
         cn.addView(step("!", "点「试一下提醒」，手机顶上应该弹出一条。没弹出来就点上面这个按钮，把「横幅」打开。"));
+        Button lockTest = Ui.button(this, "锁屏测试（点完马上锁屏）", false);
+        lockTest.setOnClickListener(v -> {
+            if (!bgNotify.isChecked()) {
+                Toast.makeText(this, "请先打开上面的「后台接收消息提醒」", Toast.LENGTH_LONG).show();
+                return;
+            }
+            save();
+            KeepAlive.start(this);
+            MsgNotify.lockTest(this);
+            Toast.makeText(this, "现在马上按电源键锁屏，40 秒后看锁屏上有几条", Toast.LENGTH_LONG).show();
+        });
+        cn.addView(lockTest, full(44, 10));
+        cn.addView(step("!", "40 秒后应该有 ①② 两条。一条都没有：手机拦了通知或关了 App，做上面 ① ②。只有 ①：网页在后台被暂停。② 写着「断开」：锁屏时 VPN 断了。"));
 
         // 网络代理（静态 IP）
         gProxy = group(R.drawable.ic_globe, Ui.GRAPE, "静态 IP（代理）", true);
@@ -231,12 +242,12 @@ public class SettingsActivity extends Activity {
         proxyPass.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
         cp.addView(proxyPass);
         Button testProxy = Ui.button(this, "保存并测试代理", false);
-        testProxy.setOnClickListener(v -> { save(); runProxyTest(); refresh(); });
+        testProxy.setOnClickListener(v -> { splitProxy(); save(); runProxyTest(); refresh(); });
         cp.addView(testProxy, full(44, 14));
         proxyOut = text(NetProxy.supported() ? "" : "这台手机的网页组件不支持代理设置", 13, SUB);
         proxyOut.setPadding(0, dp(8), 0, 0);
         cp.addView(proxyOut);
-        cp.addView(step("!", "静态 IP 要向代理服务商购买。通话的声音画面一般不走代理；手机上的官方 WhatsApp 不受影响。"));
+        cp.addView(step("!", "先开手机 VPN，再点测试：看到 ✅ 和出口 IP 才算连上，出口 IP 要和服务商给你的静态 IP 一样。地址框可以直接粘贴整串（地址:端口:账号:密码）。通话的声音画面一般不走代理。"));
 
         // 检查数字和价格：卡片右边直接开关
         gNum = group(R.drawable.ic_sliders, Ui.SLATE, "检查数字和价格", false);
@@ -247,15 +258,6 @@ public class SettingsActivity extends Activity {
         numCheck = num;
         numHead.addView(num);
         numHead.setOnClickListener(v -> num.toggle());
-
-        // 怎么用
-        gHelp = group(R.drawable.ic_help, Ui.JADE2, "怎么用", true);
-        LinearLayout c4 = gHelp.body;
-        c4.addView(step("1", "登录：在登录页输入你的手机号，App 会显示 8 位关联码。在手机 WhatsApp 里打开 设置 → 已关联的设备 → 关联新设备 → 改用电话号码关联，输入这 8 位码。也可以扫二维码。"));
-        c4.addView(step("2", "收消息：客户的消息下面自动显示中文。"));
-        c4.addView(step("3", "发消息：打中文点发送，会先翻成客户的语言再发出去。"));
-        c4.addView(step("4", "语音消息点「转文字」。"));
-        c4.addView(step("!", "这个 App 算一台「已关联的设备」，和电脑上的 WhatsApp 可以同时在线（最多 4 台）。"));
 
         ScrollView sv = new ScrollView(this);
         sv.addView(scrollBody);
@@ -292,36 +294,6 @@ public class SettingsActivity extends Activity {
             try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=" + pkg))); }
             catch (Exception ignored) { android.widget.Toast.makeText(this, "打不开应用商店", android.widget.Toast.LENGTH_SHORT).show(); }
         }
-    }
-
-    /** 顶部：两句对话，一眼看出这个 App 干什么 */
-    private View hero() {
-        LinearLayout h = new LinearLayout(this);
-        h.setOrientation(LinearLayout.VERTICAL);
-        h.setBackground(Ui.round(this, android.graphics.Color.WHITE, 20));
-        TextView c = text("مرحبا، كم سعر الحقيبة؟", 15, INK);
-        c.setBackground(Ui.corners(this, Ui.FIELD, 18, 18, 18, 5));
-        c.setPadding(dp(14), dp(8), dp(14), dp(8));
-        LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        cl.gravity = Gravity.START;
-        h.addView(c, cl);
-        TextView m = text("你好，这个箱子多少钱？", 15, android.graphics.Color.WHITE);
-        m.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        m.setBackground(Ui.corners(this, Ui.JADE, 18, 18, 5, 18));
-        m.setPadding(dp(14), dp(8), dp(14), dp(8));
-        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        ml.gravity = Gravity.END;
-        ml.topMargin = dp(6);
-        h.addView(m, ml);
-        TextView cap = text("客户说他的话，你看到的是中文", 12.5f, SUB);
-        cap.setPadding(0, dp(12), 0, 0);
-        h.addView(cap);
-        h.setPadding(dp(16), dp(16), dp(16), dp(14));
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.addView(h, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        wrap.setPadding(dp(14), dp(12), dp(14), 0);
-        return wrap;
     }
 
     private Group group(int icon, int color, String title, boolean foldable) {
@@ -422,7 +394,6 @@ public class SettingsActivity extends Activity {
         gProxy.sub.setText(proxyOn.isChecked() && proxyHost.getText().length() > 0
             ? "使用中：" + proxyHost.getText() : (proxyOn.isChecked() ? "已打开，还没填地址" : "没有使用"));
         gNum.sub.setText("翻译后对不上会提醒你");
-        gHelp.sub.setText("第一次用时看一下");
     }
 
     @Override
@@ -471,12 +442,27 @@ public class SettingsActivity extends Activity {
             String r = NetProxy.test(getApplicationContext());
             runOnUiThread(() -> {
                 proxyOut.setText(r);
-                proxyOut.setTextColor(r.startsWith("✅") ? Ui.OK : Ui.BAD);
+                proxyOut.setTextColor(r.startsWith("✅") ? Ui.OK : r.startsWith("⚠") ? Ui.WARN : Ui.BAD);
             });
         });
     }
 
+    /** 地址框里贴的是整串时，拆到各个框里 */
+    private void splitProxy() {
+        String[] p = NetProxy.parse(proxyHost.getText().toString());
+        if (p == null) {
+            proxyHost.setText(proxyHost.getText().toString().replace('\u3002', '.').trim());
+            return;
+        }
+        proxyHost.setText(p[0]);
+        proxyPort.setText(p[1]);
+        if (p[2] != null) proxyUser.setText(p[2]);
+        if (p[3] != null) proxyPass.setText(p[3]);
+        if (!p[4].isEmpty()) proxyType.check("socks".equals(p[4]) ? 32 : 31);
+    }
+
     private void save() {
+        if (proxyHost != null && proxyHost.getText().toString().contains(":")) splitProxy();
         if (bgNotify != null && !bgNotify.isChecked()) KeepAlive.stop(this);
         Prefs.sp(this).edit()
             .putString("aliKey", key.getText().toString().trim())

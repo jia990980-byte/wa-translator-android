@@ -158,6 +158,19 @@
     post({ __wat: "chats-info", reqId: e.data.reqId, list });
   });
 
+  // 电脑版：从工作台打开某个客户的聊天（只是切换到那个聊天，不发任何消息）
+  window.addEventListener("message", (e) => {
+    if (e.source !== window || !e.data || e.data.__wat !== "open-chat") return;
+    try {
+      const { ChatCollection } = window.require("WAWebChatCollection");
+      const models = (ChatCollection.getModelsArray && ChatCollection.getModelsArray()) || [];
+      const chat = (e.data.chat && ChatCollection.get(e.data.chat)) || models.find((c) => e.data.pn && chatPn(c) === e.data.pn);
+      if (!chat) return post({ __wat: "open-chat-failed" });
+      const Cmd = window.require("WAWebCmd").Cmd;
+      (Cmd.openChatBottom || Cmd.openChatAt).call(Cmd, { chat });
+    } catch (_) { post({ __wat: "open-chat-failed" }); }
+  });
+
   // ---------- 语音消息：读取音频（和点“下载”按钮一样，不会给对方发“已播放”） ----------
   async function toBlob(ob) {
     if (!ob) return null;

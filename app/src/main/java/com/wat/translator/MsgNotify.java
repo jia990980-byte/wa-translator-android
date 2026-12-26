@@ -10,6 +10,8 @@ import android.media.AudioManager;
 import android.media.Ringtone;
 import android.media.RingtoneManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -145,7 +147,8 @@ final class MsgNotify {
         String shown = zh != null ? zh : orig;
         String big = zh != null ? zh + "\n\n原文：" + orig : orig;
         Notification.Builder nb = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, fg ? CH_QUIET : CH) : new Notification.Builder(c);
-        nb.setSmallIcon(android.R.drawable.stat_notify_chat)
+        nb.setSmallIcon(R.drawable.ic_stat)
+            .setColor(0xFF2B6CF0)
             .setContentTitle(title)
             .setContentText(shown)
             .setStyle(new Notification.BigTextStyle().bigText(big))
@@ -157,6 +160,32 @@ final class MsgNotify {
         try {
             ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).notify(id, nb.build());
         } catch (Exception ignored) {} // 没有通知权限
+    }
+
+    // ---------- 锁屏测试：点完锁屏，40 秒后应该有两条 ① ②，少哪条就知道卡在哪 ----------
+    private static final long TEST_DELAY = 30_000;
+
+    static void lockTest(Context c) {
+        final Context app = c.getApplicationContext();
+        read(app, "锁屏测试 ①");
+        read(app, "锁屏测试 ②");
+        Prefs.sp(app).edit().putLong("lockTestAt", System.currentTimeMillis() + TEST_DELAY).apply();
+        // ① 由 App 本身发：说明手机没把 App 关掉、通知能上锁屏
+        new Handler(Looper.getMainLooper()).postDelayed(
+            () -> incoming(app, "test", 0, null, "锁屏测试 ①", "App 在后台还活着", null), TEST_DELAY);
+    }
+
+    /** ② 由网页的定时报到触发：说明网页在后台还在跑、和 WhatsApp 连着没有 */
+    static void lockTestBeat(Context c, String socket) {
+        long at = Prefs.sp(c).getLong("lockTestAt", 0), now = System.currentTimeMillis();
+        if (at == 0 || now < at) return;
+        Prefs.sp(c).edit().remove("lockTestAt").apply();
+        if (now - at > 30 * 60_000) return;
+        String body;
+        if (now - at > 25_000) body = "网页在后台被手机暂停了，晚了 " + (now - at) / 1000 + " 秒才醒";
+        else if ("CONNECTED".equals(socket)) body = "网页在后台正常，和 WhatsApp 连着";
+        else body = "网页在跑，但和 WhatsApp 断开了（检查 VPN）";
+        incoming(c, "test", 0, null, "锁屏测试 ②", body, null);
     }
 
     /** 那个聊天已经看过了：撤掉提醒 */

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 通知栏小图标：应用图标的单色版（A + 文 两个气泡）。系统只用它的轮廓 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M5,1.5 H11.5 C13.4,1.5 14.5,2.6 14.5,4.5 V8 H11 C9.1,8 8,9.1 8,11 V14.5 H5 C3,14.5 1.5,13 1.5,11 V5 C1.5,3 3,1.5 5,1.5 Z M5,4 L3,11.6 H4.5 L4.9,10 H6.7 L7.1,11.6 H8 V8.4 L6.8,4 Z M5.8,6.2 L5.2,8.6 H6.4 Z"/>
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M12.5,9.5 H19 C21,9.5 22.5,11 22.5,13 V22.5 H12.5 C10.6,22.5 9.5,21.4 9.5,19.5 V12.5 C9.5,10.6 10.6,9.5 12.5,9.5 Z M15.3,11.4 H16.7 V13.3 H15.3 Z M11.8,13.3 H20.2 V14.7 H11.8 Z M12.7,15.9 L13.8,14.9 L16,17 L18.2,14.9 L19.3,15.9 L17.1,18.1 L19.7,20.5 L18.6,21.5 L16,19.1 L13.4,21.5 L12.3,20.5 L14.9,18.1 Z"/>
+</vector>

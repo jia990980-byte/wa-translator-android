@@ -134,7 +134,7 @@ public class InterpService extends Service {
         MsgNotify.channel(c);
         PendingIntent pi = PendingIntent.getActivity(c, 3, new Intent(c, CallsActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, MsgNotify.CH) : new Notification.Builder(c);
-        b.setSmallIcon(android.R.drawable.ic_menu_agenda)
+        b.setSmallIcon(R.drawable.ic_stat).setColor(0xFF2B6CF0)
             .setContentTitle("通话总结已生成")
             .setContentText(text)
             .setStyle(new Notification.BigTextStyle().bigText(text))
@@ -173,7 +173,7 @@ public class InterpService extends Service {
         }
         PendingIntent pi = PendingIntent.getService(this, 1, new Intent(this, InterpService.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
-        b.setSmallIcon(android.R.drawable.ic_btn_speak_now)
+        b.setSmallIcon(R.drawable.ic_stat).setColor(0xFF2B6CF0)
             .setContentTitle("通话同传进行中")
             .setContentText("挂断电话会自动停止")
             .setOngoing(true)
