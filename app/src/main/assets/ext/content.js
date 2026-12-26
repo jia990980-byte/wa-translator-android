@@ -350,12 +350,34 @@
     slot.appendChild(b);
   }
 
+  // ---------- 因为连不上而没翻出来的消息：过一会儿自动再翻，网络一恢复马上翻 ----------
+  const failed = new Map(); // 显示位置 → 原文
+  const RETRY_WAIT = [5000, 15000, 45000, 90000, 180000];
+  let retryTimer = 0, retryStep = 0;
+  function queueRetry(slot, text) {
+    failed.set(slot, text);
+    if (!retryTimer && retryStep < 12) retryTimer = setTimeout(retryFailed, RETRY_WAIT[Math.min(retryStep, RETRY_WAIT.length - 1)]);
+  }
+  function retryFailed() {
+    clearTimeout(retryTimer);
+    retryTimer = 0;
+    retryStep++;
+    const list = [...failed];
+    failed.clear();
+    for (const [slot, text] of list) if (slot.isConnected && slot.dataset.src === text) doTranslate(slot, text, false);
+  }
+  window.addEventListener("online", () => { retryStep = 0; retryFailed(); });
+
   async function doTranslate(slot, text, manual) {
+    failed.delete(slot);
     slot.classList.remove("wat-hidden");
     slot.replaceChildren(el("span", "wat-loading", "翻译中…"));
     try {
       const r = await translate(text, settings.incomingLang);
       const t = (r.translated || "").trim();
+      // 这条通了：说明网络好了，之前没翻出来的接着翻
+      retryStep = 0;
+      if (failed.size) setTimeout(retryFailed, 300);
       if (!t || sameLang(r.detected, settings.incomingLang) || norm(t) === norm(text)) {
         if (manual) slot.replaceChildren(el("span", "wat-note", "（已经是目标语言）"));
         else { slot.replaceChildren(); slot.classList.add("wat-hidden"); }
@@ -370,8 +392,10 @@
       slot.replaceChildren(d);
     } catch (e) {
       const retry = el("button", "wat-btn", "重试");
-      retry.addEventListener("click", (ev) => { ev.stopPropagation(); doTranslate(slot, text, true); });
-      slot.replaceChildren(el("span", "wat-error", "翻译失败：" + e.message + " "), retry);
+      retry.addEventListener("click", (ev) => { ev.stopPropagation(); retryStep = 0; doTranslate(slot, text, true); });
+      const net = /连不上阿里云|没有收到响应|message (port|channel) closed/i.test(e.message);
+      slot.replaceChildren(el("span", "wat-error", "翻译失败：" + e.message + (net ? "。会自动再试 " : " ")), retry);
+      if (net) queueRetry(slot, text);
     }
   }
 

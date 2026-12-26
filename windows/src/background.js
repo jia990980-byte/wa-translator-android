@@ -25,7 +25,18 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg && msg.type === "ali-ws-url") {
     aliWsSetup()
-      .then((url) => sendResponse({ ok: true, url }))
+      .then((urls) => sendResponse({ ok: true, url: urls[0], urls }))
+      .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
+  if (msg && msg.type === "ali-good") {
+    if (/\.aliyuncs\.com$/.test(msg.host || "")) remember(msg.host);
+    sendResponse({ ok: true });
+    return;
+  }
+  if (msg && msg.type === "ali-diag") {
+    aliDiag()
+      .then((list) => sendResponse({ ok: true, list }))
       .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
     return true;
   }
@@ -132,26 +143,7 @@ async function aliAnswer(offerSdp, modelOverride) {
 // 页面通过 chrome.runtime.connect({name:"ali-ws"}) 连到这里；这里连阿里云的 WebSocket。
 // WebSocket 不能自己加请求头，所以用 declarativeNetRequest 给连接加上 Authorization（Key 只在扩展里）。
 // =====================================================================
-const WS_RULE_ID = 9001;
-
-// 扩展后台（service worker）自己开的 WebSocket 加不上请求头，所以连接放在一个隐藏的扩展页面（offscreen）里
-let offscreenCreating = null;
-async function ensureOffscreen() {
-  const url = chrome.runtime.getURL("offscreen.html");
-  if (chrome.runtime.getContexts) {
-    const ctx = await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"], documentUrls: [url] });
-    if (ctx.length) return;
-  }
-  if (!offscreenCreating) {
-    offscreenCreating = chrome.offscreen.createDocument({
-      url: "offscreen.html",
-      reasons: ["WEB_RTC"],
-      justification: "通话时和阿里云保持实时同传连接"
-    }).catch((e) => { if (!/single offscreen|already/i.test(String(e && e.message))) throw e; })
-      .finally(() => { offscreenCreating = null; });
-  }
-  await offscreenCreating;
-}
+const WS_RULE_ID = 9001; // 9001、9002：两个地址各一条
 
 async function aliWsSetup() {
   const s = await chrome.storage.local.get({
@@ -164,19 +156,105 @@ async function aliWsSetup() {
   if (/[\r\n]/.test(key)) throw new Error("API Key 格式不对");
   const region = s.aliRegion === "ap-southeast-1" ? "ap-southeast-1" : "cn-beijing";
   const model = /^qwen[a-z0-9.\-]*livetranslate[a-z0-9.\-]*$/i.test(s.aliModel || "") ? s.aliModel : "qwen3.8-livetranslate-flash-realtime";
-  const host = ws + "." + region + ".maas.aliyuncs.com";
-  const rule = {
-    id: WS_RULE_ID,
+  const hosts = aliHosts(ws, region);
+  const rules = hosts.map((host, i) => ({
+    id: WS_RULE_ID + i,
     priority: 1,
     action: { type: "modifyHeaders", requestHeaders: [{ header: "Authorization", operation: "set", value: "Bearer " + key }] },
     condition: { urlFilter: "||" + host + "/api-ws/", resourceTypes: ["websocket"] }
-  };
+  }));
   // 规则已经一样就不再改动（两路同时连接时，改规则的瞬间另一路可能没带上 Key）
-  const existing = (await chrome.declarativeNetRequest.getSessionRules()).find((r) => r.id === WS_RULE_ID);
-  if (!existing || JSON.stringify(existing.action) !== JSON.stringify(rule.action) || existing.condition.urlFilter !== rule.condition.urlFilter) {
-    await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [WS_RULE_ID], addRules: [rule] });
+  const existing = await chrome.declarativeNetRequest.getSessionRules();
+  const same = rules.every((rule) => existing.some((r) => r.id === rule.id && r.condition.urlFilter === rule.condition.urlFilter
+    && JSON.stringify(r.action) === JSON.stringify(rule.action)));
+  if (!same) await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: rules.map((r) => r.id), addRules: rules });
+  return (await inOrder(hosts)).map((host) => "wss://" + host + "/api-ws/v1/realtime?model=" + encodeURIComponent(model));
+}
+
+// =====================================================================
+// 连阿里云：超时、自动重试、备用地址。
+// 两个地址都是阿里云官方的，同一个 Key 都能用：业务空间专属地址、百炼通用地址（dashscope）。
+// 哪个通就记住哪个，下次先走它。
+// =====================================================================
+function aliHosts(ws, region) {
+  return region === "ap-southeast-1"
+    ? [ws + ".ap-southeast-1.maas.aliyuncs.com", "dashscope-intl.aliyuncs.com"]
+    : [ws + ".cn-beijing.maas.aliyuncs.com", "dashscope.aliyuncs.com"];
+}
+
+let goodHost = "";
+let goodLoaded = null;
+async function inOrder(hosts) {
+  goodLoaded = goodLoaded || chrome.storage.local.get({ aliGoodHost: "" }).then((s) => { goodHost = goodHost || s.aliGoodHost; }, () => {});
+  await goodLoaded;
+  return hosts.includes(goodHost) ? [goodHost, ...hosts.filter((h) => h !== goodHost)] : hosts;
+}
+function remember(host) {
+  if (goodHost === host) return;
+  goodHost = host;
+  chrome.storage.local.set({ aliGoodHost: host });
+}
+
+// 发一次请求，limit 毫秒内没回完就放弃。连不上时抛“超时”或“网络不通”
+async function aliTry(host, key, body, limit) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), limit);
+  try {
+    const res = await fetch("https://" + host + "/compatible-mode/v1/chat/completions", {
+      method: "POST",
+      headers: { "Authorization": "Bearer " + key, "Content-Type": "application/json" },
+      body,
+      signal: ctl.signal
+    });
+    let data = null;
+    try { data = await res.json(); } catch (e) { if (ctl.signal.aborted) throw e; }
+    return { status: res.status, ok: res.ok, data };
+  } catch (_) {
+    throw new Error(ctl.signal.aborted ? "超时" : "网络不通");
+  } finally {
+    clearTimeout(timer);
   }
-  return "wss://" + host + "/api-ws/v1/realtime?model=" + encodeURIComponent(model);
+}
+
+// 先走上次通的地址，不行换另一个，还不行等一下再来一次
+async function aliPost(c, body, limits) {
+  const hosts = await inOrder(c.hosts);
+  const plan = [hosts[0], hosts[1], hosts[0]];
+  const denied = (r) => [401, 403, 404].includes(r.status);
+  let why = "", reply = null;
+  for (let i = 0; i < plan.length; i++) {
+    if (i === 2) await new Promise((r) => setTimeout(r, 1200));
+    let r;
+    try { r = await aliTry(plan[i], c.key, body, limits[i]); } catch (e) { why = e.message; continue; }
+    if (r.ok) { remember(plan[i]); return r; }
+    // 服务器忙、限流：接着试。Key 或地址类的错：换另一个地址试一次，两个都不认就照第一个的说法报
+    if (r.status >= 500 || r.status === 429) reply = reply || r;
+    else if (denied(r)) { if (reply && denied(reply)) return reply; reply = reply || r; }
+    else return r;
+  }
+  if (reply) return reply;
+  throw new Error("连不上阿里云（" + why + "，两个地址都试过了）。开着 VPN 的话换成“规则模式”，让阿里云直连");
+}
+
+// 测试连接：两个地址各试一次，告诉用户哪个通、要几秒
+async function aliDiag() {
+  const c = await aliConfig();
+  const body = JSON.stringify({ model: c.model, messages: [{ role: "user", content: "Good morning" }], translation_options: { source_lang: "English", target_lang: "Chinese" } });
+  const list = await Promise.all(c.hosts.map(async (host, i) => {
+    const name = i === 0 ? "专属地址" : "通用地址";
+    const t0 = Date.now();
+    try {
+      const r = await aliTry(host, c.key, body, 12000);
+      if (r.ok) return { name, host, ok: true, ms: Date.now() - t0 };
+      const er = (r.data && (r.data.error || r.data)) || {};
+      return { name, host, ok: false, error: "阿里云返回 " + r.status + (er.message || er.code ? "（" + String(er.message || er.code).slice(0, 80) + "）" : "") };
+    } catch (e) {
+      return { name, host, ok: false, error: e.message };
+    }
+  }));
+  const best = list.filter((x) => x.ok).sort((a, b) => a.ms - b.ms)[0];
+  if (best) remember(best.host);
+  return list;
 }
 
 // =====================================================================
@@ -191,24 +269,14 @@ async function aliConfig() {
   if (!/^[a-z0-9-]{3,64}$/.test(ws)) throw new Error("请先在「设置」里填写业务空间 ID");
   const region = s.aliRegion === "ap-southeast-1" ? "ap-southeast-1" : "cn-beijing";
   const model = ["qwen-mt-flash", "qwen-mt-plus"].includes(s.mtModel) ? s.mtModel : "qwen-mt-flash";
-  return { key, model, base: "https://" + ws + "." + region + ".maas.aliyuncs.com/compatible-mode/v1" };
+  return { key, model, hosts: aliHosts(ws, region) };
 }
 
-async function aliChat(body) {
+async function aliChat(body, limits) {
   const c = await aliConfig();
   if (!body.model) body.model = c.model;
-  let res;
-  try {
-    res = await fetch(c.base + "/chat/completions", {
-      method: "POST",
-      headers: { "Authorization": "Bearer " + c.key, "Content-Type": "application/json" },
-      body: JSON.stringify(body)
-    });
-  } catch (e) {
-    throw new Error("连不上阿里云，请检查网络");
-  }
-  let data = null;
-  try { data = await res.json(); } catch (_) {}
+  const res = await aliPost(c, JSON.stringify(body), limits || [8000, 10000, 15000]);
+  const data = res.data;
   if (!res.ok) {
     const er = (data && (data.error || data)) || {};
     const detail = er.message || er.code || "";
@@ -398,7 +466,7 @@ async function detect(text) {
     });
     const m = out.toLowerCase().match(/[a-z]{2}/);
     if (m && DETECT_CODES.has(m[0])) code = m[0];
-  } catch (_) {}
+  } catch (_) { return ""; }
   if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
   cache.set(key, code);
   if (code) storePut(key, code);
@@ -424,7 +492,7 @@ async function summarizeCall(id) {
       { role: "system", content: "你是外贸业务助理。下面是一次 WhatsApp 语音通话的双语记录：“我”是中国卖家，“客户”是外国买家；语音识别可能有错字，请按意思理解。只输出一个 JSON 对象，不要别的文字，字段都用简体中文：{\"need\":\"客户要什么（产品、规格、颜色、款式等）\",\"qty\":\"数量\",\"price\":\"谈到的价格（双方的报价都写上，带币种）\",\"todo\":\"我接下来要做的事\",\"other\":\"其他重要信息（交期、付款、运输等）\"}。没提到的写“未提到”。" },
       { role: "user", content: (rec.country ? "客户国家：" + rec.country + "\n" : "") + transcript }
     ]
-    });
+    }, [60000, 60000, 60000]);
   } catch (e) {
     const fresh = await chrome.storage.local.get({ callLogs: [] });
     const list = fresh.callLogs || [];
@@ -457,22 +525,12 @@ async function aliAsr(b64, mime) {
   const type = /^audio\/[a-z0-9.+-]+$/i.test(mime || "") ? mime.split(";")[0] : "audio/ogg";
   if (!b64) throw new Error("没有拿到语音");
   if (b64.length > 13000000) throw new Error("语音太长（超过 10MB）");
-  let res;
-  try {
-    res = await fetch(c.base + "/chat/completions", {
-      method: "POST",
-      headers: { "Authorization": "Bearer " + c.key, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "qwen3-asr-flash",
-        stream: false,
-        messages: [{ role: "user", content: [{ type: "input_audio", input_audio: { data: "data:" + type + ";base64," + b64 } }] }]
-      })
-    });
-  } catch (_) {
-    throw new Error("连不上阿里云，请检查网络");
-  }
-  let data = null;
-  try { data = await res.json(); } catch (_) {}
+  const res = await aliPost(c, JSON.stringify({
+    model: "qwen3-asr-flash",
+    stream: false,
+    messages: [{ role: "user", content: [{ type: "input_audio", input_audio: { data: "data:" + type + ";base64," + b64 } }] }]
+  }), [28000, 28000, 28000]);
+  const data = res.data;
   if (!res.ok) {
     const er = (data && (data.error || data)) || {};
     const detail = er.message || er.code || "";

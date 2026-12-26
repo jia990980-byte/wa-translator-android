@@ -36,51 +36,74 @@ chrome.runtime.onConnect.addListener((port) => {
     return true;
   };
 
+  // 一个地址连不上（或 7 秒没反应）就换另一个
+  const connect = (urls, i) => {
+    let ws;
+    try { ws = new WebSocket(urls[i]); } catch (e) { toPage({ t: "error", error: "连不上阿里云：" + e.message }); return; }
+    sock = ws;
+    let opened = false, moved = false;
+    const other = () => {
+      if (opened || moved || closed || finishing || i + 1 >= urls.length) return false;
+      moved = true;
+      clearTimeout(openTimer);
+      try { ws.close(); } catch (_) {}
+      toPage({ t: "stage", text: "换备用地址连接阿里云" });
+      connect(urls, i + 1);
+      return true;
+    };
+    // 最后一个地址还连不上：多半是阿里云那边同时连接数已满（上一路还没释放）
+    const openTimer = setTimeout(() => {
+      if (!opened && !closed && !other()) { toPage({ t: "error", error: "阿里云没有接受新连接（网络不通，或同时连接数已满，稍后会自动重试）" }); close(); }
+    }, i + 1 < urls.length ? 7000 : 12000);
+    ws.onopen = () => {
+      opened = true;
+      clearTimeout(openTimer);
+      toPage({ t: "stage", text: "已连上，等 session.created" });
+      try { chrome.runtime.sendMessage({ type: "ali-good", host: new URL(urls[i]).hostname }); } catch (_) {}
+    };
+    ws.onclose = (e) => {
+      if (moved || other()) return;
+      clearTimeout(openTimer);
+      clearTimeout(cfgTimer);
+      if (!closed && !finishing) toPage({ t: "error", error: opened ? "和阿里云的连接断了（" + (e.code || "") + (e.reason ? " " + e.reason : "") + "）" : "连不上阿里云（网络不通，或 Key、业务空间 ID 不对）" });
+      toPage({ t: "closed" });
+      closed = true;
+    };
+    ws.onmessage = (msg) => {
+      if (ws !== sock) return;
+      let ev;
+      try { ev = JSON.parse(msg.data); } catch (_) { return; }
+      const t = ev.type;
+      if (t === "response.audio.delta") { toPage({ t: "audio", b64: ev.delta || "" }); return; }
+      if (t === "session.created") { if (attempt < 0) nextConfig(); }
+      else if (t === "session.updated") {
+        if (!live) { live = true; clearTimeout(cfgTimer); toPage({ t: "live", style: attempts[attempt] && attempts[attempt].st }); }
+      } else if (t === "error") {
+        const er = ev.error || {};
+        if (!live && attempt >= 0 && nextConfig()) return;
+        toPage({ t: "error", error: [er.code, er.message].filter(Boolean).join("：") || "阿里云返回错误" });
+        return;
+      } else if (t === "session.finished") { close(); return; }
+      // 字幕等其它事件原样转给页面（不含音频）
+      if (/transcription|transcript|response\.text/.test(t || "")) toPage({ t: "ev", ev });
+    };
+  };
+
   port.onMessage.addListener(async (m) => {
     if (!m) return;
     if (m.t === "start") {
       opts = m;
       const styles = m.style === "flat" ? ["flat", "nested"] : ["nested", "flat"];
       attempts = m.voice === "clone" ? styles.map((st) => ({ st, clone: true })).concat(styles.map((st) => ({ st, clone: false }))) : styles.map((st) => ({ st, clone: false }));
-      let url;
+      let urls;
       try {
         const r = await chrome.runtime.sendMessage({ type: "ali-ws-url" });
         if (!r || !r.ok) throw new Error((r && r.error) || "没有收到响应");
-        url = r.url;
+        urls = r.urls || [r.url];
       } catch (e) { toPage({ t: "error", error: e.message }); return; }
       if (closed) return;
       toPage({ t: "stage", text: "连接阿里云" });
-      try { sock = new WebSocket(url); } catch (e) { toPage({ t: "error", error: "连不上阿里云：" + e.message }); return; }
-      let opened = false;
-      // 12 秒还没连上：多半是阿里云那边同时连接数已满（上一路还没释放）
-      const openTimer = setTimeout(() => {
-        if (!opened && !closed) { toPage({ t: "error", error: "阿里云没有接受新连接（同时连接数可能已满，稍后会自动重试）" }); close(); }
-      }, 12000);
-      sock.onopen = () => { opened = true; clearTimeout(openTimer); toPage({ t: "stage", text: "已连上，等 session.created" }); };
-      sock.onerror = () => { if (!opened) toPage({ t: "error", error: "连不上阿里云（Key、业务空间 ID 或网络有问题）" }); };
-      sock.onclose = (e) => {
-        clearTimeout(cfgTimer);
-        if (!closed && !finishing) toPage({ t: "error", error: opened ? "和阿里云的连接断了（" + (e.code || "") + (e.reason ? " " + e.reason : "") + "）" : "阿里云拒绝连接（" + (e.code || "") + "），请检查 Key 和业务空间 ID" });
-        toPage({ t: "closed" });
-        closed = true;
-      };
-      sock.onmessage = (msg) => {
-        let ev;
-        try { ev = JSON.parse(msg.data); } catch (_) { return; }
-        const t = ev.type;
-        if (t === "response.audio.delta") { toPage({ t: "audio", b64: ev.delta || "" }); return; }
-        if (t === "session.created") { if (attempt < 0) nextConfig(); }
-        else if (t === "session.updated") {
-          if (!live) { live = true; clearTimeout(cfgTimer); toPage({ t: "live", style: attempts[attempt] && attempts[attempt].st }); }
-        } else if (t === "error") {
-          const er = ev.error || {};
-          if (!live && attempt >= 0 && nextConfig()) return;
-          toPage({ t: "error", error: [er.code, er.message].filter(Boolean).join("：") || "阿里云返回错误" });
-          return;
-        } else if (t === "session.finished") { close(); return; }
-        // 字幕等其它事件原样转给页面（不含音频）
-        if (/transcription|transcript|response\.text/.test(t || "")) toPage({ t: "ev", ev });
-      };
+      connect(urls, 0);
     } else if (m.t === "audio") {
       if (live) send({ type: "input_audio_buffer.append", audio: m.b64 });
     } else if (m.t === "stop") {

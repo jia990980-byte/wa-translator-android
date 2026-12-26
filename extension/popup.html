@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>WhatsApp 翻译助手</title>
+<style>
+  :root { --jade:#1b66f5; --jade2:#3d82ff; --mint:#e8f0fe; --paper:#f2f3f6; --ink:#14161a; --sub:#6b7280; --field:#f3f4f7; --ok:#0d8040; --bad:#d0433a; --warn:#b45309; }
+  * { box-sizing: border-box; }
+  body { width: 380px; margin: 0; padding: 10px 12px 12px; background: var(--paper); color: var(--ink); font: 14px/1.55 "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif; }
+  details { background: #fff; border-radius: 16px; margin-bottom: 8px; }
+  summary { display: flex; align-items: center; gap: 10px; padding: 11px 14px; cursor: pointer; list-style: none; user-select: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary b { flex: 1; font-size: 15px; }
+  summary small { font-size: 12px; color: var(--sub); }
+  summary small.ok { color: var(--ok); } summary small.bad { color: var(--bad); }
+  summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid #a3a9b4; border-bottom: 2px solid #a3a9b4; transform: rotate(45deg); margin: 0 2px 3px 0; }
+  details[open] summary::after { transform: rotate(225deg); margin-bottom: -3px; }
+  .body { padding: 0 14px 14px; }
+  label.l { display: block; font-size: 12.5px; color: var(--sub); margin: 10px 0 5px 2px; }
+  input[type=text], input[type=password], select { width: 100%; height: 40px; border: 2px solid transparent; border-radius: 12px; background: var(--field); padding: 0 12px; font: inherit; color: var(--ink); outline: none; }
+  input:focus, select:focus { border-color: var(--jade); background: #fff; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 8px 0; cursor: pointer; }
+  .row span { flex: 1; line-height: 1.4; }
+  .row small { display: block; font-size: 12px; color: var(--sub); }
+  input.sw { appearance: none; flex: none; width: 44px; height: 25px; border-radius: 13px; background: #d5d8df; position: relative; cursor: pointer; margin: 0; }
+  input.sw::after { content: ""; position: absolute; width: 19px; height: 19px; border-radius: 50%; background: #fff; top: 3px; left: 3px; transition: left .15s; }
+  input.sw:checked { background: var(--jade); } input.sw:checked::after { left: 22px; }
+  input.sw:focus-visible { outline: 2px solid var(--ink); }
+  button { border: 0; border-radius: 20px; min-height: 40px; padding: 0 16px; font: inherit; font-weight: 700; cursor: pointer; background: var(--jade); color: #fff; width: 100%; margin-top: 12px; }
+  button:disabled { opacity: .6; }
+  .out { margin: 8px 2px 0; font-size: 13px; white-space: pre-line; }
+  .out.ok { color: var(--ok); } .out.bad { color: var(--bad); } .out.warn { color: var(--warn); }
+  .note { font-size: 12px; color: var(--sub); margin: 8px 2px 0; }
+  a.link { display: block; background: #fff; border-radius: 16px; padding: 11px 14px; margin-bottom: 8px; color: var(--ink); text-decoration: none; font-weight: 700; font-size: 15px; }
+  .ver { font-size: 12px; color: var(--sub); text-align: center; }
+</style>
+</head>
+<body>
+  <details id="gAli">
+    <summary><b>阿里云账号</b><small id="sAli"></small></summary>
+    <div class="body">
+      <label class="l" for="aliRegion">站点</label>
+      <select id="aliRegion"><option value="cn-beijing">国内站（北京）</option><option value="ap-southeast-1">国际站（新加坡）</option></select>
+      <label class="l" for="aliKey">API Key</label>
+      <input type="password" id="aliKey" placeholder="sk-..." autocomplete="off">
+      <label class="l" for="aliWorkspace">业务空间 ID（Workspace ID）</label>
+      <input type="text" id="aliWorkspace" autocomplete="off" spellcheck="false">
+      <label class="l" for="mtModel">文字翻译模型</label>
+      <select id="mtModel"><option value="qwen-mt-flash">快、便宜（推荐）</option><option value="qwen-mt-plus">更准，贵约 3 倍</option></select>
+    </div>
+  </details>
+  <details id="gNet" open>
+    <summary><b>阿里云连接</b><small id="sNet"></small></summary>
+    <div class="body">
+      <button id="test">测试连接</button>
+      <div class="out" id="out" role="status"></div>
+      <div class="note">插件会自动超时重试，一个地址不通就换另一个。如果你开着 VPN，建议用“规则模式”，别用“全局模式”，不然阿里云会绕到国外，容易连不上。</div>
+    </div>
+  </details>
+  <details>
+    <summary><b>发消息和收消息</b></summary>
+    <div class="body">
+      <label class="row"><span>回车时先翻译再发送</span><input type="checkbox" class="sw" id="enterTranslate"></label>
+      <label class="row"><span>自动翻译收到的消息</span><input type="checkbox" class="sw" id="autoTranslate"></label>
+      <label class="row"><span>我发的消息下面显示中文</span><input type="checkbox" class="sw" id="translateOwn"></label>
+      <label class="row"><span>检查数字和价格<small>翻译后对不上会提醒</small></span><input type="checkbox" class="sw" id="numberCheck"></label>
+      <label class="l" for="incomingLang">收到的消息翻译成</label>
+      <select id="incomingLang"></select>
+      <label class="l" for="outgoingLang">发出的消息翻译成</label>
+      <select id="outgoingLang"></select>
+    </div>
+  </details>
+  <details>
+    <summary><b>通话同传</b><small id="sCall"></small></summary>
+    <div class="body">
+      <label class="row"><span>打电话时自动同传<small>按阿里云账单计费，请戴耳机</small></span><input type="checkbox" class="sw" id="callVoice"></label>
+      <label class="l" for="aliVoice">念给客户听的声音</label>
+      <select id="aliVoice"><option value="Tina">女声</option><option value="Ethan">男声</option><option value="clone">模仿我的声音</option></select>
+    </div>
+  </details>
+  <a class="link" href="calls.html" target="_blank">通话记录</a>
+  <div class="ver" id="ver"></div>
+  <script src="languages.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
