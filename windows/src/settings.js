@@ -72,9 +72,12 @@
   $('testAli').addEventListener('click', async () => {
     await save(collectText());
     out('aliOut', '测试中…');
-    const r = await chrome.runtime.sendMessage({ type: 'translate', text: 'Good morning, how much is it? (test ' + (Date.now() % 1000) + ')', target: 'zh-CN' });
-    if (r && r.ok) out('aliOut', '✅ 连接成功：' + r.translated, 'ok');
-    else out('aliOut', '❌ 失败：' + ((r && r.error) || '没有响应').replace('扩展设置', '设置'), 'bad');
+    const r = await chrome.runtime.sendMessage({ type: 'ali-diag' });
+    if (!r || !r.ok) return out('aliOut', '❌ ' + ((r && r.error) || '没有响应'), 'bad');
+    const good = r.list.filter((x) => x.ok).length;
+    const lines = r.list.map((x) => x.name + '：' + (x.ok ? '✅ 通（' + (x.ms / 1000).toFixed(1) + ' 秒）' : '❌ ' + x.error));
+    lines.push(good ? '可以翻译了' + (good < r.list.length ? '（不通的那个会自动绕开）' : '') : '两个都不通：检查 Key、业务空间 ID；开着 VPN 就换成“规则模式”');
+    out('aliOut', lines.join('\n'), good ? (good < r.list.length ? 'warn' : 'ok') : 'bad');
   });
   $('testProxy').addEventListener('click', async () => {
     splitProxy();
