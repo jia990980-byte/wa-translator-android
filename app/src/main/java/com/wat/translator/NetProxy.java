@@ -119,7 +119,7 @@ final class NetProxy {
         } catch (Exception e) {
             // 像是类型选错了：换另一种试一下
             String m = String.valueOf(e.getMessage());
-            if (m.contains("不是") || m.contains("直接断开") || m.contains("Read timed out")) {
+            if (m.contains("不是") || m.contains("直接断开") || m.contains("Read timed out") || cut(e)) {
                 try {
                     check(!socks, h, p, u, pw);
                     return "⚠️ 类型选错了：上面改选 " + (socks ? "HTTP" : "SOCKS5") + "，再点一次测试";
@@ -209,8 +209,15 @@ final class NetProxy {
         }
     }
 
+    /** 连上以后被对方掐断（不是“连不上”） */
+    private static boolean cut(Exception e) {
+        String m = String.valueOf(e.getMessage()).toLowerCase(java.util.Locale.US);
+        return m.contains("reset") || m.contains("broken pipe") || m.contains("connection abort");
+    }
+
     private static String reason(Exception e) {
         String m = String.valueOf(e.getMessage());
+        if (cut(e) || m.contains("直接断开")) return "代理服务器把连接掐断了\n手机 VPN 要开着；VPN 里如果开了“分应用代理”，把本 App 勾上。换个节点（香港、新加坡等）再测；还不行就问静态 IP 服务商：是否过期、要不要把你的 IP 加白名单。";
         if (m.contains("账号或密码")) return m + "（照服务商给的复制，别带空格）";
         if (e instanceof SSLException) return "代理连上了，但打开 WhatsApp 失败（加密握手不通），换一个节点或问服务商";
         if (e instanceof UnknownHostException) return "代理地址写错了，或手机现在没网";

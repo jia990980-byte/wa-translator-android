@@ -2,6 +2,7 @@ package com.wat.translator;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -184,8 +185,8 @@ public class MainActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest req, android.webkit.WebResourceError err) {
-                if (req.isForMainFrame() && NetProxy.enabled(MainActivity.this))
-                    Toast.makeText(MainActivity.this, "通过代理打不开 WhatsApp，请到设置里测试代理", Toast.LENGTH_LONG).show();
+                // 网页整个打不开时页面上什么按钮都没有，这里弹框给出进设置和重试的入口
+                if (req.isForMainFrame()) showLoadError();
             }
 
             @Override
@@ -325,6 +326,20 @@ public class MainActivity extends Activity {
             fileCb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
             fileCb = null;
         }
+    }
+
+    private AlertDialog loadErrorDialog;
+
+    private void showLoadError() {
+        if (isFinishing() || (loadErrorDialog != null && loadErrorDialog.isShowing())) return;
+        loadErrorDialog = new AlertDialog.Builder(this)
+            .setTitle("打不开 WhatsApp")
+            .setMessage(NetProxy.enabled(this)
+                ? "现在走的是静态 IP。先看手机 VPN 开了没有；还不行就到设置里点「测试代理」，或先关掉静态 IP。"
+                : "先看手机 VPN 开了没有、网络通不通，然后重试。")
+            .setPositiveButton("打开设置", (d, w) -> startActivity(new Intent(this, SettingsActivity.class)))
+            .setNegativeButton("重试", (d, w) -> web.loadUrl(WA))
+            .show();
     }
 
     // ---------------- 菜单、返回键 ----------------

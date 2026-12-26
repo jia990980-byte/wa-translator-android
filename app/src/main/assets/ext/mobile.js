@@ -143,7 +143,7 @@
              '<div class="wl-steps"><p><span>1</span><em>用<b>另一台</b>装着 WhatsApp 的手机打开 WhatsApp</em></p><p><span>2</span><em>点 <b>⋮ → 已关联的设备 → 关联新设备</b></em></p><p><span>3</span><em>对准上面的二维码扫一下</em></p></div></div>';
       }
     }
-    h += '<div class="wl-foot"><span>🔒 消息端到端加密</span><button type="button" data-a="settings">⚙ 翻译设置</button></div>';
+    h += '<div class="wl-foot"><span>🔒 消息端到端加密</span><button type="button" data-a="settings">⚙ 设置（静态 IP · 阿里云）</button></div>';
     box.innerHTML = h;
   }
 
@@ -188,7 +188,16 @@
     var src = waQrCanvas(), wait = document.querySelector(".wl-qr-wait"), rl = document.querySelector(".wl-reload");
     var expired = !!waButtonByText(/(reload|重新加载|Click to reload)/i);
     if (rl) rl.hidden = !expired;
-    if (!src || !src.width) { if (wait) wait.hidden = false; return; }
+    if (!src || !src.width) {
+      if (!wait) return;
+      wait.hidden = false;
+      // 等太久：多半是网络的事，直接告诉人该看哪里
+      if (!LOGIN.qrSince) LOGIN.qrSince = Date.now();
+      var tip = Date.now() - LOGIN.qrSince > 15000 ? "还没出来：先看手机 VPN 开了没有，再点下面的「设置」测试代理" : "二维码加载中…";
+      if (wait.textContent !== tip) wait.textContent = tip;
+      return;
+    }
+    LOGIN.qrSince = 0;
     try {
       var g = c.getContext("2d");
       g.imageSmoothingEnabled = false;

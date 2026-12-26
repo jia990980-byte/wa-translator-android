@@ -648,11 +648,12 @@
     const tText = !t ? "" : window.__watHdrTime ? window.__watHdrTime(t, curCC)
       : t.country + " " + t.time + "（" + watDiffText(t.diff) + (t.night ? "，深夜" : "") + "）";
     const night = !!(t && t.night);
-    const col = document.documentElement.classList.contains("wat-mobile") ? p.head.querySelector('[data-wat-h="title"]') : null;
-    if (col && col.contains(p.nameEl)) {
+    const col = titleColumn(p.head, p.nameEl);
+    if (col) {
       nameBox.hidden = true;
       timeBox.hidden = true;
-      phoneHeader(col, p.nameEl, zh || "", tText, night);
+      // 手机顶部窄：我们这行顶替网页自己那行；电脑上够高，网页的「在线」等照常显示
+      writeHeader(col, p.nameEl, zh || "", tText, night, document.documentElement.classList.contains("wat-mobile"));
     } else {
       if (p.sr) placeHdr(timeBox, tText ? "· " + tText : "", p.sr.right + 8, p.sr.top + (p.sr.height - 16) / 2, maxRight);
       else placeHdr(timeBox, tText, p.nr.left, p.nr.bottom + 2, maxRight);
@@ -663,9 +664,22 @@
       "｜当地时间：" + (t ? t.time : "没有（" + (curCC ? "区号 " + curCC : "没拿到手机号") + "）");
     saveHdrDiag();
   }
-  // 手机：中文名跟在名字后面，地区和时间写在名字下面一行，都写进网页顶部里面
-  // （浮在上面的字在手机网页里会被白色顶栏盖住，看不到）
-  function phoneHeader(col, nameEl, zh, text, night) {
+  // 名字和地区时间所在的那一块（头像右边）：手机版 mobile.js 已经打好记号；电脑版在这里找
+  function titleColumn(head, nameEl) {
+    const marked = head.querySelector('[data-wat-h="title"]');
+    if (marked && marked.contains(nameEl)) return marked;
+    if (document.documentElement.classList.contains("wat-mobile")) return null;
+    const left = nameEl.getBoundingClientRect().left;
+    const isAvatar = (c) => { const r = c.getBoundingClientRect(); return r.width >= 28 && r.width <= 64 && Math.abs(r.width - r.height) <= 4 && r.right <= left + 4; };
+    for (let n = nameEl; n && n !== head; n = n.parentElement) {
+      if ([...n.parentElement.children].some((c) => c !== n && isAvatar(c))) return n === nameEl ? null : n;
+    }
+    return null;
+  }
+
+  // 中文名跟在名字后面，地区和时间写在名字下面一行，都写进网页顶部里面
+  // （浮在上面的字会被白色顶栏盖住，看不到）
+  function writeHeader(col, nameEl, zh, text, night, replaceSub) {
     const row = nameEl.parentElement;
     let z = col.querySelector(".wat-hdr-zh");
     if (zh && row && row !== col) {
@@ -679,11 +693,11 @@
     } else if (z) z.remove();
     let line = col.querySelector(":scope > .wat-hdr-line");
     if (!line) { line = el("div", "wat-hdr-line"); col.appendChild(line); }
-    // 网页自己名字下面那行（在线、点击查看资料）让位；对方正在输入时还是显示它的
+    // 手机上网页名字下面那行（在线、点击查看资料）让位；对方正在输入时还是显示它的
     const others = [...col.children].filter((c) => c !== line && c !== nameEl && !c.contains(nameEl));
-    const typing = others.some((c) => /正在|typing|recording/i.test(c.textContent || ""));
+    const typing = replaceSub && others.some((c) => /正在|typing|recording/i.test(c.textContent || ""));
     const show = !!text && !typing;
-    others.forEach((c) => c.classList.toggle("wat-hdr-hide", show));
+    others.forEach((c) => c.classList.toggle("wat-hdr-hide", show && replaceSub));
     line.hidden = !show;
     line.classList.toggle("wat-hdr-night", night);
     const key = text + "|" + col.clientWidth;

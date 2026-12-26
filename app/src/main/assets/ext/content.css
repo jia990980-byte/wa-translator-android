@@ -217,6 +217,16 @@ body.dark .wat-nw-go { background: #2a3942; color: #e9edef; border-color: #3b4a5
 .wat-hdr-time { font-size: 12px; line-height: 16px; }
 .wat-hdr-time.wat-hdr-night { color: #e65100; font-weight: 600; }
 body.dark .wat-hdr { color: #8696a0; }
+/* 写进聊天顶部里面的：名字后面的中文名、名字下面的地区和当地时间 */
+.wat-hdr-line { font-size: 12px; line-height: 15px; margin-top: 1px; color: #54656f; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 400; }
+.wat-hdr-line[hidden] { display: none; }
+.wat-hdr-line.wat-hdr-night { color: #e65100; font-weight: 600; }
+.wat-hdr-hide { display: none !important; }
+.wat-hdr-namerow { display: flex !important; align-items: baseline; min-width: 0; }
+.wat-hdr-namerow > span[dir="auto"] { flex: 0 1 auto !important; min-width: 0; }
+.wat-hdr-zh { flex: 0 1 auto; min-width: 0; margin-left: 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; font-weight: 400; color: #54656f; }
+body.dark .wat-hdr-line, body.dark .wat-hdr-zh { color: #8696a0; }
+body.dark .wat-hdr-line.wat-hdr-night { color: #ff9d5c; }
 
 /* 在译文最后一行末尾留出时间的位置（WhatsApp 自己的消息文字也是这样做的），避免译文和右下角的时间叠在一起 */
 .wat-slot > :last-child::after {

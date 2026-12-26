@@ -1465,6 +1465,35 @@
     offEl.style.top = Math.round(head.getBoundingClientRect().bottom) + "px";
   }, 1000);
 
+  // ---------- 还没进到聊天时（扫码登录、一直转圈、网页出错）也要能进设置 ----------
+  // WhatsApp 的登录页会盖住整个窗口，右边的工具栏和底部标签这时都看不到，所以单独放一个浮在最上面的入口
+  var bootEl = null, bootSince = 0;
+  function bootBar() {
+    if (!document.body) return;
+    // 手机版自己画的登录页（mobile.js 的 .wl）底部已经有设置入口
+    if (document.getElementById("side") || html.classList.contains("wl-on")) {
+      bootSince = 0;
+      if (bootEl) { bootEl.remove(); bootEl = null; }
+      return;
+    }
+    if (!bootSince) bootSince = Date.now();
+    var waited = Date.now() - bootSince;
+    if (waited < 2000) return;
+    if (!bootEl) {
+      bootEl = el("div", "wsh-boot");
+      var row = el("div", "wsh-boot-btns");
+      var set = btn("wsh-boot-set", "", function () { N.openSettings(); });
+      set.append(icon("gear", 18), el("span", "", "设置"));
+      row.append(set, btn("wsh-boot-re", "刷新", function () { location.reload(); }));
+      var tip = el("p", "", "一直转圈进不去？先看" + (DESK ? "电脑" : "手机") + "的 VPN 开了没有。用了静态 IP 的话，进设置点「测试代理」，或先关掉静态 IP 试一次。");
+      tip.hidden = true;
+      bootEl.append(row, tip);
+    }
+    if (!bootEl.isConnected) document.body.appendChild(bootEl);
+    bootEl.querySelector("p").hidden = waited < 15000;
+  }
+  setInterval(bootBar, 1000);
+
   // ---------- 单证做好了：放进当前聊天（发送前 WhatsApp 会让你预览，自己点发送） ----------
   window.__watAttach = function (name, mime, b64) {
     var folder = DESK ? "「文档」里的「WA单证」" : "「下载/WA单证」";
