@@ -142,8 +142,17 @@ function setupBgSession(s) {
 
 // ---------------- 静态 IP（只影响 WhatsApp 这个窗口） ----------------
 let proxySig = null;
+// 电脑上的系统代理（VPN 的“系统代理”模式）。没有开就是 null
+async function systemProxy() {
+  try {
+    const m = /(?:^|;)\s*(PROXY|SOCKS5)\s+\[?([^\];\s]+?)\]?:(\d+)/.exec(await session.defaultSession.resolveProxy('https://web.whatsapp.com'));
+    if (m) return { socks: m[1] === 'SOCKS5', host: m[2], port: Number(m[3]), user: '', pass: '' };
+  } catch (_) {}
+  return null;
+}
 function proxyConfig() {
   return {
+    via: systemProxy,
     on: !!store.get('proxyOn', false),
     socks: store.get('proxySocks', true) !== false,
     host: String(store.get('proxyHost', '')).trim(),
@@ -162,18 +171,15 @@ async function applyProxy() {
   socks.stop();
   if (c.on && c.host && c.port) {
     // 开了代理就不直连：代理连不上时宁可打不开，也不露出本机 IP
-    const rules = c.socks ? `http://127.0.0.1:${await socks.start(c)}` : `http://${c.host}:${c.port}`;
-    await s.setProxy({ proxyRules: rules });
+    await s.setProxy({ proxyRules: `http://127.0.0.1:${await socks.start(c)}` });
   } else await s.setProxy({ mode: 'system' });
   await s.closeAllConnections();
   return !first;
 }
 app.on('login', (event, wc, details, authInfo, callback) => {
   if (!authInfo.isProxy) return;
-  const c = proxyConfig();
   event.preventDefault();
-  if (c.socks) callback(socks.USER, socks.TOKEN);
-  else callback(c.user, c.pass);
+  callback(socks.USER, socks.TOKEN); // 两种代理都经本机中转
 });
 ipcMain.handle('proxy-test', () => proxyCheck(proxyConfig()));
 

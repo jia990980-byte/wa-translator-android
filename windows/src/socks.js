@@ -1,4 +1,5 @@
-// 静态 IP：浏览器内核不支持带账号密码的 SOCKS5，这里在本机开一个小中转（只收本程序的连接）
+// 静态 IP：浏览器内核不支持带账号密码的 SOCKS5，这里在本机开一个小中转（只收本程序的连接）。
+// 很多 VPN 只开“系统代理”：直接去连静态 IP 并不会走 VPN，在国内会被掐断，所以有系统代理就经它去连。
 const net = require('net');
 const crypto = require('crypto');
 
@@ -8,50 +9,72 @@ const TOKEN = crypto.randomBytes(18).toString('hex');
 function reader(sock) {
   let buf = Buffer.alloc(0);
   let want = null;
-  const onData = (d) => { buf = Buffer.concat([buf, d]); pump(); };
   const pump = () => {
     if (!want) return;
-    if (buf.length < want.n) return;
-    const out = buf.subarray(0, want.n);
-    buf = buf.subarray(want.n);
+    const n = want.size(buf);
+    if (n < 0) { if (buf.length > 16384) { const w = want; want = null; w.reject(new Error('代理回应异常')); } return; }
+    const out = buf.subarray(0, n);
+    buf = buf.subarray(n);
     const w = want; want = null; w.resolve(out);
   };
+  const onData = (d) => { buf = Buffer.concat([buf, d]); pump(); };
   sock.on('data', onData);
+  const take = (size) => new Promise((resolve, reject) => { want = { size, resolve, reject }; pump(); });
   return {
-    read: (n) => new Promise((resolve, reject) => { want = { n, resolve, reject }; pump(); }),
+    read: (len) => take((b) => (b.length >= len ? len : -1)),
+    head: () => take((b) => { const i = b.indexOf('\r\n\r\n'); return i < 0 ? -1 : i + 4; }),
     fail: (e) => { if (want) { want.reject(e); want = null; } },
     done: () => { sock.removeListener('data', onData); return buf; }
   };
 }
 
-// 经 SOCKS5（可带账号密码）连到目标网站
-function open(proxy, host, port, timeout = 15000) {
+const fatal = (m) => Object.assign(new Error(m), { fatal: true }); // 账号密码这类错误：换条路走也一样
+
+// 在已经连上代理 p 的 sock 上握手，让它接到 host:port
+async function hello(sock, r, p, host, port) {
+  if (!p.socks) {
+    const auth = p.user ? 'Proxy-Authorization: Basic ' + Buffer.from(p.user + ':' + p.pass).toString('base64') + '\r\n' : '';
+    sock.write('CONNECT ' + host + ':' + port + ' HTTP/1.1\r\nHost: ' + host + ':' + port + '\r\n' + auth + '\r\n');
+    const m = (await r.head()).toString('latin1').match(/^HTTP\/\d(?:\.\d)? (\d{3})/);
+    if (!m) throw new Error('这个地址不是 HTTP 代理');
+    if (m[1] === '407') throw fatal(p.user ? '代理账号或密码不对' : '这个代理需要账号密码');
+    if (m[1] !== '200') throw new Error('代理拒绝访问这个网站（' + m[1] + '）');
+    return;
+  }
+  sock.write(Buffer.from(p.user ? [5, 2, 0, 2] : [5, 1, 0]));
+  const m = await r.read(2);
+  if (m[0] !== 5) throw new Error('这个地址不是 SOCKS5 代理');
+  if (m[1] === 2) {
+    const u = Buffer.from(p.user || ''), pw = Buffer.from(p.pass || '');
+    sock.write(Buffer.concat([Buffer.from([1, u.length]), u, Buffer.from([pw.length]), pw]));
+    if ((await r.read(2))[1] !== 0) throw fatal('代理账号或密码不对');
+  } else if (m[1] !== 0) throw fatal('代理要求账号密码');
+  const h = Buffer.from(host);
+  sock.write(Buffer.concat([Buffer.from([5, 1, 0, 3, h.length]), h, Buffer.from([port >> 8, port & 255])]));
+  const rep = await r.read(4);
+  if (rep[1] !== 0) throw new Error('代理连不上目标网站（代码 ' + rep[1] + '）');
+  const len = rep[3] === 1 ? 4 : rep[3] === 4 ? 16 : (await r.read(1))[0];
+  await r.read(len + 2);
+}
+
+// 走一条路连一次：via 有值就先经电脑的系统代理转到静态 IP
+function attempt(proxy, via, host, port, timeout) {
   return new Promise((resolve, reject) => {
-    const sock = net.connect(Number(proxy.port), proxy.host);
+    const first = via || proxy;
+    const sock = net.connect(Number(first.port), first.host);
     const r = reader(sock);
     let done = false;
     const fail = (e) => { if (done) return; done = true; clearTimeout(timer); r.fail(e); sock.destroy(); reject(e); };
     const timer = setTimeout(() => fail(new Error('连接超时')), timeout);
-    sock.on('error', (e) => fail(new Error('连不上代理服务器（' + e.code + '）')));
+    sock.on('error', (e) => fail(Object.assign(new Error((e.code === 'ECONNRESET' || e.code === 'EPIPE' ? '代理服务器把连接掐断了（' : '连不上代理服务器（') + e.code + '）'), { code: e.code })));
     sock.on('close', () => fail(new Error('代理服务器断开了连接')));
     sock.once('connect', async () => {
       try {
-        const auth = !!proxy.user;
-        sock.write(Buffer.from(auth ? [5, 2, 0, 2] : [5, 1, 0]));
-        const m = await r.read(2);
-        if (m[0] !== 5) throw new Error('这个地址不是 SOCKS5 代理');
-        if (m[1] === 2) {
-          const u = Buffer.from(proxy.user || ''), p = Buffer.from(proxy.pass || '');
-          sock.write(Buffer.concat([Buffer.from([1, u.length]), u, Buffer.from([p.length]), p]));
-          const a = await r.read(2);
-          if (a[1] !== 0) throw new Error('代理账号或密码不对');
-        } else if (m[1] !== 0) throw new Error('代理要求账号密码');
-        const h = Buffer.from(host);
-        sock.write(Buffer.concat([Buffer.from([5, 1, 0, 3, h.length]), h, Buffer.from([port >> 8, port & 255])]));
-        const rep = await r.read(4);
-        if (rep[1] !== 0) throw new Error('代理连不上目标网站（代码 ' + rep[1] + '）');
-        const len = rep[3] === 1 ? 4 : rep[3] === 4 ? 16 : (await r.read(1))[0];
-        await r.read(len + 2);
+        if (via) {
+          try { await hello(sock, r, via, proxy.host, Number(proxy.port)); }
+          catch (e) { e.fatal = false; throw e; } // 系统代理这一段不通，可以改直连
+        }
+        await hello(sock, r, proxy, host, port);
         done = true;
         clearTimeout(timer);
         const rest = r.done();
@@ -63,6 +86,30 @@ function open(proxy, host, port, timeout = 15000) {
       } catch (e) { fail(e); }
     });
   });
+}
+
+// 经静态 IP 代理连到目标网站。proxy.via() 返回电脑的系统代理（VPN），有就先经它走，不通再直连
+let lastVia = true;
+async function open(proxy, host, port, timeout = 15000) {
+  const via = proxy.via ? await proxy.via() : null;
+  const routes = !via ? [null] : lastVia ? [via, null] : [null, via];
+  const errors = [];
+  for (const v of routes) {
+    try {
+      const sock = await attempt(proxy, v, host, port, timeout);
+      lastVia = !!v;
+      sock.watVia = !!v;
+      return sock;
+    } catch (e) {
+      e.hadVia = !!via;
+      if (e.fatal) throw e;
+      errors[v ? 0 : 1] = e;
+    }
+  }
+  // 两条路都不通：报经 VPN 那条的原因；要是系统代理本身就没开着，报直连的
+  const [byVia, direct] = errors;
+  const badAddr = (e) => !!e && /ECONNREFUSED|ENOTFOUND/.test(e.code || '');
+  throw direct && (!byVia || badAddr(direct) || badAddr(byVia)) ? direct : byVia;
 }
 
 let server = null;
