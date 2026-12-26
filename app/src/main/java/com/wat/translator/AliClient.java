@@ -29,9 +29,10 @@ final class AliClient {
     static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     // 和电脑版扩展一样的场景说明（阿里云要求用英文写）
-    private static final String MT_DOMAIN = "The text is from a WhatsApp business chat between a Chinese supplier and overseas buyers (Africa, the Middle East, South Asia and elsewhere). Translate naturally, the way a native speaker would say it in a friendly business chat, not word for word. Keep all numbers, prices, sizes, quantities, units and currencies exactly as written. Translate greetings, blessings and religious expressions by their everyday meaning.";
+    private static final String MT_DOMAIN = "The text is from a WhatsApp business chat between a Chinese supplier and overseas buyers (Africa, the Middle East, South Asia and elsewhere). Translate naturally, the way a native speaker would say it in a friendly business chat, not word for word. Keep all numbers, prices, sizes, quantities, units and currencies exactly as written. Translate greetings, blessings and religious expressions by their everyday meaning. Arabic messages are often colloquial Iraqi or Gulf speech: for example حق can mean the fee or price of something, and ع means على.";
 
     private static final String[][] MT_TERMS_ZH = {
+        { "حق التحويل", "汇款手续费" },
         { "السلام عليكم", "您好（阿拉伯问候语，原意：愿您平安）" },
         { "السلام عليكم ورحمة الله وبركاته", "您好（阿拉伯问候语，原意：愿您平安、蒙主慈悯与赐福）" },
         { "وعليكم السلام", "您好（回礼：也愿您平安）" },
@@ -110,6 +111,12 @@ final class AliClient {
 
     // ---------------- 文字翻译 ----------------
 
+    // 比对用：去掉阿拉伯语的符号和空格，统一常见写法
+    static String termKey(String s) {
+        return s.toLowerCase(Locale.ROOT).replaceAll("[\\u064B-\\u065F\\u0670\\u0640\\s]", "")
+            .replaceAll("[\\u0622\\u0623\\u0625]", "\u0627").replace('\u0649', '\u064A').replace('\u0629', '\u0647');
+    }
+
     private static String mtCall(Context c, String text, String target, boolean rich) throws Exception {
         JSONObject opts = new JSONObject();
         opts.put("source_lang", "auto");
@@ -117,9 +124,12 @@ final class AliClient {
         if (rich) {
             opts.put("domains", MT_DOMAIN);
             if (target.toLowerCase(Locale.ROOT).startsWith("zh")) {
+                // 只带原文里真的出现了的词：整张问候语表一起带上时，很短的消息会被硬套成问候语
+                String k = termKey(text);
                 JSONArray terms = new JSONArray();
-                for (String[] t : MT_TERMS_ZH) terms.put(new JSONObject().put("source", t[0]).put("target", t[1]));
-                opts.put("terms", terms);
+                for (String[] t : MT_TERMS_ZH)
+                    if (k.contains(termKey(t[0]))) terms.put(new JSONObject().put("source", t[0]).put("target", t[1]));
+                if (terms.length() > 0) opts.put("terms", terms);
             }
         }
         JSONObject body = new JSONObject();
@@ -132,7 +142,7 @@ final class AliClient {
 
     /** 翻译（同步，在后台线程调用）。先查手机里保存的译文 */
     static String translateSync(Context c, String text, String target) throws Exception {
-        String key = "tr2|" + target + "|" + text;
+        String key = "tr3|" + target + "|" + text;
         String saved = Cache.get(c).read(key);
         if (saved != null && !saved.isEmpty()) return saved;
         String out;
@@ -149,7 +159,7 @@ final class AliClient {
 
     /** 只查手机里保存过的译文，不联网 */
     static String cached(Context c, String text, String target) {
-        return Cache.get(c).read("tr2|" + target + "|" + text);
+        return Cache.get(c).read("tr3|" + target + "|" + text);
     }
 
     static void translate(Context c, String text, String target, Cb<String> cb) {

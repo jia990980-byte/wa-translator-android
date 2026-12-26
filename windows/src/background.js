@@ -382,9 +382,10 @@ function pruneStore(db) {
 }
 
 // 告诉翻译模型这是什么场景（阿里云要求用英文写）
-const MT_DOMAIN = "The text is from a WhatsApp business chat between a Chinese supplier and overseas buyers (Africa, the Middle East, South Asia and elsewhere). Translate naturally, the way a native speaker would say it in a friendly business chat, not word for word. Keep all numbers, prices, sizes, quantities, units and currencies exactly as written. Translate greetings, blessings and religious expressions by their everyday meaning.";
+const MT_DOMAIN = "The text is from a WhatsApp business chat between a Chinese supplier and overseas buyers (Africa, the Middle East, South Asia and elsewhere). Translate naturally, the way a native speaker would say it in a friendly business chat, not word for word. Keep all numbers, prices, sizes, quantities, units and currencies exactly as written. Translate greetings, blessings and religious expressions by their everyday meaning. Arabic messages are often colloquial Iraqi or Gulf speech: for example حق can mean the fee or price of something, and ع means على.";
 // 译成中文时，阿拉伯客户常用的问候、祝福语按实际意思翻
 const MT_TERMS_ZH = [
+  { source: "حق التحويل", target: "汇款手续费" },
   { source: "السلام عليكم", target: "您好（阿拉伯问候语，原意：愿您平安）" },
   { source: "السلام عليكم ورحمة الله وبركاته", target: "您好（阿拉伯问候语，原意：愿您平安、蒙主慈悯与赐福）" },
   { source: "وعليكم السلام", target: "您好（回礼：也愿您平安）" },
@@ -403,11 +404,20 @@ const MT_TERMS_ZH = [
   { source: "حبيبي", target: "朋友（亲切的称呼）" }
 ];
 
+// 比对用：去掉阿拉伯语的符号和空格，统一常见写法
+const termKey = (s) => String(s || "").toLowerCase().replace(/[\u064B-\u065F\u0670\u0640\s]/g, "")
+  .replace(/[\u0622\u0623\u0625]/g, "\u0627").replace(/\u0649/g, "\u064A").replace(/\u0629/g, "\u0647");
+
 async function mtCall(text, target, rich) {
   const opts = { source_lang: "auto", target_lang: mtLang(target) };
   if (rich) {
     opts.domains = MT_DOMAIN;
-    if (/^zh/i.test(target)) opts.terms = MT_TERMS_ZH;
+    if (/^zh/i.test(target)) {
+      // 只带原文里真的出现了的词：整张问候语表一起带上时，很短的消息会被硬套成问候语
+      const k = termKey(text);
+      const terms = MT_TERMS_ZH.filter((t) => k.includes(termKey(t.source)));
+      if (terms.length) opts.terms = terms;
+    }
   }
   return aliChat({ messages: [{ role: "user", content: text }], translation_options: opts });
 }
@@ -415,8 +425,8 @@ async function mtCall(text, target, rich) {
 async function translate(text, target) {
   const key = `${target}|${text}`;
   if (cache.has(key)) return cache.get(key);
-  // v2：加了生意聊天场景和问候语说明之后的译文（旧的“死板”译文不再使用）
-  const saved = await storeGet("tr2|" + key);
+  // tr3：以前整张问候语表一起发，个别短消息被译错了，旧译文不再使用
+  const saved = await storeGet("tr3|" + key);
   if (saved && saved.translated) {
     if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
     cache.set(key, saved);
@@ -434,7 +444,7 @@ async function translate(text, target) {
   const result = { translated, detected: scriptLang(text) };
   if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value);
   cache.set(key, result);
-  storePut("tr2|" + key, result);
+  storePut("tr3|" + key, result);
   return result;
 }
 
