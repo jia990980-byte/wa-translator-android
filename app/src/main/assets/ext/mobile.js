@@ -349,6 +349,7 @@
   function compactHeader(m) {
     var g = m.querySelector("header > :last-child");
     if (!g) return;
+    hideTagButton(g);
     g.querySelectorAll("button, [role='button']").forEach(function (b) {
       if (b.dataset.watNoCall) return;
       if (/support calling|不支持通话|不支持拨打|无法通话/i.test(b.getAttribute("aria-label") || b.getAttribute("title") || "")) {
@@ -364,13 +365,36 @@
       if (b.getBoundingClientRect().width < 56 || svgs.length < 2) return;
       b.dataset.watCompact = "1";
       b.style.setProperty("border", "0", "important");
-      b.style.setProperty("width", "auto", "important");
-      b.style.setProperty("padding", "0 7px", "important");
       for (var i = 1; i < svgs.length; i++) {
         var w = svgs[i];
         while (w.parentElement && w.parentElement !== b && w.parentElement.children.length === 1) w = w.parentElement;
         w.style.setProperty("display", "none", "important");
       }
+    });
+  }
+  // 顶部的标签按钮在手机上只是一个孤零零的彩色圆点，把名字挤成两行：收起来（标签在右上角 ⋮ 里管）
+  function isDot(b) {
+    var dot = false, big = false;
+    b.querySelectorAll("*").forEach(function (e) {
+      var r = e.getBoundingClientRect(), tag = e.tagName.toLowerCase();
+      if ((tag === "svg" || tag === "img") && r.width >= 16) { big = true; return; }
+      if (r.width < 6 || r.width > 15 || Math.abs(r.width - r.height) > 1) return;
+      var cs = getComputedStyle(e);
+      if (tag === "svg" || (parseFloat(cs.borderTopLeftRadius) > 0 && cs.backgroundColor !== "rgba(0, 0, 0, 0)")) dot = true;
+    });
+    return dot && !big;
+  }
+  function hideTagButton(g) {
+    g.querySelectorAll("button, [role='button']").forEach(function (b) {
+      if (b.dataset.watTag || !b.getBoundingClientRect().width || b.querySelector("button, [role='button']")) return;
+      var label = (b.getAttribute("aria-label") || "") + "|" + (b.getAttribute("title") || "");
+      if (/call|通话|视频|video|search|搜索|查找|menu|菜单|更多|more/i.test(label)) return;
+      var tag = /标签|添加到列表|add to list|label/i.test(label) || !!b.querySelector('[data-testid="list-icon"], [data-icon*="label"]');
+      if (!tag && ((b.textContent || "").trim() || !isDot(b))) return;
+      b.dataset.watTag = "1";
+      var w = b;
+      while (w.parentElement && w.parentElement !== g && w.parentElement.children.length === 1) w = w.parentElement;
+      w.style.setProperty("display", "none", "important");
     });
   }
   // 图片、视频、语音条原来按电脑屏幕排，手机上太大：把整个气泡按比例缩小。
@@ -926,6 +950,66 @@
     }
   }
   setInterval(annotateList, 1500);
+
+  // ---------- 聊天列表：只留名字、地区和时间（右边日期照旧），最后一条消息那一行不显示 ----------
+  // 未读红点、置顶、静音图标留着；正在搜索时不藏，不然看不到搜到的是哪句话
+  var BADGE = '[aria-label*="未读"], [aria-label*="unread" i], [data-testid*="unread"], [data-testid*="pinned"], [data-testid*="muted"], [data-icon*="pinned"], [data-icon*="muted"]';
+  function lastLine(row) {
+    var name = row.querySelector("span[title]") || row.querySelector("span[dir='auto']");
+    for (var n = name; n && n !== row; n = n.parentElement) {
+      var r = n.getBoundingClientRect();
+      if (!r.height) return null;
+      for (var s = n.nextElementSibling; s; s = s.nextElementSibling) {
+        if (s.classList.contains("wat-row-meta")) continue;
+        var q = s.getBoundingClientRect();
+        if (q.height > 8 && q.top >= r.bottom - 4) return s;
+      }
+    }
+    return null;
+  }
+  function strip(box, depth) {
+    var kept = false;
+    Array.prototype.forEach.call(box.children, function (c, i) {
+      var t = (c.textContent || "").trim();
+      if (c.matches(BADGE) || (i > 0 && (/^\d{1,4}\+?$/.test(t) || c.querySelector(BADGE)))) { kept = true; return; }
+      if (c.querySelector(BADGE) && depth < 4) { kept = strip(c, depth + 1) || kept; return; }
+      c.setAttribute("data-wat-preview", "1");
+    });
+    return kept;
+  }
+  function hidePreviews() {
+    var pane = document.getElementById("pane-side");
+    if (!pane) return;
+    var find = document.querySelector('#side input[type="text"], #side input[type="search"], #side [contenteditable="true"]');
+    var searching = !!find && !!String(find.value != null ? find.value : find.textContent).trim();
+    html.classList.toggle("wat-searching", searching);
+    if (searching) return;
+    pane.querySelectorAll('[role="row"], [role="listitem"]').forEach(function (row) {
+      if (row.parentElement.closest('#pane-side [role="row"], #pane-side [role="listitem"]')) return;
+      var box = row.querySelector("[data-wat-secondary]") || lastLine(row);
+      if (!box) return;
+      var v = strip(box, 0) ? "badge" : "empty";
+      if (box.getAttribute("data-wat-secondary") !== v) box.setAttribute("data-wat-secondary", v);
+    });
+  }
+  var listWatch = null, listPane = null, listQueued = false;
+  function watchList() {
+    var pane = document.getElementById("side");
+    if (pane !== listPane) {
+      if (listWatch) listWatch.disconnect();
+      listPane = pane;
+      if (!pane) return;
+      // 列表一滚动、来新消息，网页会重画那一行：马上再藏一次，不让它闪出来
+      listWatch = new MutationObserver(function () {
+        if (listQueued) return;
+        listQueued = true;
+        requestAnimationFrame(function () { listQueued = false; hidePreviews(); });
+      });
+      listWatch.observe(pane, { childList: true, subtree: true, characterData: true });
+    }
+    hidePreviews();
+  }
+  setInterval(watchList, 600);
 
   // ---------- 打语音电话前：语音同传面板 ----------
   var VOICES = [

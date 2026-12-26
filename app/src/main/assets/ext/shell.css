@@ -241,8 +241,8 @@ html.wsh .wl-logo svg, html.wsh .wl-logo span { display: none; }
 .wsh-colors .wsh-color.on { outline: 2px solid var(--wsh-accent); outline-offset: 3px; }
 
 /* ---------- 聊天页：返回箭头、蓝色细线、浮着的语言 / 币种 / 跟进 ---------- */
-html.wsh.wsh-chat.wat-mobile #main header { padding-left: 42px !important; margin-bottom: 40px !important; box-shadow: 0 1.5px 0 var(--wsh-accent) !important; }
-button.wsh-back { position: fixed; left: 2px; z-index: 300; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; color: var(--wsh-ink); text-align: center; }
+html.wsh.wsh-chat.wat-mobile #main header { padding-left: 34px !important; box-shadow: 0 1px 0 var(--wsh-line) !important; }
+button.wsh-back { position: fixed; left: 0; z-index: 300; width: 34px; height: 40px; display: flex; align-items: center; justify-content: center; color: var(--wsh-ink); text-align: center; }
 .wsh-chatbar { position: fixed; left: 8px; right: 8px; z-index: 300; display: flex; justify-content: center; gap: 7px; pointer-events: none; }
 .wsh-chatbar .wsh-cb { pointer-events: auto; min-width: 0; display: flex; align-items: center; gap: 4px; height: 29px; padding: 0 9px 0 10px; border-radius: 15px; background: var(--wsh-card); font-size: 12.5px; font-weight: 600; white-space: nowrap; box-shadow: 0 1px 5px rgba(20, 30, 60, 0.13); }
 .wsh-cb > span:not(.wsh-ic) { overflow: hidden; text-overflow: ellipsis; }
@@ -266,6 +266,10 @@ html.wsh.wsh-composing #main footer { margin-top: var(--wsh-comp, 52px) !importa
 .wsh-comp-tools { flex: 1; display: flex; justify-content: space-evenly; }
 .wsh-compose .wsh-comp-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 46px; height: 44px; font-size: 10px; line-height: 14px; color: var(--wsh-sub); white-space: nowrap; }
 .wsh-comp-tool.q .wsh-ic { color: #7a4ee0; }
+.wsh-compose .wsh-comp-tool[hidden] { display: none !important; }
+.wsh-comp-tool.c .wsh-ic { color: var(--wsh-accent); }
+.wsh-compose .wsh-comp-tool.due { position: relative; }
+.wsh-comp-tool.due::after { content: ""; position: absolute; top: 5px; right: 9px; width: 7px; height: 7px; border-radius: 4px; background: var(--wsh-bad); }
 .wsh-comp-tool.d .wsh-ic { color: var(--wsh-warn); }
 .wsh-comp-tool.a .wsh-ic { color: var(--wsh-accent); }
 .wsh-comp-auto { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; line-height: 13px; color: var(--wsh-sub); }

@@ -370,12 +370,12 @@
     });
   }
 
-  function sheetCur(forDefault) {
+  function sheetCur(forDefault, after) {
     var go = forDefault ? Promise.resolve({ key: "" }) : refreshCinfo(true);
     go.then(function (c) {
       var key = c.key || "";
       var s = openSheet({ title: forDefault ? "默认报价货币" : "报价货币", left: " ", tall: true, right: { text: "完成", fn: function () {} },
-        onClose: function () { if (page === "me" && sub === "tr") renderPage(); } });
+        onClose: function () { if (page === "me" && sub === "tr") renderPage(); if (after) after(); } });
       var up = el("div", "wsh-up"), seg = el("div", "wsh-seg");
       up.append(el("span", "wsh-up-t", "上浮"), seg);
       var q = input("wsh-input wsh-search", "搜索货币：欧元 / AED");
@@ -607,6 +607,9 @@
         s.close();
       }));
       body.appendChild(st);
+      if (!DESK && $("#main") && k === crmKey(cinfo) && !cinfo.isGroup) {
+        body.appendChild(rows([{ icon: "coin", title: "报价币种", value: curName(curFor(cinfo.key)), fn: function () { sheetCur(false, draw); } }]));
+      }
 
       when = el("div", "wsh-card");
       when.appendChild(el("div", "wsh-card-t", "下次联系" + (c.next ? "：" + dueText(c.next) : "")));
@@ -1071,19 +1074,9 @@
     root.appendChild(colors);
   }
 
-  // ---------- 聊天页：返回箭头、顶部浮着的语言 / 币种 / 跟进 ----------
-  var barEl = null, backEl = null, langChip, curChip, stageChip;
-  function ensureBar() {
-    if (barEl && barEl.isConnected) return;
-    barEl = el("div", "wsh-chatbar");
-    barEl.addEventListener("mousedown", function (e) { e.preventDefault(); });
-    langChip = btn("wsh-cb wsh-cb-lang", "", sheetLang);
-    curChip = btn("wsh-cb wsh-cb-cur", "", function () { sheetCur(false); });
-    stageChip = btn("wsh-cb wsh-cb-stage", "", openStage);
-    barEl.append(langChip, curChip, stageChip);
-    document.body.appendChild(barEl);
-    paintBars();
-  }
+  // ---------- 聊天页：返回箭头 ----------
+  // 顶部原来浮着一排「语言 / 币种 / 跟进」，占地方：语言在输入框上方本来就有，跟进挪到那一条里，币种在「跟进」打开的客户资料里
+  var backEl = null, curChip, stageChip, custTool;
   function ensureBack() {
     if (backEl && backEl.isConnected) return;
     backEl = btn("wsh-back", "", function () {
@@ -1105,13 +1098,18 @@
     node.append(icon(ic, 14), el("span", "", text), icon("down", 12));
   }
   function paintBars() {
-    if (barEl || (DESK && curChip)) {
-      if (langChip) chip(langChip, "globe", cinfo.lang ? short(cinfo.lang) : "选语言");
+    var c = S.crm[crmKey(cinfo)];
+    if (DESK && curChip) {
       chip(curChip, "coin", curName(curFor(cinfo.key)));
-      var c = S.crm[crmKey(cinfo)];
       chip(stageChip, "tag", c ? c.stage + (c.next ? "，" + dueText(c.next) : "") : "跟进");
       stageChip.className = "wsh-cb wsh-cb-stage" + (c ? " " + STAGE_CLS[c.stage] : "");
       curChip.hidden = stageChip.hidden = !!cinfo.isGroup;
+    }
+    if (custTool) {
+      var name = c ? c.stage : "跟进";
+      if (custTool.lastChild.textContent !== name) custTool.lastChild.textContent = name;
+      custTool.classList.toggle("due", !!(c && c.next && c.next <= today() && c.stage !== "已流失")); // 该联系了：红点
+      custTool.hidden = !!cinfo.isGroup;
     }
     paintCompose();
   }
@@ -1133,15 +1131,12 @@
     var head = show ? $("#main header") : null;
     html.classList.toggle("wsh-chat", !!head);
     if (!head) {
-      if (barEl) barEl.hidden = true;
       if (backEl) backEl.hidden = true;
       return;
     }
-    ensureBar();
     ensureBack();
     var r = head.getBoundingClientRect(), vis = headVisible(head);
-    barEl.hidden = backEl.hidden = !vis;
-    barEl.style.top = Math.round(r.bottom + 6) + "px";
+    backEl.hidden = !vis;
     backEl.style.top = Math.round(r.top + (r.height - 40) / 2) + "px";
     refreshCinfo(false);
   }
@@ -1166,6 +1161,11 @@
       b.title = t[1];
       tools.appendChild(b);
     });
+    if (!DESK) {
+      custTool = btn("wsh-comp-tool c", "", openStage);
+      custTool.append(icon("tag", 18), el("span", "", "跟进"));
+      tools.appendChild(custTool);
+    }
     var auto = el("span", "wsh-comp-auto");
     compSwitch = switchBtn(settings().enterTranslate !== false, function (v) {
       A().setSetting("enterTranslate", v);
@@ -1498,7 +1498,7 @@
   window.__watHdrTime = function (t, cc) {
     var wd = "";
     try { wd = new Intl.DateTimeFormat("zh-CN", { timeZone: t.tz, weekday: "short" }).format(new Date()); } catch (e) {}
-    return (FLAG[cc] && !DESK ? FLAG[cc] + " " : "") + t.country + " · " + wd + " " + t.time + (t.night ? " 深夜" : "");
+    return (FLAG[cc] && !DESK ? FLAG[cc] + " " : "") + t.country + (DESK ? " · " : " ") + wd + " " + t.time + (t.night ? " 深夜" : "");
   };
 
   // ---------- 返回键 ----------
