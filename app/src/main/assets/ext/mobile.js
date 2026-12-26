@@ -907,7 +907,7 @@
   }
   setInterval(fitEmoji, 300);
 
-  // ---------- 聊天列表：客户国家 + 当地时间 ----------
+  // ---------- 聊天列表：记下每一行的号码（给跟进阶段标签、聊天顶部查号用） ----------
   var chatsMap = {}, chatsAt = 0, chatsN = -1;
   function normName(x) { return String(x || "").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\u00a0]/g, " ").replace(/\s+/g, " ").trim().toLowerCase(); }
   window.addEventListener("message", function (e) {
@@ -918,9 +918,6 @@
     chatsN = (e.data.list || []).length;
     chatsAt = Date.now();
   });
-  function weekday(tz) {
-    try { return new Intl.DateTimeFormat("zh-CN", { timeZone: tz, weekday: "short" }).format(new Date()); } catch (e) { return ""; }
-  }
   function annotateList() {
     if (chatOpen) return;
     if (Date.now() - chatsAt > (chatsN > 0 ? 30000 : 3000)) { chatsAt = Date.now(); window.postMessage({ __wat: "chats-req", reqId: Date.now() }, "*"); }
@@ -941,75 +938,20 @@
       var cc = typeof watTzCode === "function" ? watTzCode(pn) : "";
       var t = cc ? watLocalTime(cc) : null;
       if (!t) { if (meta) meta.remove(); continue; }
-      var text = t.country + " " + weekday(t.tz) + " " + t.time;
+      var text = ""; // 地区和时间只在聊天界面顶部显示；这里只留跟进阶段的小标签
       if (!meta) { meta = document.createElement("span"); meta.className = "wat-row-meta"; holder.appendChild(meta); }
       if (meta.dataset.pn !== pn) meta.dataset.pn = pn;
       if (!holder.dataset.watHolder) holder.dataset.watHolder = "1";
       if (meta.textContent !== text) meta.textContent = text;
-      meta.classList.toggle("wat-night", !!t.night);
     }
   }
   setInterval(annotateList, 1500);
-
-  // ---------- 聊天列表：只留名字、地区和时间（右边日期照旧），最后一条消息那一行不显示 ----------
-  // 未读红点、置顶、静音图标留着；正在搜索时不藏，不然看不到搜到的是哪句话
-  var BADGE = '[aria-label*="未读"], [aria-label*="unread" i], [data-testid*="unread"], [data-testid*="pinned"], [data-testid*="muted"], [data-icon*="pinned"], [data-icon*="muted"]';
-  function lastLine(row) {
-    var name = row.querySelector("span[title]") || row.querySelector("span[dir='auto']");
-    for (var n = name; n && n !== row; n = n.parentElement) {
-      var r = n.getBoundingClientRect();
-      if (!r.height) return null;
-      for (var s = n.nextElementSibling; s; s = s.nextElementSibling) {
-        if (s.classList.contains("wat-row-meta")) continue;
-        var q = s.getBoundingClientRect();
-        if (q.height > 8 && q.top >= r.bottom - 4) return s;
-      }
-    }
-    return null;
-  }
-  function strip(box, depth) {
-    var kept = false;
-    Array.prototype.forEach.call(box.children, function (c, i) {
-      var t = (c.textContent || "").trim();
-      if (c.matches(BADGE) || (i > 0 && (/^\d{1,4}\+?$/.test(t) || c.querySelector(BADGE)))) { kept = true; return; }
-      if (c.querySelector(BADGE) && depth < 4) { kept = strip(c, depth + 1) || kept; return; }
-      c.setAttribute("data-wat-preview", "1");
-    });
-    return kept;
-  }
-  function hidePreviews() {
-    var pane = document.getElementById("pane-side");
-    if (!pane) return;
-    var find = document.querySelector('#side input[type="text"], #side input[type="search"], #side [contenteditable="true"]');
-    var searching = !!find && !!String(find.value != null ? find.value : find.textContent).trim();
-    html.classList.toggle("wat-searching", searching);
-    if (searching) return;
-    pane.querySelectorAll('[role="row"], [role="listitem"]').forEach(function (row) {
-      if (row.parentElement.closest('#pane-side [role="row"], #pane-side [role="listitem"]')) return;
-      var box = row.querySelector("[data-wat-secondary]") || lastLine(row);
-      if (!box) return;
-      var v = strip(box, 0) ? "badge" : "empty";
-      if (box.getAttribute("data-wat-secondary") !== v) box.setAttribute("data-wat-secondary", v);
-    });
-  }
-  var listWatch = null, listPane = null, listQueued = false;
-  function watchList() {
-    var pane = document.getElementById("side");
-    if (pane !== listPane) {
-      if (listWatch) listWatch.disconnect();
-      listPane = pane;
-      if (!pane) return;
-      // 列表一滚动、来新消息，网页会重画那一行：马上再藏一次，不让它闪出来
-      listWatch = new MutationObserver(function () {
-        if (listQueued) return;
-        listQueued = true;
-        requestAnimationFrame(function () { listQueued = false; hidePreviews(); });
-      });
-      listWatch.observe(pane, { childList: true, subtree: true, characterData: true });
-    }
-    hidePreviews();
-  }
-  setInterval(watchList, 600);
+  // 聊天顶部查不到号码时，用聊天列表里同名的那个
+  window.__watPnByName = function (name) {
+    var pn = chatsMap[normName(name)];
+    if (!pn && Date.now() - chatsAt > 3000) { chatsAt = Date.now(); window.postMessage({ __wat: "chats-req", reqId: chatsAt }, "*"); }
+    return pn || "";
+  };
 
   // ---------- 打语音电话前：语音同传面板 ----------
   var VOICES = [

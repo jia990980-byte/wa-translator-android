@@ -607,7 +607,7 @@
     for (const s of leaves) {
       if (s === nameEl || nameEl.contains(s) || s.contains(nameEl)) continue;
       const r = textRect(s);
-      if (r.height > 0 && r.height < 40 && r.top >= nr.bottom - 4 && Math.abs(r.left - nr.left) < 80) { sub = s; sr = r; break; }
+      if (r.height > 0 && r.height < 40 && r.top >= nr.bottom - 4 && Math.abs(r.left - nr.left) < 24) { sub = s; sr = r; break; } // 和名字左对齐的才是名字下面那行
     }
     const name = (nameEl.textContent || nameEl.getAttribute("title") || chatTitle || "").replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim();
     return { head, hr: head.getBoundingClientRect(), nameEl, name, nr, sub, sr };
@@ -637,14 +637,26 @@
       if (!visible) hdrDiag = "顶部被别的东西盖住";
     }
     if (!visible) { nameBox.hidden = true; timeBox.hidden = true; saveHdrDiag(); return; }
-    const maxRight = p.hr.right - 150; // 右边留给 WhatsApp 的通话、搜索按钮
+    refreshHeaderCC(p.name);
+    const phone = document.documentElement.classList.contains("wat-mobile");
+    // 右边留给 WhatsApp 的通话、搜索按钮
+    const acts = phone && p.head.lastElementChild ? p.head.lastElementChild.getBoundingClientRect() : null;
+    const maxRight = acts && acts.left > p.nr.left + 80 ? acts.left - 3 : p.hr.right - 150;
     askNameZh(p.name);
     const zh = nameZh[p.name];
     placeHdr(nameBox, zh ? "（" + zh + "）" : "", p.nr.right + 6, p.nr.top + (p.nr.height - 18) / 2, maxRight);
     const t = curLocal;
     const tText = !t ? "" : window.__watHdrTime ? window.__watHdrTime(t, curCC)
       : t.country + " " + t.time + "（" + watDiffText(t.diff) + (t.night ? "，深夜" : "") + "）";
-    if (p.sr) placeHdr(timeBox, tText ? "· " + tText : "", p.sr.right + 8, p.sr.top + (p.sr.height - 16) / 2, maxRight);
+    // 手机上名字下面那一行给地区和时间：网页的「在线 / 点击查看资料」在那里就让开；对方正在输入时还是显示网页的
+    const typing = !!p.sub && /正在|typing|recording/i.test(p.sub.textContent || "");
+    const cover = phone && p.sub && tText && !typing ? p.sub : null;
+    if (hiddenSub && hiddenSub !== cover) { hiddenSub.style.visibility = ""; hiddenSub = null; }
+    if (cover) { cover.style.visibility = "hidden"; hiddenSub = cover; }
+    document.documentElement.classList.toggle("wat-hdr-covered", !!cover);
+    if (cover) placeHdr(timeBox, tText, p.nr.left, p.sr.top + (p.sr.height - 16) / 2, maxRight);
+    else if (phone && typing) placeHdr(timeBox, "", 0, 0, 0);
+    else if (p.sr) placeHdr(timeBox, tText ? "· " + tText : "", p.sr.right + 8, p.sr.top + (p.sr.height - 16) / 2, maxRight);
     else placeHdr(timeBox, tText, p.nr.left, p.nr.bottom + 2, maxRight);
     timeBox.classList.toggle("wat-hdr-night", !!(t && t.night));
     hdrDiag = "名字「" + p.name.slice(0, 20) + "」" + (zh ? "→" + zh : (needsNameZh(p.name) ? "（中文翻译中/失败）" : "（不用翻译）")) +
@@ -653,6 +665,7 @@
     saveHdrDiag();
   }
   let savedHdrDiag = "";
+  let hiddenSub = null;
   function saveHdrDiag() {
     if (hdrDiag === savedHdrDiag) return;
     savedHdrDiag = hdrDiag;
@@ -663,6 +676,32 @@
   // ---------- 客户当地时间（按手机号区号） ----------
   let curCC = "";
   let curLocal = null;
+
+  // 用哪个号码：以前只在判断客户语言时顺带查一次，手机慢、那一下没查到就一直空着。现在没查到就接着查；
+  // 网页里查不到时用聊天列表里同名的号码，没存名字的客户名字本身就是号码
+  const hdrCC = { name: null, cc: "", at: 0, busy: false };
+  function setCC(cc) {
+    if (cc === curCC) return;
+    curCC = cc;
+    updateLocalTime();
+  }
+  function refreshHeaderCC(name) {
+    if (name !== hdrCC.name) { hdrCC.name = name; hdrCC.cc = ""; hdrCC.at = 0; setCC(""); }
+    if (hdrCC.busy || Date.now() - hdrCC.at < (hdrCC.cc ? 10000 : 1000)) return;
+    hdrCC.busy = true;
+    getActiveChatInfo(2000).then((info) => {
+      hdrCC.busy = false;
+      if (name !== hdrCC.name) return;
+      hdrCC.at = Date.now();
+      if (info && info.isGroup) return;
+      let pn = (info && info.pn) || "";
+      if (!pn && /^\+[\d\s()\-]{7,24}$/.test(name)) pn = name.replace(/\D/g, "");
+      if (!pn && window.__watPnByName) pn = window.__watPnByName(name);
+      const cc = pn ? watTzCode(pn) : "";
+      if (cc) hdrCC.cc = cc;
+      setCC(hdrCC.cc);
+    });
+  }
   function updateLocalTime() {
     curLocal = curCC ? watLocalTime(curCC) : null;
     const t = curLocal;
@@ -721,7 +760,7 @@
 
   // 向页面里的 call-hook.js 询问当前聊天对象的手机号（只在本机用来判断区号）
   let chatReqSeq = 0;
-  function getActiveChatInfo() {
+  function getActiveChatInfo(wait) {
     return new Promise((resolve) => {
       const reqId = "r" + (++chatReqSeq) + "_" + Date.now();
       const onMsg = (e) => {
@@ -730,7 +769,7 @@
         clearTimeout(timer);
         resolve(e.data.ok ? e.data : null);
       };
-      const timer = setTimeout(() => { window.removeEventListener("message", onMsg); resolve(null); }, 400);
+      const timer = setTimeout(() => { window.removeEventListener("message", onMsg); resolve(null); }, wait || 400);
       window.addEventListener("message", onMsg);
       window.postMessage({ __wat: "chat-req", reqId }, "*");
     });
@@ -795,12 +834,7 @@
     if (!force && key === lastLangKey) return;
     lastLangKey = key;
     try {
-      getActiveChatInfo().then((info) => {
-        chatTitle = (info && info.title) || "";
-        const cc = info && info.pn ? watTzCode(info.pn) : "";
-        if (cc !== curCC) { curCC = cc; }
-        updateLocalTime();
-      });
+      getActiveChatInfo().then((info) => { chatTitle = (info && info.title) || ""; });
       let r = await customerLang();
       // 没给这个客户记住语言、但设置里固定了发送语言：按固定的来
       if (!(r && r.remembered) && settings.outgoingLang !== "auto") r = { lang: settings.outgoingLang, how: "扩展设置里固定的发送语言" };

@@ -96,7 +96,8 @@ html.wat-mobile #main header button[aria-label="Add to list"] { border: 0 !impor
 html.wat-mobile [data-wat-holder] { flex-wrap: wrap !important; }
 html.wat-mobile [data-wat-holder] > span[dir="auto"], html.wat-mobile [data-wat-holder] > span[title] { font-size: 15.5px !important; }
 .wat-row-meta { flex: 0 0 100%; order: 9; margin: 0; font-size: 11px; line-height: 13px; color: #8696a0; white-space: nowrap; font-weight: 400; }
-.wat-row-meta.wat-night { color: #d9730d; }
+html.wat-mobile .wat-row-meta:empty { flex: 0 0 auto; }
+html.wat-mobile .wat-row-meta:empty:not([data-stage]) { display: none; }
 
 /* 弹出框、同传窗口不超出屏幕 */
 html.wat-mobile .wat-cv { width: min(94vw, 380px) !important; left: 3vw !important; right: auto !important; }
@@ -315,12 +316,8 @@ html.wat-mobile #main header > :last-child div, html.wat-mobile #main header > :
 html.wat-mobile #main header > :last-child button,
 html.wat-mobile #main header > :last-child [role="button"] { box-sizing: border-box !important; width: 37px !important; min-width: 37px !important; height: 40px !important; margin: 0 !important; padding: 0 !important; justify-content: center !important; align-items: center !important; text-align: center; }
 html.wat-mobile #main header > :last-child svg { max-width: 22px; max-height: 22px; }
-/* 聊天列表：最后一条消息不显示 */
-html.wat-mobile:not(.wat-searching) #pane-side [data-wat-preview],
-html.wat-mobile:not(.wat-searching) #pane-side [data-wat-secondary="empty"] { display: none !important; }
-html.wat-mobile:not(.wat-searching) #pane-side [data-wat-secondary="badge"] { display: flex !important; justify-content: flex-end !important; align-items: center !important; min-height: 0 !important; margin-top: -12px !important; }
 /* 名字下面要放地区和当地时间：名字往上让一点，时间不压到聊天内容上 */
-html.wat-mobile body:has(> .wat-hdr-time:not([hidden])) #main header > :nth-child(2) { padding-bottom: 15px !important; }
+html.wat-mobile:not(.wat-hdr-covered) body:has(> .wat-hdr-time:not([hidden])) #main header > :nth-child(2) { padding-bottom: 15px !important; }
 /* 翻译失败时的「重试」单独占一行，不压住消息时间 */
 html.wat-mobile #main .wat-translation .wat-btn { display: block; margin: 4px 0 14px; }
 
