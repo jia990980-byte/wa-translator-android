@@ -116,35 +116,66 @@ final class AliWs {
         if ("clone".equals(voice) && !textOnly) for (String s : styles) attempts.add(new String[] { s, "1", "0" });
         for (String s : styles) attempts.add(new String[] { s, "0", "0" });
 
-        String region = "ap-southeast-1".equals(Prefs.aliRegion(ctx)) ? "ap-southeast-1" : "cn-beijing";
         String model = Prefs.sp(ctx).getString("aliModel", "qwen3.8-livetranslate-flash-realtime");
         if (!model.matches("qwen[a-z0-9.\\-]*livetranslate[a-z0-9.\\-]*")) model = "qwen3.8-livetranslate-flash-realtime";
-        String url = "wss://" + Prefs.aliWorkspace(ctx) + "." + region + ".maas.aliyuncs.com/api-ws/v1/realtime?model=" + model;
         toPage("stage", "text", "连接阿里云");
-        Request req = new Request.Builder().url(url).header("Authorization", "Bearer " + Prefs.aliKey(ctx)).build();
-        openTimer = () -> {
-            if (!opened && !closed) { toPage("error", "error", "阿里云没有接受新连接（同时连接数可能已满，稍后会自动重试）"); close(); }
+        connect(AliNet.hosts(ctx), "/api-ws/v1/realtime?model=" + model, 0);
+    }
+
+    private int gen; // 换地址以后，旧连接的回调不再理会
+
+    /** 连第 i 个地址；连不上就换下一个 */
+    private void connect(String[] hosts, String query, int i) {
+        final int g = ++gen;
+        final boolean more = i + 1 < hosts.length;
+        final Runnable next = () -> {
+            if (openTimer != null) h.removeCallbacks(openTimer);
+            toPage("stage", "text", "换备用地址连接阿里云");
+            connect(hosts, query, i + 1);
         };
-        h.postDelayed(openTimer, 12000);
+        Request req = new Request.Builder().url("wss://" + hosts[i] + query).header("Authorization", "Bearer " + Prefs.aliKey(ctx)).build();
+        openTimer = () -> {
+            if (g != gen || opened || closed) return;
+            if (more) {
+                if (sock != null) sock.cancel();
+                next.run();
+            } else {
+                toPage("error", "error", "阿里云没有接受新连接（网络慢，或同时连接数已满，稍后会自动重试）");
+                close();
+            }
+        };
+        h.postDelayed(openTimer, more ? 7000 : 12000);
         sock = HTTP.newWebSocket(req, new WebSocketListener() {
             @Override public void onOpen(WebSocket ws, Response r) {
-                h.post(() -> { opened = true; h.removeCallbacks(openTimer); toPage("stage", "text", "已连上，等 session.created"); });
+                h.post(() -> {
+                    if (g != gen || closed) return;
+                    opened = true;
+                    h.removeCallbacks(openTimer);
+                    AliNet.good(ctx, hosts[i]);
+                    toPage("stage", "text", "已连上，等 session.created");
+                });
             }
             @Override public void onMessage(WebSocket ws, String text) {
-                h.post(() -> onAliEvent(text));
+                h.post(() -> { if (g == gen) onAliEvent(text); });
             }
             @Override public void onClosing(WebSocket ws, int code, String reason) {
                 ws.close(1000, null);
             }
             @Override public void onClosed(WebSocket ws, int code, String reason) {
                 h.post(() -> {
-                    if (!closed && !finishing) toPage("error", "error", opened ? "和阿里云的连接断了（" + code + "）" : "阿里云拒绝连接（" + code + "），请检查 Key 和业务空间 ID");
+                    if (g != gen) return;
+                    if (!closed && !finishing) {
+                        if (!opened && more) { next.run(); return; }
+                        toPage("error", "error", opened ? "和阿里云的连接断了（" + code + "）" : "阿里云拒绝连接（" + code + "），请检查 Key 和业务空间 ID");
+                    }
                     close();
                 });
             }
             @Override public void onFailure(WebSocket ws, Throwable t, Response r) {
                 h.post(() -> {
+                    if (g != gen) return;
                     if (!closed && !finishing) {
+                        if (!opened && more) { next.run(); return; }
                         int code = r == null ? 0 : r.code();
                         toPage("error", "error", code == 401 || code == 403 ? "阿里云 Key 无效或同传模型没开通（" + code + "）" : (opened ? "和阿里云的连接断了" : "连不上阿里云（" + (code == 0 ? "网络" : String.valueOf(code)) + "）"));
                     }

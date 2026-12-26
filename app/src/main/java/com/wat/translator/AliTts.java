@@ -6,7 +6,6 @@ import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
-import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
@@ -41,21 +40,12 @@ final class AliTts {
 
     /** 同步调用（在后台线程里用） */
     static Pcm synth(Context c, String text, String langType, boolean male) throws Exception {
-        String region = "ap-southeast-1".equals(Prefs.aliRegion(c)) ? "ap-southeast-1" : "cn-beijing";
-        URL url = new URL("https://" + Prefs.aliWorkspace(c) + "." + region + ".maas.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation");
         JSONObject body = new JSONObject()
             .put("model", Prefs.sp(c).getString("ttsModel", "qwen3-tts-flash"))
             .put("input", new JSONObject().put("text", text).put("voice", male ? "Ethan" : "Cherry").put("language_type", langType));
-        HttpURLConnection con = (HttpURLConnection) url.openConnection();
-        con.setConnectTimeout(10000);
-        con.setReadTimeout(20000);
-        con.setRequestMethod("POST");
-        con.setDoOutput(true);
-        con.setRequestProperty("Authorization", "Bearer " + Prefs.aliKey(c));
-        con.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        try (OutputStream os = con.getOutputStream()) { os.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
-        int code = con.getResponseCode();
-        String resp = read(code >= 400 ? con.getErrorStream() : con.getInputStream());
+        AliNet.Reply reply = AliNet.post(c, "/api/v1/services/aigc/multimodal-generation/generation", body.toString().getBytes(StandardCharsets.UTF_8), 12000, 15000, 20000);
+        int code = reply.status;
+        String resp = reply.text;
         if (code >= 400) {
             JSONObject e = new JSONObject(resp.isEmpty() ? "{}" : resp);
             throw new Exception("语音合成失败（" + code + "）" + e.optString("message", ""));
@@ -95,10 +85,6 @@ final class AliTts {
         }
         p.data = f; // 不是 WAV 就当作裸 PCM
         return p;
-    }
-
-    private static String read(InputStream is) throws Exception {
-        return is == null ? "" : new String(readBytes(is), StandardCharsets.UTF_8);
     }
 
     private static byte[] readBytes(InputStream is) throws Exception {

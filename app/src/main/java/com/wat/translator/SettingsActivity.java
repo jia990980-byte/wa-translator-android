@@ -489,16 +489,14 @@ public class SettingsActivity extends Activity {
             testOut.setTextColor(Ui.BAD);
             return;
         }
-        testOut.setText("测试中…");
+        testOut.setText("测试中…两个地址各试一次");
         testOut.setTextColor(SUB);
-        AliClient.translate(this, "Good morning, how much is it? (test " + System.currentTimeMillis() % 1000 + ")", "zh-CN", (res, err) -> {
-            if (res != null) {
-                testOut.setText("✅ 连接成功：" + res);
-                testOut.setTextColor(Ui.OK);
-            } else {
-                testOut.setText("❌ 失败：" + err);
-                testOut.setTextColor(Ui.BAD);
-            }
+        AliClient.POOL.execute(() -> {
+            String r = AliClient.diag(getApplicationContext());
+            AliClient.MAIN.post(() -> {
+                testOut.setText(r);
+                testOut.setTextColor(r.contains("✅") ? Ui.OK : Ui.BAD);
+            });
         });
     }
 

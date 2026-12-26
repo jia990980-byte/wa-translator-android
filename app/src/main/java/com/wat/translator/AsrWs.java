@@ -39,21 +39,63 @@ final class AsrWs {
     private WebSocket sock;
     private boolean live, closed, finishing;
 
+    private final Context ctx;
+    private boolean opened;
+    private int gen; // 换地址以后，旧连接的回调不再理会
+    private Runnable openTimer;
+
     AsrWs(Context c, Listener l) {
+        this.ctx = c.getApplicationContext();
         this.l = l;
-        String region = "ap-southeast-1".equals(Prefs.aliRegion(c)) ? "ap-southeast-1" : "cn-beijing";
         String model = Prefs.sp(c).getString("asrModel", "qwen3-asr-flash-realtime");
-        String url = "wss://" + Prefs.aliWorkspace(c) + "." + region + ".maas.aliyuncs.com/api-ws/v1/realtime?model=" + model;
-        Request req = new Request.Builder().url(url).header("Authorization", "Bearer " + Prefs.aliKey(c)).build();
+        connect(AliNet.hosts(ctx), "/api-ws/v1/realtime?model=" + model, 0);
+    }
+
+    /** 连第 i 个地址；连不上就换下一个 */
+    private void connect(String[] hosts, String query, int i) {
+        final int g = ++gen;
+        final boolean more = i + 1 < hosts.length;
+        final Runnable next = () -> {
+            if (openTimer != null) h.removeCallbacks(openTimer);
+            connect(hosts, query, i + 1);
+        };
+        Request req = new Request.Builder().url("wss://" + hosts[i] + query).header("Authorization", "Bearer " + Prefs.aliKey(ctx)).build();
+        openTimer = () -> {
+            if (g != gen || opened || closed) return;
+            if (sock != null) sock.cancel();
+            if (more) next.run();
+            else {
+                l.onError("连不上阿里云语音识别（超时）");
+                close();
+            }
+        };
+        h.postDelayed(openTimer, more ? 7000 : 12000);
         sock = HTTP.newWebSocket(req, new WebSocketListener() {
-            @Override public void onMessage(WebSocket ws, String text) { h.post(() -> onEvent(text)); }
+            @Override public void onOpen(WebSocket ws, Response r) {
+                h.post(() -> {
+                    if (g != gen || closed) return;
+                    opened = true;
+                    h.removeCallbacks(openTimer);
+                    AliNet.good(ctx, hosts[i]);
+                });
+            }
+            @Override public void onMessage(WebSocket ws, String text) { h.post(() -> { if (g == gen) onEvent(text); }); }
             @Override public void onClosing(WebSocket ws, int code, String reason) { ws.close(1000, null); }
             @Override public void onClosed(WebSocket ws, int code, String reason) {
-                h.post(() -> { if (!closed && !finishing) l.onError("语音识别连接断了（" + code + "）"); close(); });
+                h.post(() -> {
+                    if (g != gen) return;
+                    if (!closed && !finishing) {
+                        if (!opened && more) { next.run(); return; }
+                        l.onError("语音识别连接断了（" + code + "）");
+                    }
+                    close();
+                });
             }
             @Override public void onFailure(WebSocket ws, Throwable t, Response r) {
                 h.post(() -> {
+                    if (g != gen) return;
                     if (!closed && !finishing) {
+                        if (!opened && more) { next.run(); return; }
                         int code = r == null ? 0 : r.code();
                         l.onError(code == 401 || code == 403 ? "阿里云 Key 无效或语音识别没开通（" + code + "）" : "连不上阿里云语音识别（" + (code == 0 ? "网络" : String.valueOf(code)) + "）");
                     }
@@ -89,6 +131,7 @@ final class AsrWs {
     private void close() {
         if (closed) return;
         closed = true;
+        if (openTimer != null) h.removeCallbacks(openTimer);
         try { if (sock != null) sock.close(1000, "bye"); } catch (Exception ignored) {}
         l.onClosed();
     }

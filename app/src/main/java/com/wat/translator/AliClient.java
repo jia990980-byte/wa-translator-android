@@ -8,11 +8,6 @@ import android.util.Base64;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.ByteArrayOutputStream;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -60,35 +55,19 @@ final class AliClient {
         AliError(int status, String msg) { super(msg); this.status = status; }
     }
 
-    private static String base(Context c) throws AliError {
-        String key = Prefs.aliKey(c), ws = Prefs.aliWorkspace(c);
-        if (key.isEmpty()) throw new AliError(0, "请先在 App 里填写阿里云 API Key");
-        if (!ws.matches("[a-z0-9-]{3,64}")) throw new AliError(0, "请先在 App 里填写业务空间 ID");
-        String region = "ap-southeast-1".equals(Prefs.aliRegion(c)) ? "ap-southeast-1" : "cn-beijing";
-        return "https://" + ws + "." + region + ".maas.aliyuncs.com/compatible-mode/v1";
+    private static final String CHAT = "/compatible-mode/v1/chat/completions";
+
+    private static void require(Context c) throws AliError {
+        if (Prefs.aliKey(c).isEmpty()) throw new AliError(0, "请先在 App 里填写阿里云 API Key");
+        if (!Prefs.aliWorkspace(c).matches("[a-z0-9-]{3,64}")) throw new AliError(0, "请先在 App 里填写业务空间 ID");
     }
 
-    /** POST /chat/completions，返回回复文字 */
-    private static String chat(Context c, JSONObject body, int timeoutMs) throws Exception {
-        URL url = new URL(base(c) + "/chat/completions");
-        HttpURLConnection con = (HttpURLConnection) url.openConnection();
-        con.setConnectTimeout(15000);
-        con.setReadTimeout(timeoutMs);
-        con.setRequestMethod("POST");
-        con.setDoOutput(true);
-        con.setRequestProperty("Authorization", "Bearer " + Prefs.aliKey(c));
-        con.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        byte[] out = body.toString().getBytes(StandardCharsets.UTF_8);
-        try (OutputStream os = con.getOutputStream()) { os.write(out); }
-        int status;
-        try {
-            status = con.getResponseCode();
-        } catch (java.io.IOException e) {
-            throw new AliError(0, "连不上阿里云，请检查网络");
-        }
-        InputStream is = status >= 400 ? con.getErrorStream() : con.getInputStream();
-        String text = is == null ? "" : readAll(is);
-        con.disconnect();
+    /** POST /chat/completions，返回回复文字。readMs：每次尝试等回答最多多久 */
+    private static String chat(Context c, JSONObject body, int... readMs) throws Exception {
+        require(c);
+        AliNet.Reply reply = AliNet.post(c, CHAT, body.toString().getBytes(StandardCharsets.UTF_8), readMs);
+        int status = reply.status;
+        String text = reply.text;
         JSONObject data;
         try { data = new JSONObject(text); } catch (Exception e) { data = new JSONObject(); }
         if (status >= 400) {
@@ -129,15 +108,6 @@ final class AliClient {
         return chat(c, body, 60000);
     }
 
-    private static String readAll(InputStream is) throws java.io.IOException {
-        ByteArrayOutputStream bo = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        int n;
-        while ((n = is.read(buf)) > 0) bo.write(buf, 0, n);
-        is.close();
-        return bo.toString("UTF-8");
-    }
-
     // ---------------- 文字翻译 ----------------
 
     private static String mtCall(Context c, String text, String target, boolean rich) throws Exception {
@@ -157,7 +127,7 @@ final class AliClient {
         body.put("model", "qwen-mt-plus".equals(model) ? "qwen-mt-plus" : "qwen-mt-flash");
         body.put("messages", new JSONArray().put(new JSONObject().put("role", "user").put("content", text)));
         body.put("translation_options", opts);
-        return chat(c, body, 30000);
+        return chat(c, body, 10000, 14000, 20000);
     }
 
     /** 翻译（同步，在后台线程调用）。先查手机里保存的译文 */
@@ -192,6 +162,48 @@ final class AliClient {
                 MAIN.post(() -> cb.done(null, m));
             }
         });
+    }
+
+    /** 设置页的“测试连接”：两个地址各翻一句，告诉用户哪个通（在后台线程调用） */
+    static String diag(Context c) {
+        try {
+            require(c);
+            JSONObject body = new JSONObject();
+            body.put("model", "qwen-mt-flash");
+            body.put("messages", new JSONArray().put(new JSONObject().put("role", "user").put("content", "Good morning")));
+            body.put("translation_options", new JSONObject().put("source_lang", "English").put("target_lang", "Chinese"));
+            byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
+            String[] hosts = { AliNet.workspaceHost(c), AliNet.commonHost(c) };
+            StringBuilder out = new StringBuilder();
+            int ok = 0;
+            double best = 1e9;
+            for (int i = 0; i < hosts.length; i++) {
+                String line;
+                long t0 = System.nanoTime();
+                try {
+                    AliNet.Reply r = AliNet.once(c, hosts[i], CHAT, bytes, 12000);
+                    double sec = (System.nanoTime() - t0) / 1e9;
+                    if (r.status < 400) {
+                        line = "✅ 通（" + String.format(Locale.CHINA, "%.1f", sec) + " 秒）";
+                        ok++;
+                        if (sec < best) { best = sec; AliNet.good(c, hosts[i]); }
+                    } else if (r.status == 401 || r.status == 403) {
+                        line = "❌ Key 无效，或模型没开通";
+                    } else {
+                        line = "❌ 阿里云返回 " + r.status;
+                    }
+                } catch (java.net.SocketTimeoutException e) {
+                    line = "❌ 超时";
+                } catch (java.io.IOException e) {
+                    line = "❌ 网络不通";
+                }
+                out.append(i == 0 ? "专属地址：" : "通用地址：").append(line).append('\n');
+            }
+            out.append(ok == 2 ? "两个都正常。" : ok == 1 ? "可以翻译，不通的那个会自动绕开。" : "两个都不通：开着 VPN 的话换成“规则模式”；再检查 Key 和业务空间 ID。");
+            return out.toString();
+        } catch (Exception e) {
+            return "❌ " + e.getMessage();
+        }
     }
 
     // ---------------- 判断语言 ----------------
@@ -250,7 +262,7 @@ final class AliClient {
             body.put("messages", new JSONArray()
                 .put(new JSONObject().put("role", "system").put("content", "Identify the language of the user's message. Reply with only its ISO 639-1 code in lowercase (e.g. en, ms, fr, pt, id, es). Treat Nigerian Pidgin as en and romanized Arabic as ar."))
                 .put(new JSONObject().put("role", "user").put("content", text.length() > 500 ? text.substring(0, 500) : text)));
-            String out = chat(c, body, 15000).toLowerCase(Locale.ROOT);
+            String out = chat(c, body, 6000, 8000).toLowerCase(Locale.ROOT);
             Matcher m = Pattern.compile("[a-z]{2}").matcher(out);
             if (m.find()) {
                 String code = m.group();
@@ -275,20 +287,10 @@ final class AliClient {
         body.put("stream", false);
         body.put("messages", new JSONArray().put(new JSONObject().put("role", "user").put("content", new JSONArray().put(part))));
         // 识别结果和语种
-        URL url = new URL(base(c) + "/chat/completions");
-        HttpURLConnection con = (HttpURLConnection) url.openConnection();
-        con.setConnectTimeout(15000);
-        con.setReadTimeout(90000);
-        con.setRequestMethod("POST");
-        con.setDoOutput(true);
-        con.setRequestProperty("Authorization", "Bearer " + Prefs.aliKey(c));
-        con.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-        try (OutputStream os = con.getOutputStream()) { os.write(body.toString().getBytes(StandardCharsets.UTF_8)); }
-        int status;
-        try { status = con.getResponseCode(); } catch (java.io.IOException e) { throw new AliError(0, "连不上阿里云，请检查网络"); }
-        InputStream is = status >= 400 ? con.getErrorStream() : con.getInputStream();
-        String text = is == null ? "" : readAll(is);
-        con.disconnect();
+        require(c);
+        AliNet.Reply reply = AliNet.post(c, CHAT, body.toString().getBytes(StandardCharsets.UTF_8), 45000);
+        int status = reply.status;
+        String text = reply.text;
         JSONObject res;
         try { res = new JSONObject(text); } catch (Exception e) { res = new JSONObject(); }
         if (status >= 400) {
