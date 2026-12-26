@@ -25,7 +25,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:theme="@style/Wat"
             android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize|uiMode|density|fontScale|locale|layoutDirection|navigation|touchscreen|colorMode|mcc|mnc"
             android:windowSoftInputMode="adjustResize">
@@ -38,21 +38,21 @@
         <activity
             android:name=".SettingsActivity"
             android:label="设置"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:theme="@style/Wat"
             android:exported="false"
             android:windowSoftInputMode="adjustResize|stateHidden" />
 
         <activity
             android:name=".CallsActivity"
             android:label="通话记录"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:theme="@style/Wat"
             android:exported="false" />
 
         <!-- 外贸单证：打开用户自己网站的后台 -->
         <activity
             android:name=".DocsActivity"
             android:label="单证"
-            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:theme="@style/Wat"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize|uiMode|density"
             android:windowSoftInputMode="adjustResize" />
@@ -63,7 +63,7 @@
             android:exported="true"
             android:label="@string/voice_label"
             android:excludeFromRecents="true"
-            android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar.MinWidth">
+            android:theme="@style/WatDialog">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

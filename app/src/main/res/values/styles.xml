@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 弹窗按钮、光标用和界面一致的蓝色 -->
+    <style name="Wat" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#1B66F5</item>
+    </style>
+    <style name="WatDialog" parent="@android:style/Theme.Material.Light.Dialog.NoActionBar.MinWidth">
+        <item name="android:colorAccent">#1B66F5</item>
+    </style>
+</resources>

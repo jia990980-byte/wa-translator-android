@@ -276,3 +276,11 @@ html.wsh.wsh-composing #main footer { margin-top: var(--wsh-comp, 52px) !importa
 
 /* 消息里的译文：细实线分开，蓝色 */
 html.wsh #main .wat-translation { border-top: 1px solid rgba(128, 134, 148, 0.28); color: var(--wat-trans-color, var(--wsh-accent)); }
+
+/* 翻译代码自带控件里剩下的绿色，手机上统一成蓝色 */
+html.wsh .wat-btn { color: var(--wsh-accent); border-color: rgba(27, 102, 245, .42); }
+html.wsh .wat-btn:hover { background: var(--wsh-accent-soft); }
+html.wsh .wat-send-btn, html.wsh .wat-cv-head, html.wsh .wat-nw-fix { background: var(--wsh-accent); }
+html.wsh .wat-detected, html.wsh .wat-cv-mine .wat-cv-src b { color: var(--wsh-accent); }
+html.wsh .wat-enter input, html.wsh .wat-cv-vol { accent-color: var(--wsh-accent); }
+html.wsh .wat-toast { line-height: 1.5; max-width: 84vw; width: max-content; text-align: center; border-radius: 12px; }

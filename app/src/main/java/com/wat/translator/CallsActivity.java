@@ -41,7 +41,11 @@ public class CallsActivity extends Activity {
             }
         }, "WatShare");
         // 手机上换成和聊天界面一致的蓝色（电脑版还是原来的颜色）
-        String colors = "<style>:root{--bg:#f2f3f6;--ink:#14161a;--sub:#6b7280;--line:#e6e8ed;--jade:#1b66f5;--jade2:#3d82ff;--mint:#e8f0fe;--field:#f3f4f7;--deep:#14316b}</style></head>";
+        String colors = "<style>:root{--bg:#f2f3f6;--ink:#14161a;--sub:#6b7280;--line:#e6e8ed;--jade:#1b66f5;--jade2:#3d82ff;--mint:#e8f0fe;--field:#f3f4f7;--deep:#14316b}"
+            + ".intro{background:#fff;color:#6b7280;padding:12px 20px 14px;border-radius:0 0 22px 22px}"
+            + ".empty .b2{background:#1b66f5;color:#fff}.chev{border-color:#a3a9b4}#toast{background:#14161a}"
+            + "@media (prefers-color-scheme: dark){:root{--bg:#101216;--card:#1b1e24;--ink:#e9ebf0;--sub:#9aa1ad;--line:#2a2e37;--mint:#1c2b4a;--field:#22262e}.intro{background:#1b1e24;color:#9aa1ad}}"
+            + "</style></head>";
         String html = asset("ext/calls.html").replace("</head>", colors).replace("<script src=\"calls.js\"></script>",
             "<script>" + asset("ext/shim.js") + "\nwindow.chrome = window.__watShim;\nwindow.chrome.tabs = { create: function(){} };\n</script>\n<script>" + asset("ext/calls.js") + "</script>");
         web.loadDataWithBaseURL("https://wat.local/", html, "text/html", "UTF-8", null);
