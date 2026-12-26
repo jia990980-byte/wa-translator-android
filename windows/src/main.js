@@ -189,13 +189,17 @@ const heard = new Map(); // 会话名 → 最近几条客户消息，给阿拉�
 ipcMain.on('notify', async (e, id, title, body) => {
   if (!store.get('bgNotify', true)) return;
   if (waWin && waWin.isFocused()) return;
+  // 群聊的提醒是「名字: 内容」，只翻内容：和聊天界面里的文字一致，不会翻两次
+  const colon = String(body || '').indexOf(': ');
+  const who = colon > 0 && colon < 40 ? body.slice(0, colon + 2) : '';
+  const text = String(body || '').slice(who.length);
   const lines = heard.get(title) || [];
   const context = { lines: lines.slice(), quote: '', me: false };
-  if (body) heard.set(title, [...lines, { me: false, text: String(body).slice(0, 200) }].slice(-6));
+  if (text) heard.set(title, [...lines, { me: false, text: text.slice(0, 200) }].slice(-6));
   let zh = '';
-  if (body && store.get('aliKey', '')) {
-    const r = await Promise.race([askBg({ type: 'translate', text: body, target: store.get('incomingLang', 'zh-CN'), context }), new Promise((x) => setTimeout(x, 6000))]);
-    if (r && r.ok && r.translated && r.translated !== body) zh = r.translated;
+  if (text && store.get('aliKey', '')) {
+    const r = await Promise.race([askBg({ type: 'translate', text, target: store.get('incomingLang', 'zh-CN'), context }), new Promise((x) => setTimeout(x, 6000))]);
+    if (r && r.ok && r.translated && r.translated !== text) zh = who + r.translated;
   }
   const n = new Notification({ title, body: zh ? zh + '\n' + body : body, icon: ICON });
   notes.set(id, n);
