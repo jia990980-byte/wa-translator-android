@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Base64;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.webkit.CookieManager;
@@ -25,6 +26,8 @@ import androidx.webkit.WebViewFeature;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.FileInputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -253,7 +256,7 @@ public class MainActivity extends Activity {
         String langs = asset("ext/languages.js");
         String shim = asset("ext/shim.js");
         String content = asset("ext/content.js");
-        String css = asset("ext/content.css") + "\n" + asset("ext/mobile.css");
+        String css = asset("ext/content.css") + "\n" + asset("ext/mobile.css") + "\n" + asset("ext/shell.css");
         return asset("ext/spoof.js") + "\n" + "(function(){ if (window.__watAppHook) return; window.__watAppHook = true;\n" + pageHook + "\n})();\n"
             + "(function(){\n"
             + "  function go(){ if (window.__watContent) return; window.__watContent = true;\n"
@@ -264,6 +267,7 @@ public class MainActivity extends Activity {
             + langs + "\n"
             + "    (function(chrome){\n" + content + "\n    })(window.__watShim);\n"
             + asset("ext/mobile.js") + "\n"
+            + asset("ext/shell.js") + "\n"
             + "  }\n"
             + "  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();\n"
             + "})();\n";
@@ -378,6 +382,28 @@ public class MainActivity extends Activity {
             }
         }
         bridge.notifySettingsChanged();
+        attachDoc();
+    }
+
+    /** 单证页点了「发给当前客户」：把文件放进打开着的聊天（发不发还是在 WhatsApp 的预览里自己点） */
+    private void attachDoc() {
+        final DocsActivity.Doc d = DocsActivity.take();
+        if (d == null) return;
+        if (d.file.length() > 20L * 1024 * 1024) {
+            Toast.makeText(this, "文件超过 20MB，请用聊天里的 ➕ → 文档发送", Toast.LENGTH_LONG).show();
+            return;
+        }
+        new Thread(() -> {
+            try {
+                byte[] data = new byte[(int) d.file.length()];
+                try (DataInputStream in = new DataInputStream(new FileInputStream(d.file))) { in.readFully(data); }
+                final String code = "window.__watAttach && window.__watAttach(" + JSONObject.quote(d.name) + ","
+                    + JSONObject.quote(d.mime) + ",'" + Base64.encodeToString(data, Base64.NO_WRAP) + "')";
+                runOnUiThread(() -> web.postDelayed(() -> web.evaluateJavascript(code, null), 400));
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(this, "读不了这个文件，请用聊天里的 ➕ → 文档发送", Toast.LENGTH_LONG).show());
+            }
+        }).start();
     }
 
     /** 手机默认会暂停后台的 App，锁屏就收不到消息：提醒用户去放开（只问一次） */

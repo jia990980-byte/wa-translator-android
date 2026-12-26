@@ -19,7 +19,8 @@ public class CallsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().setStatusBarColor(Ui.DEEP);
+        getWindow().setStatusBarColor(android.graphics.Color.WHITE);
+        getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(Ui.PAPER);
@@ -39,7 +40,9 @@ public class CallsActivity extends Activity {
                 runOnUiThread(() -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "分享通话记录")));
             }
         }, "WatShare");
-        String html = asset("ext/calls.html").replace("<script src=\"calls.js\"></script>",
+        // 手机上换成和聊天界面一致的蓝色（电脑版还是原来的颜色）
+        String colors = "<style>:root{--bg:#f2f3f6;--ink:#14161a;--sub:#6b7280;--line:#e6e8ed;--jade:#1b66f5;--jade2:#3d82ff;--mint:#e8f0fe;--field:#f3f4f7;--deep:#14316b}</style></head>";
+        String html = asset("ext/calls.html").replace("</head>", colors).replace("<script src=\"calls.js\"></script>",
             "<script>" + asset("ext/shim.js") + "\nwindow.chrome = window.__watShim;\nwindow.chrome.tabs = { create: function(){} };\n</script>\n<script>" + asset("ext/calls.js") + "</script>");
         web.loadDataWithBaseURL("https://wat.local/", html, "text/html", "UTF-8", null);
     }

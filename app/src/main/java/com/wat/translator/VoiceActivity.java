@@ -52,7 +52,7 @@ public class VoiceActivity extends Activity {
 
         // 原话在左边的气泡，中文在右边的气泡
         orig = bubble(15, Ui.INK, Ui.corners(this, Ui.FIELD, 5, 18, 18, 18));
-        zh = bubble(17, 0xFF06503C, Ui.corners(this, Ui.MINT, 18, 5, 18, 18));
+        zh = bubble(17, 0xFF10307A, Ui.corners(this, Ui.MINT, 18, 5, 18, 18));
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
         texts.setPadding(dp(14), dp(2), dp(14), dp(4));

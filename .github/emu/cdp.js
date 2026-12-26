@@ -11,7 +11,9 @@ http.get("http://127.0.0.1:9333/json", res => {
   let b = ""; res.on("data", d => b += d); res.on("end", () => {
     let pages = [];
     try { pages = JSON.parse(b).filter(p => p.type === "page"); } catch (e) {}
-    const pg = pages.find(p => /whatsapp/.test(p.url)) || pages[0];
+    // PAGE=网址里的一段：要操作别的页面（比如单证页）时指定
+    const want = process.env.PAGE || "whatsapp";
+    const pg = pages.find(p => p.url.includes(want)) || (process.env.PAGE ? null : pages[0]);
     if (!pg) { console.log("没找到网页"); process.exit(0); }
     const ws = new WebSocket(pg.webSocketDebuggerUrl);
     ws.on("open", () => ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: { expression: code, awaitPromise: true, returnByValue: true } })));

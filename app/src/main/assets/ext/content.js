@@ -618,7 +618,8 @@
     const zh = nameZh[p.name];
     placeHdr(nameBox, zh ? "（" + zh + "）" : "", p.nr.right + 6, p.nr.top + (p.nr.height - 18) / 2, maxRight);
     const t = curLocal;
-    const tText = t ? t.country + " " + t.time + "（" + watDiffText(t.diff) + (t.night ? "，深夜" : "") + "）" : "";
+    const tText = !t ? "" : window.__watHdrTime ? window.__watHdrTime(t, curCC)
+      : t.country + " " + t.time + "（" + watDiffText(t.diff) + (t.night ? "，深夜" : "") + "）";
     if (p.sr) placeHdr(timeBox, tText ? "· " + tText : "", p.sr.right + 8, p.sr.top + (p.sr.height - 16) / 2, maxRight);
     else placeHdr(timeBox, tText, p.nr.left, p.nr.bottom + 2, maxRight);
     timeBox.classList.toggle("wat-hdr-night", !!(t && t.night));
@@ -833,17 +834,24 @@
         }
         return;
       }
-      const r = await translate(text, target);
+      // 手机 App：有人民币价格时换成客户的货币（先让你确认）
+      let source = text;
+      if (window.__watPrice) {
+        source = await window.__watPrice(text);
+        if (source === null) { toast("已取消，消息没有发送"); return; }
+        toast("翻译中…");
+      }
+      const r = await translate(source, target);
       const t = (r.translated || "").trim();
       if (!t) throw new Error("翻译结果为空");
       if (!(await setInputText(input, t, text))) throw new Error("无法写入输入框，已恢复原文");
-      rememberSent(t, text);
+      rememberSent(t, source);
 
       // 数字和价格检查：原文里的数字在译文里找不到，就先不发，让你确认
-      const numDiff = settings.numberCheck !== false ? watCompareNumbers(text, t) : null;
+      const numDiff = settings.numberCheck !== false ? watCompareNumbers(source, t) : null;
       if (numDiff && andSend) {
         lastTranslated = t; // 再按一次回车 = 照发
-        showNumWarn(input, text, t, numDiff);
+        showNumWarn(input, source, t, numDiff);
         toast("数字对不上，消息还没发送，请确认", true);
         return;
       }
@@ -859,7 +867,7 @@
         toast("已翻译成" + watLangLabel(target) + "并发送");
       } else {
         lastTranslated = t;
-        toast("已翻译成" + watLangLabel(target) + "，检查后按回车发送");
+        toast("已翻译成" + watLangLabel(target) + (window.__watMobile ? "，看没问题再点发送" : "，检查后按回车发送"));
       }
     } catch (e) {
       toast("翻译失败：" + e.message + "（消息未发送）", true);
@@ -1019,6 +1027,14 @@
   let bypassNextEnter = false;
   let sendClickBypass = false;
 
+  // 打开「先看译文再发」时：第一次只翻译，内容没改再点一次才发出
+  function sendNow() {
+    if (!settings.previewFirst) return true;
+    const input = getInput();
+    return !!input && !!lastTranslated && norm(input.innerText) === norm(lastTranslated);
+  }
+  let longPressAt = 0;
+
   // 手机上是点「发送」按钮，不是按回车：同样先翻译再发送
   const onSendTap = (e) => {
     if (sendClickBypass || !settings.enterTranslate) return;
@@ -1028,8 +1044,17 @@
     if (!input || !norm(input.innerText)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    if (e.type === "click") translateInput(true);
+    if (e.type === "click" && Date.now() - longPressAt > 1500) translateInput(sendNow());
   };
+  window.addEventListener("contextmenu", (e) => {
+    if (!window.__watMobile || !settings.enterTranslate) return;
+    const b = e.target && e.target.closest && e.target.closest('button, [role="button"]');
+    if (!b || b !== findSendButton()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    longPressAt = Date.now();
+    translateInput(false);
+  }, true);
   window.addEventListener("pointerdown", onSendTap, true);
   window.addEventListener("mousedown", onSendTap, true);
   window.addEventListener("click", onSendTap, true);
@@ -1039,7 +1064,7 @@
     if (e.source !== window || !e.data || e.data.__wat !== "enter") return;
     if (e.data.mode === "only") translateInput(false);
     else if (e.data.mode === "raw") clickSend();
-    else if (e.data.mode === "send") translateInput(true);
+    else if (e.data.mode === "send") translateInput(sendNow());
   });
 
   // 备用拦截（页面脚本没准备好时）
@@ -1450,6 +1475,39 @@
     t.classList.add("wat-show");
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => t.classList.remove("wat-show"), 2600);
+  }
+
+  // ---------- 给手机 App 外壳（shell.js）用的接口 ----------
+  let custCache = null, custSig = "";
+  async function custInfo() {
+    const info = await getActiveChatInfo();
+    const key = chatKeyOf(info);
+    const sig = [key, lastCustomerTexts(1)[0] || "", settings.outgoingLang, (settings.customerLangs || {})[key] || ""].join("|");
+    if (sig === custSig && custCache) return Object.assign({}, custCache);
+    let r = null;
+    try { r = await customerLang(); } catch (_) {}
+    if (!(r && r.remembered) && settings.outgoingLang !== "auto") r = { lang: settings.outgoingLang };
+    custSig = sig;
+    custCache = {
+      key, pn: (info && info.pn) || "", chat: (info && info.chat) || "", title: (info && info.title) || "",
+      isGroup: !!(info && info.isGroup), lang: (r && r.lang) || "", remembered: !!(r && r.remembered)
+    };
+    return Object.assign({}, custCache);
+  }
+  if (window.WatNative) {
+    window.__watApi = {
+      getSettings: () => settings,
+      setSetting: (k, v) => { settings[k] = v; chrome.storage.local.set({ [k]: v }); },
+      getInput,
+      toast,
+      custInfo,
+      setCustomerLang: async (code) => { await setCustomerLangForCurrentChat(code); custSig = ""; refreshCustomerLang(true); },
+      // 最近的几条消息（给 AI 建议回复参考）
+      recentMessages: (max) => findMessages().slice(-max).map((m) => {
+        const t = getTextEl(m), raw = t ? t.innerText.trim() : "", mine = direction(m) === "out";
+        return { who: mine ? "我" : "客户", text: (mine && sentOriginalFor(raw)) || raw };
+      }).filter((x) => x.text)
+    };
   }
 
   // ---------- 监听页面变化（切换聊天、新消息） ----------

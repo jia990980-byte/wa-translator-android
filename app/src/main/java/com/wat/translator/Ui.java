@@ -20,9 +20,10 @@ import android.widget.TextView;
 
 /** 全 App 共用的配色和控件样式：设置页、通话记录顶栏、通话悬浮窗、语音转文字都用这一套 */
 final class Ui {
-    static final int DEEP = 0xFF0C3D36, JADE = 0xFF0E9F78, JADE2 = 0xFF17B696, MINT = 0xFFE4F5EF,
+    // JADE / MINT / DEEP 是早先绿色版留下的名字，现在是和聊天界面一致的蓝色
+    static final int DEEP = 0xFF14316B, JADE = 0xFF1B66F5, JADE2 = 0xFF3D82FF, MINT = 0xFFE8F0FE,
         MANGO = 0xFFF29D1F, CORAL = 0xFFF0655A, SKY = 0xFF2F94D4, GRAPE = 0xFF7A63E8, SLATE = 0xFF5B7C77,
-        PAPER = 0xFFF2F6F5, INK = 0xFF102A27, SUB = 0xFF5F7470, FIELD = 0xFFF3F7F6, LINE = 0xFFE0EAE7,
+        PAPER = 0xFFF2F3F6, INK = 0xFF14161A, SUB = 0xFF6B7280, FIELD = 0xFFF3F4F7, LINE = 0xFFE6E8ED,
         OK = 0xFF087F5B, BAD = 0xFFD0433A, WARN = 0xFFC2610C;
 
     static int dp(Context c, float v) { return Math.round(v * c.getResources().getDisplayMetrics().density); }
@@ -67,7 +68,7 @@ final class Ui {
         return t;
     }
 
-    /** 主按钮（渐变）和次按钮（浅绿底） */
+    /** 主按钮（渐变）和次按钮（浅蓝底） */
     static Button button(Context c, String s, boolean primary) {
         Button b = new Button(c);
         b.setText(s);
@@ -78,8 +79,8 @@ final class Ui {
         b.setMinHeight(0);
         b.setMinimumHeight(0);
         b.setPadding(dp(c, 14), 0, dp(c, 14), 0);
-        b.setTextColor(primary ? Color.WHITE : OK);
-        b.setBackground(ripple(primary ? grad(c, JADE, JADE2, 26) : round(c, MINT, 26), primary ? 0x40FFFFFF : 0x220E9F78));
+        b.setTextColor(primary ? Color.WHITE : JADE);
+        b.setBackground(ripple(primary ? grad(c, JADE, JADE2, 26) : round(c, MINT, 26), primary ? 0x40FFFFFF : 0x221B66F5));
         return b;
     }
 
@@ -89,7 +90,7 @@ final class Ui {
         e.setSingleLine(true);
         e.setTextSize(15);
         e.setTextColor(INK);
-        e.setHintTextColor(0xFF9DB0AB);
+        e.setHintTextColor(0xFFA3A9B4);
         StateListDrawable bg = new StateListDrawable();
         GradientDrawable on = round(c, Color.WHITE, 14);
         on.setStroke(dp(c, 2), JADE);
@@ -128,7 +129,7 @@ final class Ui {
         StateListDrawable track = new StateListDrawable();
         GradientDrawable on = round(c, JADE, 13);
         on.setSize(dp(c, 48), dp(c, 26));
-        GradientDrawable off = round(c, 0xFFC9D6D3, 13);
+        GradientDrawable off = round(c, 0xFFCDD2DA, 13);
         off.setSize(dp(c, 48), dp(c, 26));
         track.addState(new int[] { android.R.attr.state_checked }, on);
         track.addState(new int[] {}, off);
@@ -188,18 +189,18 @@ final class Ui {
         return v;
     }
 
-    /** 深色顶栏：返回 + 标题 */
+    /** 白色顶栏：返回 + 标题 */
     static LinearLayout topBar(Context c, String title, android.view.View.OnClickListener back) {
         LinearLayout bar = new LinearLayout(c);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(DEEP);
+        bar.setBackgroundColor(Color.WHITE);
         bar.setPadding(dp(c, 6), 0, dp(c, 16), 0);
-        ImageView b = icon(c, R.drawable.ic_back, Color.WHITE);
+        ImageView b = icon(c, R.drawable.ic_back, INK);
         b.setContentDescription("返回");
-        b.setBackground(ripple(round(c, Color.TRANSPARENT, 22), 0x33FFFFFF));
+        b.setBackground(ripple(round(c, Color.TRANSPARENT, 22), 0x22000000));
         b.setOnClickListener(back);
         bar.addView(b, new LinearLayout.LayoutParams(dp(c, 44), dp(c, 44)));
-        TextView t = bold(c, title, 19, Color.WHITE);
+        TextView t = bold(c, title, 18, INK);
         t.setPadding(dp(c, 6), 0, 0, 0);
         bar.addView(t);
         return bar;

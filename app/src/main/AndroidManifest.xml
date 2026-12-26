@@ -48,6 +48,15 @@
             android:theme="@android:style/Theme.Material.Light.NoActionBar"
             android:exported="false" />
 
+        <!-- 外贸单证：打开用户自己网站的后台 -->
+        <activity
+            android:name=".DocsActivity"
+            android:label="单证"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|keyboard|smallestScreenSize|uiMode|density"
+            android:windowSoftInputMode="adjustResize" />
+
         <!-- 在 WhatsApp 里长按语音 → 分享 → 选这个 App：转成文字再翻成中文 -->
         <activity
             android:name=".VoiceActivity"

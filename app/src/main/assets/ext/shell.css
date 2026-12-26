@@ -1,0 +1,278 @@
+/* ================= 手机 App 外壳：底部四个标签、页面、面板、聊天页的语言条和翻译条 ================= */
+html.wsh {
+  --wsh-bg: #f2f3f6; --wsh-card: #ffffff; --wsh-ink: #14161a; --wsh-sub: #737884; --wsh-line: #eceef2;
+  --wsh-pill: #eef0f4; --wsh-accent: #1b66f5; --wsh-accent-soft: #e7efff; --wsh-ok: #12a150; --wsh-bad: #e5484d; --wsh-warn: #e8720c;
+  --wsh-logo: url("data:image/png;base64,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");
+  --wsh-font: system-ui, -apple-system, "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", sans-serif;
+}
+html.wsh body.dark {
+  --wsh-bg: #0f1115; --wsh-card: #1a1d23; --wsh-ink: #eef0f4; --wsh-sub: #949aa6; --wsh-line: #272b33;
+  --wsh-pill: #262a32; --wsh-accent: #4c8dff; --wsh-accent-soft: #1c2b4a;
+}
+
+.wsh-tabs, .wsh-page, .wsh-mask, .wsh-chatbar, .wsh-compose, .wsh-offline, .wsh-back, .wsh-plus {
+  font-family: var(--wsh-font); color: var(--wsh-ink); box-sizing: border-box; -webkit-tap-highlight-color: transparent;
+  letter-spacing: 0; text-align: left; line-height: 1.4;
+}
+.wsh-tabs *, .wsh-page *, .wsh-mask *, .wsh-chatbar *, .wsh-compose *, .wsh-offline * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+:where(.wsh-tabs, .wsh-page, .wsh-mask, .wsh-chatbar, .wsh-compose, .wsh-offline) button, button:where(.wsh-back, .wsh-plus) {
+  font-family: inherit; font-size: inherit; line-height: inherit; color: inherit; background: transparent; border: 0; margin: 0; padding: 0; cursor: pointer;
+}
+:where(.wsh-page, .wsh-mask) :where(input, textarea, select) { font-family: inherit; color: var(--wsh-ink); margin: 0; outline: none; }
+.wsh-ic { display: inline-flex; flex: none; align-items: center; justify-content: center; }
+.wsh-ic svg { display: block; }
+.wsh-chatbar[hidden], .wsh-cb[hidden], .wsh-back[hidden], .wsh-compose[hidden], .wsh-comp-hint[hidden], .wsh-plus[hidden], .wsh-card[hidden] { display: none !important; }
+
+/* 原来左上角的 ☰、右上角的齿轮、悬浮「译」按钮：功能搬到了底部标签和输入框上方 */
+html.wsh .wat-menu-btn, html.wsh .wat-gear, html.wsh .wat-gear-menu, html.wsh .wat-drawer-mask, html.wsh .wat-widget .wat-fab { display: none !important; }
+html.wsh.wat-mobile:not(.wat-chat-open):not(.wat-layer-open) [data-wat-pane="list"] header:first-of-type { padding-left: 16px !important; }
+html.wsh.wat-mobile .wat-widget { right: 8px !important; bottom: calc(70px + var(--wsh-comp, 0px)) !important; }
+
+/* ---------- 底部导航：浮着的白色胶囊 ---------- */
+.wsh-tabs {
+  position: fixed; left: 14px; right: 14px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 2400;
+  display: none; height: 62px; padding: 5px; border-radius: 31px; background: var(--wsh-card);
+  box-shadow: 0 6px 24px rgba(24, 36, 66, 0.14), 0 0 0 0.5px rgba(24, 36, 66, 0.07);
+}
+html.wsh-tabs-on .wsh-tabs { display: flex; }
+.wsh-tabs .wsh-tab { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 26px; color: #454a55; }
+body.dark .wsh-tabs .wsh-tab { color: #b9bec9; }
+.wsh-tabs .wsh-tab.on, body.dark .wsh-tabs .wsh-tab.on { background: var(--wsh-pill); color: var(--wsh-accent); }
+.wsh-tab-t { font-size: 11px; line-height: 14px; font-weight: 600; }
+.wsh-tab .wsh-solid, .wsh-tab.on .wsh-ic:not(.wsh-solid) { display: none; }
+.wsh-tab.on .wsh-solid { display: inline-flex; }
+.wsh-badge { position: absolute; top: 3px; left: calc(50% + 6px); min-width: 17px; height: 17px; padding: 0 5px; border-radius: 9px; background: var(--wsh-bad); color: #fff; font-size: 10.5px; font-weight: 700; font-style: normal; line-height: 17px; text-align: center; }
+.wsh-badge:empty { display: none; }
+
+/* ---------- 聊天列表：我们的名字、圆角搜索框、胶囊筛选、右下角新聊天 ---------- */
+html.wsh.wsh-tabs-on #pane-side { padding-bottom: 92px !important; }
+html.wsh.wsh-tabs-on.wat-layer-open [data-wat-pane="layer"] > :first-child { height: calc(100% - 82px - env(safe-area-inset-bottom)) !important; }
+html.wsh [data-wsh-brand] { display: inline-flex !important; align-items: center; font-size: 0 !important; line-height: 30px !important; white-space: nowrap; }
+html.wsh [data-wsh-brand]::before { content: ""; width: 30px; height: 30px; border-radius: 9px; margin-right: 9px; background: #3b7cf6 var(--wsh-logo) center / cover; }
+html.wsh [data-wsh-brand]::after { content: "WA翻译助手"; color: var(--wsh-ink); font: 800 19px/30px var(--wsh-font); }
+html.wsh [data-wsh-search] { border-radius: 14px !important; background: var(--wsh-pill) !important; border: 0 !important; box-shadow: none !important; }
+html.wsh #side [role="tab"] { border-radius: 999px !important; border: 0 !important; background: var(--wsh-pill) !important; color: var(--wsh-ink) !important; }
+html.wsh #side [role="tab"][aria-selected="true"] { background: var(--wsh-ink) !important; color: var(--wsh-card) !important; }
+html.wsh #side [role="tab"][aria-selected="true"] * { color: var(--wsh-card) !important; }
+.wat-row-meta[data-stage]::after { content: attr(data-stage); display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 5px; font-size: 10.5px; line-height: 14px; font-weight: 600; background: var(--wsh-accent-soft); color: var(--wsh-accent); }
+.wat-row-meta[data-stage="询价中"]::after { background: #f1ebff; color: #6d4ad6; }
+.wat-row-meta[data-stage="已报价"]::after { background: #fff0e2; color: #c2610c; }
+.wat-row-meta[data-stage="样单"]::after { background: #ddf5f3; color: #0b7d76; }
+.wat-row-meta[data-stage="已成交"]::after { background: #e1f5e8; color: #0d8040; }
+.wat-row-meta[data-stage="已流失"]::after { background: #eceef2; color: #737884; }
+.wsh-plus { position: fixed; right: 18px; bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 2350; width: 54px; height: 54px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 18px rgba(27, 102, 245, 0.34); }
+button.wsh-plus { background: var(--wsh-accent); color: #fff; }
+
+/* ---------- 和 WhatsApp 断开时的提示 ---------- */
+html.wsh.wsh-is-offline [data-wat-pane="list"] header:first-of-type { margin-bottom: 66px !important; }
+.wsh-offline { position: fixed; left: 10px; right: 10px; margin-top: 4px; z-index: 2200; height: 58px; display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 14px; border-radius: 16px; background: #fdeced; }
+body.dark .wsh-offline { background: #3a1d20; }
+.wsh-offline > i { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--wsh-bad); }
+.wsh-offline b { display: block; font-size: 13.5px; color: var(--wsh-bad); }
+.wsh-offline span { display: block; font-size: 11.5px; color: var(--wsh-sub); }
+.wsh-offline .wsh-offline-b { flex: none; height: 32px; padding: 0 14px; border-radius: 16px; background: var(--wsh-bad); color: #fff; font-size: 13px; font-weight: 700; }
+
+/* ---------- 整页（通话、工作台、我的、新建聊天） ---------- */
+.wsh-page { position: fixed; inset: 0; z-index: 2300; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; background: var(--wsh-bg); padding: 0 14px calc(96px + env(safe-area-inset-bottom)); }
+html.wsh-page-new .wsh-page { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+.wsh-head { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: 76px 1fr 76px; align-items: center; margin: 0 -14px; padding: env(safe-area-inset-top) 8px 0; min-height: calc(54px + env(safe-area-inset-top)); background: var(--wsh-bg); }
+.wsh-head h1 { margin: 0; padding: 0; text-align: center; font-size: 17.5px; font-weight: 700; color: var(--wsh-ink); white-space: nowrap; }
+.wsh-head .wsh-head-btn { min-height: 40px; display: flex; align-items: center; }
+.wsh-head .wsh-head-btn:last-child { justify-content: flex-end; padding-right: 8px; }
+.wsh-head .wsh-head-act { color: var(--wsh-accent); font-size: 14.5px; font-weight: 600; }
+
+/* ---------- 卡片和行 ---------- */
+.wsh-card { background: var(--wsh-card); border-radius: 18px; padding: 14px; margin-top: 10px; }
+.wsh-card.wsh-rows { padding: 0; overflow: hidden; }
+.wsh-card-t { font-size: 14px; font-weight: 700; margin-bottom: 10px; }
+.wsh-card-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.wsh-card-h .wsh-card-t { margin: 0; }
+.wsh-label { font-size: 12.5px; font-weight: 600; color: var(--wsh-sub); margin: 18px 6px 0; }
+.wsh-note { font-size: 12.5px; color: var(--wsh-sub); line-height: 1.6; margin: 10px 6px 0; }
+.wsh-card .wsh-note { margin: 4px 0; }
+.wsh-card.wsh-rows > .wsh-note { margin: 14px; }
+.wsh-rows .wsh-row { width: 100%; min-height: 56px; display: flex; align-items: center; gap: 13px; padding: 10px 14px; margin: 0; text-align: left; position: relative; }
+.wsh-rows .wsh-row + .wsh-row::before { content: ""; position: absolute; left: 14px; right: 14px; top: 0; height: 1px; background: var(--wsh-line); }
+.wsh-rows button.wsh-row:active { background: var(--wsh-pill); }
+.wsh-row > .wsh-ic:first-child { color: var(--wsh-ink); width: 24px; }
+.wsh-row > .wsh-ic-chev, .wsh-row > .wsh-ic-phone:last-child { color: #a6abb6; }
+.wsh-row > .wsh-ic-check { color: var(--wsh-accent); }
+.wsh-row-m { flex: 1; min-width: 0; display: block; }
+.wsh-row-t { display: block; font-size: 15.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wsh-row-s { display: block; font-size: 12px; color: var(--wsh-sub); line-height: 1.45; margin-top: 1px; }
+.wsh-row-v { flex: none; max-width: 46%; font-size: 13.5px; color: var(--wsh-sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wsh-row-v.wsh-due { color: var(--wsh-bad); font-weight: 600; }
+.wsh-pick.on .wsh-row-t { color: var(--wsh-accent); font-weight: 700; }
+
+.wsh-switch { width: 46px; height: 28px; flex: none; position: relative; border-radius: 14px; transition: background 0.16s; }
+button.wsh-switch { background: #d5d8df; }
+body.dark button.wsh-switch { background: #434956; }
+button.wsh-switch.on { background: var(--wsh-accent); }
+.wsh-switch::after { content: ""; position: absolute; top: 2.5px; left: 2.5px; width: 23px; height: 23px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22); transition: transform 0.16s; }
+.wsh-switch.on::after { transform: translateX(18px); }
+select.wsh-select { -webkit-appearance: none; appearance: none; flex: none; max-width: 42%; height: 32px; border: 0; border-radius: 10px; background: var(--wsh-pill); font-size: 13.5px; padding: 0 11px; text-overflow: ellipsis; }
+
+input.wsh-input { width: 100%; height: 44px; border: 1.5px solid transparent; border-radius: 13px; background: var(--wsh-pill); font-size: 15px; padding: 0 14px; }
+input.wsh-input:focus { border-color: var(--wsh-accent); }
+input.wsh-search { display: block; margin-top: 6px; background: var(--wsh-card); }
+.wsh-sheet input.wsh-search { background: var(--wsh-card); }
+textarea.wsh-area { display: block; width: 100%; min-height: 76px; resize: vertical; border: 1.5px solid transparent; border-radius: 13px; background: var(--wsh-pill); font-size: 15px; line-height: 1.55; padding: 10px 13px; }
+textarea.wsh-area:focus { border-color: var(--wsh-accent); }
+textarea.wsh-area-big { min-height: 190px; }
+button.wsh-primary, button.wsh-ghost { display: block; width: 100%; height: 48px; margin-top: 12px; border-radius: 24px; font-size: 16px; font-weight: 700; text-align: center; }
+button.wsh-primary { background: var(--wsh-accent); color: #fff; }
+button.wsh-ghost { background: var(--wsh-card); color: var(--wsh-ink); }
+.wsh-card button.wsh-ghost { background: var(--wsh-pill); }
+a.wsh-credit { display: block; margin: 14px 6px 4px; font-size: 11.5px; color: var(--wsh-sub); text-decoration: underline; text-align: center; }
+
+/* ---------- 从下面弹出的面板 ---------- */
+@keyframes wsh-up { from { transform: translateY(100%); } to { transform: none; } }
+.wsh-mask { position: fixed; inset: 0; z-index: 2800; display: flex; flex-direction: column; justify-content: flex-end; background: rgba(12, 16, 26, 0.42); }
+.wsh-sheet { width: 100%; max-height: 88%; display: flex; flex-direction: column; overflow: hidden; background: var(--wsh-bg); border-radius: 24px 24px 0 0; animation: wsh-up 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.wsh-sheet.wsh-tall { height: 86%; }
+.wsh-sheet.wsh-full { height: 100%; max-height: 100%; border-radius: 0; padding-top: env(safe-area-inset-top); }
+.wsh-sh-head { flex: none; position: relative; display: grid; grid-template-columns: 68px 1fr 68px; align-items: center; padding: 13px 10px 5px; }
+.wsh-sheet:not(.wsh-full) .wsh-sh-head::before { content: ""; position: absolute; left: 50%; top: 7px; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: #cdd1d9; }
+.wsh-sh-title { text-align: center; font-size: 16.5px; font-weight: 700; }
+.wsh-sh-head .wsh-sh-btn { min-height: 40px; font-size: 14.5px; color: var(--wsh-sub); padding: 0 8px; display: flex; align-items: center; }
+.wsh-sh-head .wsh-sh-btn:last-child { justify-content: flex-end; }
+.wsh-sh-head .wsh-sh-strong { color: var(--wsh-accent); font-weight: 700; }
+.wsh-sh-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 14px calc(18px + env(safe-area-inset-bottom)); }
+@media (prefers-reduced-motion: reduce) { .wsh-sheet { animation: none; } }
+
+/* 报价货币、汇率换算 */
+.wsh-up { display: flex; align-items: center; gap: 10px; margin: 6px 0 4px; }
+.wsh-up-t { flex: none; font-size: 13px; color: var(--wsh-sub); padding-left: 6px; }
+.wsh-seg { flex: 1; display: flex; gap: 3px; padding: 3px; border-radius: 12px; background: var(--wsh-pill); }
+body.dark .wsh-seg { background: #000; }
+.wsh-seg button { flex: 1; height: 32px; border-radius: 9px; font-size: 13.5px; text-align: center; }
+.wsh-seg button.on { background: var(--wsh-card); font-weight: 700; box-shadow: 0 1px 4px rgba(20, 30, 60, 0.12); }
+.wsh-inline { display: flex; align-items: center; gap: 10px; }
+.wsh-inline + .wsh-inline { margin-top: 10px; }
+.wsh-inline-t { flex: none; font-size: 14px; color: var(--wsh-sub); }
+.wsh-inline input.wsh-input { flex: 1; min-width: 0; }
+input.wsh-big { font-size: 22px; font-weight: 700; height: 52px; }
+.wsh-fx-unit { flex: none; width: 108px; font-size: 14px; color: var(--wsh-sub); }
+.wsh-inline select.wsh-select { width: 108px; max-width: 108px; height: 40px; }
+.wsh-conv { display: flex; align-items: center; gap: 10px; min-height: 34px; font-size: 16px; }
+.wsh-conv b { color: var(--wsh-accent); font-size: 20px; }
+.wsh-conv .wsh-ic { color: #a6abb6; }
+
+/* 常用语、AI 回复 */
+.wsh-rows .wsh-qr { padding: 0; gap: 0; }
+.wsh-qr .wsh-qr-t { flex: 1; min-width: 0; min-height: 52px; padding: 11px 14px; font-size: 14.5px; line-height: 1.55; text-align: left; white-space: normal; word-break: break-word; }
+.wsh-qr .wsh-del { flex: none; padding: 0 14px; min-height: 52px; color: var(--wsh-bad); font-size: 13.5px; font-weight: 600; }
+.wsh-sugs { margin-top: 6px; }
+.wsh-sugs .wsh-sug { display: block; width: 100%; margin-top: 9px; padding: 13px 15px; border-radius: 16px; background: var(--wsh-card); font-size: 15px; line-height: 1.6; text-align: left; white-space: pre-wrap; word-break: break-word; }
+.wsh-loading, .wsh-err { padding: 22px 8px; text-align: center; font-size: 14px; color: var(--wsh-sub); }
+.wsh-err { color: var(--wsh-bad); line-height: 1.6; }
+
+/* 客户资料 */
+.wsh-who { display: flex; align-items: center; gap: 12px; }
+.wsh-who .wsh-ava { width: 52px; height: 52px; font-size: 21px; }
+.wsh-who-n { display: block; font-size: 17.5px; font-weight: 700; word-break: break-word; }
+.wsh-ava { width: 42px; height: 42px; flex: none; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--wsh-accent-soft); color: var(--wsh-accent); font-size: 17px; font-weight: 700; font-style: normal; }
+.wsh-row > .wsh-ava.wsh-green, .wsh-ava.wsh-green { background: #e1f5e8; color: var(--wsh-ok); }
+.wsh-acts { display: flex; gap: 8px; margin-top: 14px; }
+.wsh-acts button { flex: 1; height: 40px; border-radius: 20px; background: var(--wsh-pill); font-size: 14px; font-weight: 600; text-align: center; }
+.wsh-acts button:first-child { background: var(--wsh-accent); color: #fff; }
+.wsh-textbtn { font-size: 12.5px; color: var(--wsh-sub); min-height: 30px; }
+.wsh-sheet .wsh-textbtn { color: var(--wsh-sub); }
+.wsh-sheet .wsh-textbtn.on { color: var(--wsh-bad); font-weight: 700; }
+.wsh-sheet .wsh-right { display: block; margin: 8px 0 -4px auto; }
+.wsh-steps { display: flex; margin-top: 14px; }
+.wsh-steps .wsh-step { flex: 1; min-width: 0; position: relative; padding: 24px 0 2px; font-size: 12px; color: var(--wsh-sub); text-align: center; }
+.wsh-step::before { content: ""; position: absolute; top: 4px; left: 50%; margin-left: -6px; width: 12px; height: 12px; border-radius: 50%; background: #d5d8df; z-index: 1; }
+.wsh-step:not(:last-child)::after { content: ""; position: absolute; top: 9px; left: 50%; width: 100%; height: 2px; background: #e3e6eb; }
+.wsh-step.done::before, .wsh-step.on::before, .wsh-step.done::after { background: var(--wsh-accent); }
+.wsh-step.on { color: var(--wsh-accent); font-weight: 700; }
+.wsh-step.on::before { box-shadow: 0 0 0 5px var(--wsh-accent-soft); }
+.wsh-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wsh-chips .wsh-chip, input.wsh-date { height: 34px; padding: 0 14px; border-radius: 17px; border: 0; background: var(--wsh-pill); font-size: 13.5px; }
+.wsh-chips .wsh-chip.on { background: var(--wsh-accent); color: #fff; font-weight: 700; }
+input.wsh-date { padding: 0 10px; min-width: 130px; }
+body.dark input.wsh-date { color-scheme: dark; }
+@keyframes wsh-flash { 40% { box-shadow: 0 0 0 3px var(--wsh-accent); } }
+.wsh-flash { animation: wsh-flash 0.9s ease-out; }
+.wsh-sheet textarea.wsh-area + .wsh-primary { height: 42px; font-size: 14.5px; }
+.wsh-noteline { margin-top: 12px; padding-left: 12px; border-left: 2px solid var(--wsh-accent-soft); }
+.wsh-noteline span { font-size: 11.5px; color: var(--wsh-sub); }
+.wsh-noteline p { margin: 2px 0 0; font-size: 14px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+
+/* 工作台 */
+.wsh-page .wsh-fold { display: flex; align-items: center; gap: 4px; margin: 6px 6px 0; min-height: 28px; font-size: 12.5px; font-weight: 600; color: var(--wsh-sub); }
+.wsh-fold .wsh-ic { transition: transform 0.16s; transform: rotate(-90deg); }
+.wsh-fold.on .wsh-ic { transform: none; }
+.wsh-card.wsh-tools { display: flex; padding: 0; margin-top: 4px; }
+.wsh-tools .wsh-tool { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 13px 12px; text-align: left; }
+.wsh-tools .wsh-tool + .wsh-tool { border-left: 1px solid var(--wsh-line); }
+.wsh-tool > .wsh-ic { width: 36px; height: 36px; border-radius: 11px; background: var(--wsh-accent-soft); color: var(--wsh-accent); }
+.wsh-tool.doc > .wsh-ic { background: #fff0e2; color: var(--wsh-warn); }
+.wsh-tool .wsh-row-t { font-size: 14.5px; font-weight: 600; }
+.wsh-empty { text-align: center; padding: 70px 24px 20px; }
+.wsh-empty b { display: block; font-size: 15.5px; }
+.wsh-empty p { margin: 7px auto 0; max-width: 280px; font-size: 13px; line-height: 1.65; color: var(--wsh-sub); }
+.wsh-empty button.wsh-go { display: inline-block; margin-top: 18px; height: 44px; padding: 0 22px; border-radius: 22px; background: var(--wsh-ok); color: #fff; font-size: 15px; font-weight: 700; }
+.wsh-filters { display: flex; gap: 8px; margin: 14px -14px 0; padding: 0 14px; overflow-x: auto; scrollbar-width: none; }
+.wsh-filters::-webkit-scrollbar { display: none; }
+.wsh-filters .wsh-filter { flex: none; height: 32px; padding: 0 13px; border-radius: 16px; background: var(--wsh-card); font-size: 13px; white-space: nowrap; }
+.wsh-filters .wsh-filter.on { background: var(--wsh-ink); color: var(--wsh-card); font-weight: 700; }
+.wsh-row-t .wsh-name { vertical-align: middle; }
+.wsh-stage { display: inline-block; vertical-align: middle; margin-left: 7px; padding: 0 6px; border-radius: 5px; font-size: 10.5px; line-height: 16px; font-weight: 600; }
+.wsh-stage.s1 { background: var(--wsh-accent-soft); color: var(--wsh-accent); }
+.wsh-stage.s2 { background: #f1ebff; color: #6d4ad6; }
+.wsh-stage.s3 { background: #fff0e2; color: #c2610c; }
+.wsh-stage.s4 { background: #ddf5f3; color: #0b7d76; }
+.wsh-stage.s5 { background: #e1f5e8; color: #0d8040; }
+.wsh-stage.s6 { background: #eceef2; color: #737884; }
+
+/* 我的 */
+.wsh-rows .wsh-profile { padding: 15px 14px; }
+.wsh-logo { width: 48px; height: 48px; flex: none; border-radius: 14px; background: #3b7cf6 var(--wsh-logo) center / cover; }
+/* 登录页的标志也换成这张图 */
+html.wsh .wl-logo { background: #3b7cf6 var(--wsh-logo) center / cover; }
+html.wsh .wl-logo svg, html.wsh .wl-logo span { display: none; }
+.wsh-plan .wsh-row-t { font-size: 14.5px; font-weight: 600; }
+.wsh-tag { flex: none; padding: 2px 9px; border-radius: 9px; font-size: 11.5px; font-weight: 700; background: #fff0e2; color: #c2610c; }
+.wsh-tag.ok { background: #e1f5e8; color: #0d8040; }
+.wsh-rows button.wsh-link { display: block; min-height: 44px; font-size: 13.5px; font-weight: 600; color: var(--wsh-accent); text-align: center; }
+.wsh-ver { margin: 20px 0 4px; font-size: 11.5px; color: var(--wsh-sub); text-align: center; }
+.wsh-card.wsh-colors { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+.wsh-colors .wsh-color { width: 32px; height: 32px; border-radius: 50%; font-size: 10px; color: var(--wsh-sub); text-align: center; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08); }
+.wsh-colors .wsh-color.on { outline: 2px solid var(--wsh-accent); outline-offset: 3px; }
+
+/* ---------- 聊天页：返回箭头、蓝色细线、浮着的语言 / 币种 / 跟进 ---------- */
+html.wsh.wsh-chat.wat-mobile #main header { padding-left: 42px !important; margin-bottom: 40px !important; box-shadow: 0 1.5px 0 var(--wsh-accent) !important; }
+button.wsh-back { position: fixed; left: 2px; z-index: 300; width: 40px; height: 40px; display: flex; align-items: center; justify-content: center; color: var(--wsh-ink); text-align: center; }
+.wsh-chatbar { position: fixed; left: 8px; right: 8px; z-index: 300; display: flex; justify-content: center; gap: 7px; pointer-events: none; }
+.wsh-chatbar .wsh-cb { pointer-events: auto; min-width: 0; display: flex; align-items: center; gap: 4px; height: 29px; padding: 0 9px 0 10px; border-radius: 15px; background: var(--wsh-card); font-size: 12.5px; font-weight: 600; white-space: nowrap; box-shadow: 0 1px 5px rgba(20, 30, 60, 0.13); }
+.wsh-cb > span:not(.wsh-ic) { overflow: hidden; text-overflow: ellipsis; }
+.wsh-cb > .wsh-ic:first-child { color: var(--wsh-accent); }
+.wsh-cb > .wsh-ic-down { color: #a6abb6; }
+.wsh-cb-stage.s2 > .wsh-ic:first-child { color: #6d4ad6; }
+.wsh-cb-stage.s3 > .wsh-ic:first-child { color: #c2610c; }
+.wsh-cb-stage.s4 > .wsh-ic:first-child { color: #0b7d76; }
+.wsh-cb-stage.s5 > .wsh-ic:first-child { color: #0d8040; }
+.wsh-cb-stage.s6 > .wsh-ic:first-child { color: #737884; }
+
+/* ---------- 聊天页：输入框上方的翻译条（只在打字时出现，占自己的位置，不盖住消息） ---------- */
+html.wsh.wsh-composing #main footer { margin-top: var(--wsh-comp, 52px) !important; }
+.wsh-compose { position: fixed; left: 0; right: 0; z-index: 300; background: var(--wsh-card); border-top: 1px solid var(--wsh-line); }
+.wsh-comp-hint { padding: 6px 14px 0; font-size: 12px; line-height: 1.5; color: var(--wsh-warn); word-break: break-word; }
+.wsh-comp-row { display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 8px; }
+.wsh-compose .wsh-comp-lang { flex: 0 1 auto; min-width: 66px; display: grid; grid-template-columns: auto auto; justify-content: start; column-gap: 2px; align-items: center; height: 42px; padding: 3px 10px; border-radius: 13px; background: var(--wsh-accent-soft); text-align: left; }
+.wsh-comp-lang small { grid-column: 1 / -1; font-size: 10px; line-height: 13px; color: var(--wsh-sub); white-space: nowrap; }
+.wsh-comp-lang b { font-size: 13.5px; line-height: 17px; color: var(--wsh-accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 84px; }
+.wsh-comp-lang .wsh-ic { color: var(--wsh-accent); }
+.wsh-comp-tools { flex: 1; display: flex; justify-content: space-evenly; }
+.wsh-compose .wsh-comp-tool { display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 46px; height: 44px; font-size: 10px; line-height: 14px; color: var(--wsh-sub); white-space: nowrap; }
+.wsh-comp-tool.q .wsh-ic { color: #7a4ee0; }
+.wsh-comp-tool.d .wsh-ic { color: var(--wsh-warn); }
+.wsh-comp-tool.a .wsh-ic { color: var(--wsh-accent); }
+.wsh-comp-auto { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10px; line-height: 13px; color: var(--wsh-sub); }
+.wsh-comp-auto .wsh-switch { width: 40px; height: 23px; }
+.wsh-comp-auto .wsh-switch::after { width: 18px; height: 18px; }
+.wsh-comp-auto .wsh-switch.on::after { transform: translateX(17px); }
+
+/* 消息里的译文：细实线分开，蓝色 */
+html.wsh #main .wat-translation { border-top: 1px solid rgba(128, 134, 148, 0.28); color: var(--wat-trans-color, var(--wsh-accent)); }

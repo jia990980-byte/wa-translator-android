@@ -46,7 +46,8 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().setStatusBarColor(Ui.DEEP);
+        getWindow().setStatusBarColor(android.graphics.Color.WHITE);
+        getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -101,7 +102,7 @@ public class SettingsActivity extends Activity {
         c2.addView(notice(calls
             ? "这台手机可以直接打。带同传按阿里云计费，约 10 元/小时；打电话前选「改为直接拨打」就不翻译、不花钱。"
             : "这台手机暂时打不了：网页组件版本 " + wv + "，需要 153 以上。到应用商店更新「Android System WebView」试试。",
-            calls ? Ui.MINT : 0xFFFFF1E2, calls ? Ui.OK : Ui.WARN));
+            calls ? Ui.MINT : 0xFFFFF1E2, calls ? Ui.JADE : Ui.WARN));
         if (!calls) {
             final String pkg = wvPkg;
             Button update = Ui.button(this, "去应用商店更新", false);
@@ -248,7 +249,7 @@ public class SettingsActivity extends Activity {
         numHead.setOnClickListener(v -> num.toggle());
 
         // 怎么用
-        gHelp = group(R.drawable.ic_help, 0xFF3BAF8F, "怎么用", true);
+        gHelp = group(R.drawable.ic_help, Ui.JADE2, "怎么用", true);
         LinearLayout c4 = gHelp.body;
         c4.addView(step("1", "登录：在登录页输入你的手机号，App 会显示 8 位关联码。在手机 WhatsApp 里打开 设置 → 已关联的设备 → 关联新设备 → 改用电话号码关联，输入这 8 位码。也可以扫二维码。"));
         c4.addView(step("2", "收消息：客户的消息下面自动显示中文。"));
@@ -297,30 +298,29 @@ public class SettingsActivity extends Activity {
     private View hero() {
         LinearLayout h = new LinearLayout(this);
         h.setOrientation(LinearLayout.VERTICAL);
-        h.setBackground(Ui.corners(this, Ui.DEEP, 0, 0, 30, 30));
-        h.setPadding(dp(20), dp(4), dp(20), dp(18));
+        h.setBackground(Ui.round(this, android.graphics.Color.WHITE, 20));
         TextView c = text("مرحبا، كم سعر الحقيبة؟", 15, INK);
-        c.setBackground(Ui.corners(this, android.graphics.Color.WHITE, 18, 18, 18, 5));
+        c.setBackground(Ui.corners(this, Ui.FIELD, 18, 18, 18, 5));
         c.setPadding(dp(14), dp(8), dp(14), dp(8));
         LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         cl.gravity = Gravity.START;
         h.addView(c, cl);
-        TextView m = text("你好，这个箱子多少钱？", 15, 0xFF06352B);
+        TextView m = text("你好，这个箱子多少钱？", 15, android.graphics.Color.WHITE);
         m.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        m.setBackground(Ui.corners(this, 0xFF8FF0CB, 18, 18, 5, 18));
+        m.setBackground(Ui.corners(this, Ui.JADE, 18, 18, 5, 18));
         m.setPadding(dp(14), dp(8), dp(14), dp(8));
         LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         ml.gravity = Gravity.END;
         ml.topMargin = dp(6);
         h.addView(m, ml);
-        TextView cap = text("客户说他的话，你看到的是中文", 12.5f, 0xFFA9CFC6);
+        TextView cap = text("客户说他的话，你看到的是中文", 12.5f, SUB);
         cap.setPadding(0, dp(12), 0, 0);
         h.addView(cap);
-        h.setPadding(dp(20), dp(8), dp(20), dp(18));
+        h.setPadding(dp(16), dp(16), dp(16), dp(14));
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
         wrap.addView(h, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        wrap.setPadding(0, 0, 0, dp(8));
+        wrap.setPadding(dp(14), dp(12), dp(14), 0);
         return wrap;
     }
 
@@ -332,7 +332,7 @@ public class SettingsActivity extends Activity {
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(dp(14), dp(13), dp(14), dp(13));
-        head.setBackground(Ui.ripple(Ui.round(this, android.graphics.Color.TRANSPARENT, 20), 0x1A0E9F78));
+        head.setBackground(Ui.ripple(Ui.round(this, android.graphics.Color.TRANSPARENT, 20), 0x1A1B66F5));
         head.addView(Ui.tile(this, icon, color), new LinearLayout.LayoutParams(dp(40), dp(40)));
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
@@ -341,7 +341,7 @@ public class SettingsActivity extends Activity {
         g.sub = text("", 12.5f, SUB);
         texts.addView(g.sub);
         head.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        g.arrow = Ui.icon(this, R.drawable.ic_down, 0xFF9DB0AB);
+        g.arrow = Ui.icon(this, R.drawable.ic_down, 0xFFA3A9B4);
         head.addView(g.arrow, new LinearLayout.LayoutParams(dp(28), dp(28)));
         g.card.addView(head);
         g.body = new LinearLayout(this);
@@ -548,7 +548,7 @@ public class SettingsActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, dp(9), 0, dp(3));
-        TextView num = Ui.bold(this, n, 12, warn ? Ui.WARN : Ui.OK);
+        TextView num = Ui.bold(this, n, 12, warn ? Ui.WARN : Ui.JADE);
         num.setGravity(Gravity.CENTER);
         num.setBackground(Ui.round(this, warn ? 0xFFFFF1E2 : Ui.MINT, 11));
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(dp(22), dp(22));

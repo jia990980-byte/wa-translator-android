@@ -844,6 +844,7 @@
       if (!t) { if (meta) meta.remove(); continue; }
       var text = t.country + " " + weekday(t.tz) + " " + t.time;
       if (!meta) { meta = document.createElement("span"); meta.className = "wat-row-meta"; holder.appendChild(meta); }
+      if (meta.dataset.pn !== pn) meta.dataset.pn = pn;
       if (!holder.dataset.watHolder) holder.dataset.watHolder = "1";
       if (meta.textContent !== text) meta.textContent = text;
       meta.classList.toggle("wat-night", !!t.night);
@@ -993,7 +994,9 @@
     sheet = back;
   }
 
-  // ---------- 右下角小齿轮：设置、通话记录、刷新 ----------
+  window.__watDiag = showDiag;
+
+  // ---------- 右下角小齿轮：设置、通话记录、刷新（有外壳时收进「我的」，这里藏起来） ----------
   var gearMenu = null;
   function closeGearMenu() {
     if (!gearMenu) return false;

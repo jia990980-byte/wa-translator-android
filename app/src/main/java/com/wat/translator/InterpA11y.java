@@ -41,7 +41,7 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
     static volatile InterpA11y instance;
     /** 这通电话对方的号码（纯数字）和名字，给通话记录用 */
     static volatile String callerDigits, callerName;
-    private static final int GREEN = 0xFF00A884, INK = 0xFF111B21, SUB = 0xFF667781;
+    private static final int GREEN = 0xFF1B66F5, INK = 0xFF111B21, SUB = 0xFF667781;
     private static final String[][] LANGS = {
         { "en", "英语" }, { "ar", "阿拉伯语" }, { "fr", "法语" }, { "hi", "印地语" }, { "ms", "马来语" },
         { "id", "印尼语" }, { "es", "西班牙语" }, { "pt", "葡萄牙语" }, { "ru", "俄语" }, { "tr", "土耳其语" },
@@ -294,7 +294,7 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
         bar.setPadding(dp(16), dp(10), dp(8), dp(10));
         TextView title = Ui.bold(this, "通话同传", 16, Color.WHITE);
         bar.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        langChip = chip("客户：" + langName(lang) + " ▾", 0xFF8FF0CB, 0xFF06352B);
+        langChip = chip("客户：" + langName(lang) + " ▾", 0xFFC9DCFF, 0xFF0B2559);
         langChip.setTypeface(Typeface.DEFAULT_BOLD);
         langChip.setOnClickListener(v -> chooseLang());
         bar.addView(langChip, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(30)));
@@ -359,7 +359,7 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
         // 念给客户听的时候亮起来
         talk = new TextView(this);
         talk.setText("直接说话就行");
-        talk.setTextColor(Ui.OK);
+        talk.setTextColor(Ui.JADE);
         talk.setTextSize(14);
         talk.setTypeface(Typeface.DEFAULT_BOLD);
         talk.setGravity(Gravity.CENTER);
@@ -491,12 +491,12 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
             box.setTag("e");
             box.setPadding(dp(12), dp(8), dp(12), dp(9));
             box.setBackground(isCust ? Ui.corners(this, Ui.FIELD, 5, 18, 18, 18) : Ui.corners(this, Ui.MINT, 18, 5, 18, 18));
-            TextView who = text(isCust ? "客户" : "我", 11, isCust ? Ui.CORAL : Ui.OK);
+            TextView who = text(isCust ? "客户" : "我", 11, isCust ? Ui.CORAL : Ui.JADE);
             who.setTypeface(Typeface.DEFAULT_BOLD);
             box.addView(who);
             e.src = text("", 13, SUB);
             e.trans = text("", 16.5f, INK);
-            if (!isCust) e.trans.setTextColor(0xFF06503C);
+            if (!isCust) e.trans.setTextColor(0xFF10307A);
             box.addView(e.src);
             box.addView(e.trans);
             LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -542,7 +542,7 @@ public class InterpA11y extends AccessibilityService implements InterpService.Ui
         h.post(() -> {
             if (talk == null) return;
             talk.setText(speaking ? "正在念给客户听…" : "直接说话就行");
-            talk.setTextColor(speaking ? Color.WHITE : Ui.OK);
+            talk.setTextColor(speaking ? Color.WHITE : Ui.JADE);
             talk.setBackground(speaking ? Ui.grad(this, Ui.JADE, Ui.JADE2, 20) : round(Ui.MINT, 20));
         });
     }
