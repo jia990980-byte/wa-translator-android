@@ -28,7 +28,7 @@ public class SettingsActivity extends Activity {
     private TextView testOut, a11yState;
     private EditText key, ws;
     private RadioGroup region, model;
-    private CompoundButton numCheck, callVoice, callLog, bgNotify, wakeLock;
+    private CompoundButton numCheck, callVoice, callLog, bgNotify, wakeLock, smartArabic;
     private Button battery;
     private TextView health;
     private RadioGroup voice, proxyType;
@@ -79,6 +79,8 @@ public class SettingsActivity extends Activity {
         c1.addView(label("文字翻译模型"));
         model = Ui.segments(this, Ui.segment(this, 11, "快、便宜（推荐）"), Ui.segment(this, 12, "更准，贵约 3 倍"));
         c1.addView(model);
+        smartArabic = Ui.toggle(this, "阿拉伯语结合上下文翻译", "用通义大模型看着前几句话翻，口语、错别字更准，费用略高一点");
+        c1.addView(smartArabic);
         Button test = Ui.button(this, "保存并测试连接", false);
         test.setOnClickListener(v -> { save(); runTest(); refresh(); });
         c1.addView(test, full(46, 14));
@@ -421,6 +423,7 @@ public class SettingsActivity extends Activity {
         ws.setText(Prefs.aliWorkspace(this));
         region.check("ap-southeast-1".equals(Prefs.aliRegion(this)) ? 2 : 1);
         model.check("qwen-mt-plus".equals(Prefs.mtModel(this)) ? 12 : 11);
+        smartArabic.setChecked(Prefs.smartArabic(this));
         numCheck.setChecked(Prefs.numberCheck(this));
         callVoice.setChecked(Prefs.sp(this).getBoolean("interpSpeakCust", false));
         bgNotify.setChecked(Prefs.sp(this).getBoolean("bgNotify", true));
@@ -469,6 +472,7 @@ public class SettingsActivity extends Activity {
             .putString("aliWorkspace", ws.getText().toString().trim().toLowerCase())
             .putString("aliRegion", region.getCheckedRadioButtonId() == 2 ? "ap-southeast-1" : "cn-beijing")
             .putString("mtModel", model.getCheckedRadioButtonId() == 12 ? "qwen-mt-plus" : "qwen-mt-flash")
+            .putBoolean("smartArabic", smartArabic.isChecked())
             .putBoolean("numberCheck", numCheck.isChecked())
             .putBoolean("interpSpeakCust", callVoice.isChecked())
             .putBoolean("bgNotify", bgNotify.isChecked())

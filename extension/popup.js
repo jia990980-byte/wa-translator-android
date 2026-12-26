@@ -2,7 +2,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const TEXT = ["aliKey", "aliWorkspace"];
-  const SWITCH = ["enterTranslate", "autoTranslate", "translateOwn", "numberCheck", "callVoice"];
+  const SWITCH = ["smartArabic", "enterTranslate", "autoTranslate", "translateOwn", "numberCheck", "callVoice"];
   const SELECT = ["aliRegion", "mtModel", "incomingLang", "outgoingLang", "aliVoice"];
 
   for (const [id, list] of [["incomingLang", WAT_LANGS], ["outgoingLang", WAT_OUT_LANGS]]) {
@@ -42,6 +42,7 @@
     const good = r.list.filter((x) => x.ok).length;
     const lines = r.list.map((x) => x.name + "：" + (x.ok ? "✅ 通（" + (x.ms / 1000).toFixed(1) + " 秒）" : "❌ " + x.error));
     lines.push(good === 2 ? "两个地址都通。" : good ? "可以翻译，不通的那个会自动绕开。" : "两个都不通：检查 Key 和业务空间 ID；开着 VPN 就换成“规则模式”。");
+    if (r.smart) lines.push("阿拉伯语上下文翻译：" + (r.smart.ok ? "✅ 可用" : "❌ " + r.smart.error + "（先用普通翻译）"));
     show(lines.join("\n"), good === 2 ? "ok" : good ? "warn" : "bad");
   });
 

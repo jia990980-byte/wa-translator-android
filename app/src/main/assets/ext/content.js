@@ -33,7 +33,7 @@
       return;
     }
     if (changes.translateOwn) { document.querySelectorAll(".wat-slot:not(.wat-voice)").forEach((s) => s.remove()); scan(); }
-    if (changes.incomingLang || changes.mtModel || changes.autoTranslate || changes.translateOwn || changes.aliKey || changes.aliWorkspace || changes.aliRegion) {
+    if (changes.incomingLang || changes.mtModel || changes.smartArabic || changes.autoTranslate || changes.translateOwn || changes.aliKey || changes.aliWorkspace || changes.aliRegion) {
       resetAll();
     }
     updateWidget();
@@ -44,9 +44,9 @@
   let running = 0;
   const queue = [];
 
-  function translate(text, target) {
+  function translate(text, target, context) {
     return new Promise((resolve, reject) => {
-      queue.push({ text, target, resolve, reject });
+      queue.push({ text, target, context, resolve, reject });
       pump();
     });
   }
@@ -55,16 +55,16 @@
     while (running < MAX_CONCURRENT && queue.length) {
       const job = queue.shift();
       running++;
-      sendTranslate(job.text, job.target)
+      sendTranslate(job.text, job.target, job.context)
         .then(job.resolve, job.reject)
         .finally(() => { running--; pump(); });
     }
   }
 
-  function sendTranslate(text, target) {
+  function sendTranslate(text, target, context) {
     return new Promise((resolve, reject) => {
       try {
-        chrome.runtime.sendMessage({ type: "translate", text, target }, (r) => {
+        chrome.runtime.sendMessage({ type: "translate", text, target, context }, (r) => {
           if (chrome.runtime.lastError) return reject(new Error(friendlyError(chrome.runtime.lastError.message)));
           if (!r) return reject(new Error("没有收到响应"));
           r.ok ? resolve(r) : reject(new Error(r.error));
@@ -115,6 +115,22 @@
     // 跳过引用回复里的原消息文字
     return [...msg.querySelectorAll("span.selectable-text")]
       .find((s) => !s.closest('[data-testid*="quoted"], .quoted-mention')) || null;
+  }
+
+  // 阿拉伯语消息：把前面几句和引用的那句一起带上，翻译时好理解口语、错别字和“改正上一句”
+  const ARABIC = /[\u0600-\u06FF\u0750-\u077F]/;
+  function chatContext(el, text) {
+    const msg = el.closest('[data-testid="msg-container"], div.message-in, div.message-out');
+    if (!msg || !ARABIC.test(text) || !/^zh/i.test(settings.incomingLang)) return undefined;
+    const all = findMessages();
+    const lines = [];
+    for (let i = all.indexOf(msg) - 1; i >= 0 && lines.length < 6; i--) {
+      const t = getTextEl(all[i]);
+      const line = t && t.innerText.trim();
+      if (line) lines.unshift({ me: direction(all[i]) === "out", text: line.slice(0, 200) });
+    }
+    const q = msg.querySelector(".quoted-mention") || msg.querySelector('[data-testid*="quoted"]');
+    return { lines, quote: q ? q.innerText.trim().slice(0, 200) : "", me: direction(msg) === "out" };
   }
 
   function scan() {
@@ -255,7 +271,7 @@
       let trans = "";
       if (!(lang && (sameLang(lang, settings.incomingLang) || (/^zh/i.test(lang) && /^zh/i.test(settings.incomingLang))))) {
         try {
-          const r = await translate(text, settings.incomingLang);
+          const r = await translate(text, settings.incomingLang, chatContext(slot, text));
           trans = (r.translated || "").trim();
           if (norm(trans) === norm(text)) trans = "";
         } catch (e) {
@@ -373,7 +389,7 @@
     slot.classList.remove("wat-hidden");
     slot.replaceChildren(el("span", "wat-loading", "翻译中…"));
     try {
-      const r = await translate(text, settings.incomingLang);
+      const r = await translate(text, settings.incomingLang, chatContext(slot, text));
       const t = (r.translated || "").trim();
       // 这条通了：说明网络好了，之前没翻出来的接着翻
       retryStep = 0;

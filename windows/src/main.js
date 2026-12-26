@@ -22,7 +22,7 @@ const WA_URL = 'https://web.whatsapp.com/';
 const isWaUrl = (u) => { try { return new URL(u).origin === 'https://web.whatsapp.com'; } catch (_) { return false; } };
 
 // 这些设置只能在设置页改，网页里的脚本改不了
-const APP_ONLY = new Set(['aliKey', 'aliWorkspace', 'aliRegion', 'mtModel', 'callVoice', 'aliVoice', 'numberCheck', 'callLog', 'deepgramKey',
+const APP_ONLY = new Set(['aliKey', 'aliWorkspace', 'aliRegion', 'mtModel', 'smartArabic', 'callVoice', 'aliVoice', 'numberCheck', 'callLog', 'deepgramKey',
   'bgNotify', 'proxyOn', 'proxySocks', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass', 'docsUrl']);
 const HIDE_FROM_WA = ['deepgramKey', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass'];
 

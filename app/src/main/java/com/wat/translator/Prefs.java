@@ -22,6 +22,7 @@ final class Prefs {
     /** 打开聊天后自动翻译客户消息 */
     static boolean autoTranslate(Context c) { return sp(c).getBoolean("autoTranslate", true); }
     /** 发送前检查数字 */
+    static boolean smartArabic(Context c) { return sp(c).getBoolean("smartArabic", true); }
     static boolean numberCheck(Context c) { return sp(c).getBoolean("numberCheck", true); }
 
     static boolean configured(Context c) {

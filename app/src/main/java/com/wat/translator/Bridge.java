@@ -23,7 +23,7 @@ final class Bridge {
     private final Map<Integer, AliWs> ports = new HashMap<>();
 
     /** 这些设置以 App 设置页为准，网页改不了 */
-    private static final String[] NATIVE_KEYS = { "aliKey", "aliWorkspace", "aliRegion", "mtModel", "callVoice", "aliVoice", "numberCheck", "callLog", "deepgramKey" };
+    private static final String[] NATIVE_KEYS = { "aliKey", "aliWorkspace", "aliRegion", "mtModel", "smartArabic", "callVoice", "aliVoice", "numberCheck", "callLog", "deepgramKey" };
 
     Bridge(Context c, WebView w) {
         ctx = c.getApplicationContext();
@@ -46,6 +46,7 @@ final class Bridge {
         o.put("aliWorkspace", Prefs.aliWorkspace(c));
         o.put("aliRegion", Prefs.aliRegion(c));
         o.put("mtModel", Prefs.mtModel(c));
+        o.put("smartArabic", Prefs.smartArabic(c));
         // App 里直接打电话时的同传：手机支持打电话才开（打电话前的面板里可以选「直接拨打」）
         o.put("callVoice", MainActivity.callsOk && Prefs.sp(c).getBoolean("inAppInterp", true));
         o.put("aliVoice", Prefs.sp(c).getString("aliVoice", "Tina"));
@@ -167,7 +168,7 @@ final class Bridge {
                 switch (type) {
                     case "translate": {
                         String text = m.optString("text"), target = m.optString("target", "zh-CN");
-                        String out = AliClient.translateSync(ctx, text, target);
+                        String out = AliClient.translateSync(ctx, text, target, m.optJSONObject("context"));
                         r.put("ok", true).put("translated", out).put("detected", AliClient.scriptLang(text));
                         break;
                     }

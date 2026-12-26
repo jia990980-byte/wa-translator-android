@@ -64,6 +64,7 @@
       <input type="text" id="aliWorkspace" placeholder="例如 ws-xxxxxxxx" autocomplete="off" spellcheck="false">
       <label class="l">文字翻译模型</label>
       <div class="seg"><label><input type="radio" name="mtModel" value="qwen-mt-flash"><span>快、便宜（推荐）</span></label><label><input type="radio" name="mtModel" value="qwen-mt-plus"><span>更准，贵约 3 倍</span></label></div>
+      <label class="row"><span>阿拉伯语结合上下文翻译<small>用通义大模型看着前几句话翻，口语、错别字更准，费用略高一点</small></span><input type="checkbox" class="sw" id="smartArabic"></label>
       <button id="testAli">测试连接</button>
       <div class="out" id="aliOut" role="status"></div>
     </div>

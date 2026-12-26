@@ -105,6 +105,7 @@ function watLangForCountry(cc, overrides) {
 
 var WAT_DEFAULTS = {
   mtModel: "qwen-mt-flash", // 文字翻译模型（阿里云）：qwen-mt-flash 或 qwen-mt-plus
+  smartArabic: true,       // 阿拉伯语消息结合上下文用大模型翻译（口语、错别字翻得更准）
   incomingLang: "zh-CN",   // 收到的消息翻译成什么语言
   outgoingLang: "auto",    // 发出的消息翻译成什么语言；"auto" = 按客户手机号区号判断，判断不了再看聊天内容
   phoneLang: true,         // 自动模式下，按客户手机号的国家区号判断语言

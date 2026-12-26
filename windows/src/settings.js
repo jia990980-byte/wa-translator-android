@@ -1,11 +1,11 @@
 // 设置页：改了就存。Key 和代理密码只存在这台电脑上。
 (() => {
   const $ = (id) => document.getElementById(id);
-  const DEF = { aliRegion: 'cn-beijing', aliKey: '', aliWorkspace: '', mtModel: 'qwen-mt-flash', callVoice: false, aliVoice: 'Tina',
+  const DEF = { aliRegion: 'cn-beijing', aliKey: '', aliWorkspace: '', mtModel: 'qwen-mt-flash', smartArabic: true, callVoice: false, aliVoice: 'Tina',
     enterTranslate: true, autoTranslate: true, numberCheck: true, bgNotify: true, callLogs: [],
     proxyOn: false, proxySocks: true, proxyHost: '', proxyPort: '', proxyUser: '', proxyPass: '' };
   const TEXT = ['aliKey', 'aliWorkspace', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass'];
-  const SWITCH = ['callVoice', 'enterTranslate', 'autoTranslate', 'numberCheck', 'bgNotify', 'proxyOn'];
+  const SWITCH = ['smartArabic', 'callVoice', 'enterTranslate', 'autoTranslate', 'numberCheck', 'bgNotify', 'proxyOn'];
   const save = (o) => chrome.storage.local.set(o).then(refresh);
   const radio = (name, value) => { const r = document.querySelector('input[name="' + name + '"][value="' + value + '"]'); if (r) r.checked = true; };
 
@@ -77,6 +77,7 @@
     const good = r.list.filter((x) => x.ok).length;
     const lines = r.list.map((x) => x.name + '：' + (x.ok ? '✅ 通（' + (x.ms / 1000).toFixed(1) + ' 秒）' : '❌ ' + x.error));
     lines.push(good ? '可以翻译了' + (good < r.list.length ? '（不通的那个会自动绕开）' : '') : '两个都不通：检查 Key、业务空间 ID；开着 VPN 就换成“规则模式”');
+    if (r.smart) lines.push('阿拉伯语上下文翻译：' + (r.smart.ok ? '✅ 可用' : '❌ ' + r.smart.error + '（先用普通翻译）'));
     out('aliOut', lines.join('\n'), good ? (good < r.list.length ? 'warn' : 'ok') : 'bad');
   });
   $('testProxy').addEventListener('click', async () => {
