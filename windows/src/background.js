@@ -145,6 +145,25 @@ async function aliAnswer(offerSdp, modelOverride) {
 // =====================================================================
 const WS_RULE_ID = 9001; // 9001、9002：两个地址各一条
 
+// 扩展后台（service worker）自己开的 WebSocket 加不上请求头，所以连接放在一个隐藏的扩展页面（offscreen）里
+let offscreenCreating = null;
+async function ensureOffscreen() {
+  const url = chrome.runtime.getURL("offscreen.html");
+  if (chrome.runtime.getContexts) {
+    const ctx = await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"], documentUrls: [url] });
+    if (ctx.length) return;
+  }
+  if (!offscreenCreating) {
+    offscreenCreating = chrome.offscreen.createDocument({
+      url: "offscreen.html",
+      reasons: ["WEB_RTC"],
+      justification: "通话时和阿里云保持实时同传连接"
+    }).catch((e) => { if (!/single offscreen|already/i.test(String(e && e.message))) throw e; })
+      .finally(() => { offscreenCreating = null; });
+  }
+  await offscreenCreating;
+}
+
 async function aliWsSetup() {
   const s = await chrome.storage.local.get({
     aliKey: "", aliWorkspace: "", aliRegion: "cn-beijing", aliModel: "qwen3.8-livetranslate-flash-realtime"
