@@ -1501,12 +1501,7 @@
       getInput,
       toast,
       custInfo,
-      setCustomerLang: async (code) => { await setCustomerLangForCurrentChat(code); custSig = ""; refreshCustomerLang(true); },
-      // 最近的几条消息（给 AI 建议回复参考）
-      recentMessages: (max) => findMessages().slice(-max).map((m) => {
-        const t = getTextEl(m), raw = t ? t.innerText.trim() : "", mine = direction(m) === "out";
-        return { who: mine ? "我" : "客户", text: (mine && sentOriginalFor(raw)) || raw };
-      }).filter((x) => x.text)
+      setCustomerLang: async (code) => { await setCustomerLangForCurrentChat(code); custSig = ""; refreshCustomerLang(true); }
     };
   }
 

@@ -158,12 +158,10 @@ input.wsh-big { font-size: 22px; font-weight: 700; height: 52px; }
 .wsh-conv b { color: var(--wsh-accent); font-size: 20px; }
 .wsh-conv .wsh-ic { color: #a6abb6; }
 
-/* 常用语、AI 回复 */
+/* 常用语 */
 .wsh-rows .wsh-qr { padding: 0; gap: 0; }
 .wsh-qr .wsh-qr-t { flex: 1; min-width: 0; min-height: 52px; padding: 11px 14px; font-size: 14.5px; line-height: 1.55; text-align: left; white-space: normal; word-break: break-word; }
 .wsh-qr .wsh-del { flex: none; padding: 0 14px; min-height: 52px; color: var(--wsh-bad); font-size: 13.5px; font-weight: 600; }
-.wsh-sugs { margin-top: 6px; }
-.wsh-sugs .wsh-sug { display: block; width: 100%; margin-top: 9px; padding: 13px 15px; border-radius: 16px; background: var(--wsh-card); font-size: 15px; line-height: 1.6; text-align: left; white-space: pre-wrap; word-break: break-word; }
 .wsh-loading, .wsh-err { padding: 22px 8px; text-align: center; font-size: 14px; color: var(--wsh-sub); }
 .wsh-err { color: var(--wsh-bad); line-height: 1.6; }
 

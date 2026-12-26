@@ -1,5 +1,5 @@
 // 手机 App 外壳：底部四个标签（聊天 / 通话 / 工作台 / 我的）、聊天页顶部的语言和报价币种、
-// 输入框上方的翻译条、常用语、价格换算、AI 建议回复、客户跟进、单证入口。
+// 输入框上方的翻译条、常用语、价格换算、客户跟进、单证入口。
 // 只读写本机的数据；任何消息都要你自己点发送才会发出去。
 (function () {
   "use strict";
@@ -40,7 +40,6 @@
     doc: '<path d="M6 3.500h8.500L19 8v12.500H6z"/><path d="M14 3.500V8.500h5M9 13h7M9 16.500h5"/>',
     fx: '<path d="M4 8.500h14l-3.500-3.500M20 15.500H6l3.500 3.500"/>',
     lines: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12.500h5"/>',
-    spark: '<path d="M11 3.500l1.9 5.6 5.6 1.900-5.6 1.9L11 18.500l-1.9-5.6L3.500 11l5.6-1.900zM18 15l.9 2.1 2.100.9-2.1.9L18 21l-.9-2.1-2.100-.9 2.100-.9z"/>',
     people: '<circle cx="9" cy="8.500" r="3.300"/><path d="M3 19.500c.9-3.200 3.2-4.800 6-4.800s5.100 1.600 6 4.800M16 5.600a3.3 3.3 0 0 1 0 5.9M18 14.900c1.6.8 2.6 2.3 3 4.6"/>',
     chev: '<path d="M9.500 6l6 6-6 6"/>',
     down: '<path d="M7 10l5 5 5-5"/>',
@@ -92,7 +91,7 @@
     "请问您方便用什么方式付款？",
     "好的，我确认一下，稍后回复您。"
   ];
-  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, crm: {}, aiProfile: "", previewFirst: false };
+  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, crm: {}, previewFirst: false };
   var S = JSON.parse(JSON.stringify(DEF));
   S.quickReplies = QR_DEFAULT.slice();
   store.get(DEF, function (s) {
@@ -518,29 +517,6 @@
     draw();
   }
 
-  // ---------- AI 建议回复 ----------
-  function sheetAI() {
-    var a = A();
-    if (!a) return;
-    var msgs = a.recentMessages(12);
-    if (!msgs.length) return toast("这个聊天还没有可以参考的消息", true);
-    var s = openSheet({ title: "AI 帮你想回复", left: "关闭" });
-    var list = el("div", "wsh-sugs");
-    list.appendChild(el("div", "wsh-loading", "正在想…"));
-    s.body.append(list, note("点一条只会填进输入框，改好后你自己点发送。生成时会把最近的聊天内容发给阿里云（千问），按量计费。"));
-    rt.sendMessage({ type: "suggest", messages: msgs, profile: S.aiProfile || "" }, function (r) {
-      list.textContent = "";
-      if (!r || !r.ok || !r.list || !r.list.length) {
-        list.appendChild(el("div", "wsh-err", "没生成出来：" + ((r && r.error) || "没有返回内容")));
-        list.appendChild(btn("wsh-ghost", "再试一次", function () { s.close(true); sheetAI(); }));
-        return;
-      }
-      r.list.forEach(function (t) {
-        list.appendChild(btn("wsh-sug", t, function () { if (insertIntoInput(t)) s.close(); }));
-      });
-    });
-  }
-
   function openDocs() {
     if (N.openDocs) N.openDocs(); else toast("这个版本还没有单证入口", true);
   }
@@ -801,7 +777,7 @@
     pageEl = null;
     html.classList.remove("wsh-page-open", "wsh-page-new");
   }
-  var SUBS = { tr: renderTr, biz: renderBiz, ai: renderAI, gen: renderGeneral };
+  var SUBS = { tr: renderTr, biz: renderBiz, gen: renderGeneral };
   function renderPage() {
     if (page === "chats") return closePage();
     if (!pageEl) {
@@ -960,7 +936,7 @@
     root.appendChild(rows([
       { icon: "globe", title: "翻译", value: short(set.incomingLang || "zh-CN") + "，" + engineName(), fn: function () { go("me", "tr"); } },
       { icon: "phone", title: "通话", value: "语音同传", fn: function () { N.openSettings(); } },
-      { icon: "bag", title: "生意工具", value: "AI 回复、常用语", fn: function () { go("me", "biz"); } }
+      { icon: "bag", title: "生意工具", value: "常用语、单证", fn: function () { go("me", "biz"); } }
     ]));
 
     var wa = railButtons().filter(function (x) { return !/^(对话|Chats)$/i.test(x.label); });
@@ -981,7 +957,6 @@
     pageHead(root, "生意工具", null, function () { go("me"); });
     var docs = N.docsUrl ? N.docsUrl() : "";
     root.appendChild(rows([
-      { icon: "spark", title: "AI 回复资料", sub: "填公司和产品，建议更贴合你的生意", value: S.aiProfile ? "已填" : "", fn: function () { go("me", "ai"); } },
       { icon: "lines", title: "常用语管理", sub: "添加、删除聊天常用语", value: S.quickReplies.length + " 条", fn: function () { sheetQuick(true); } },
       { icon: "doc", title: "外贸单证", sub: docs ? "打开你的单证后台" : "第一次打开时填后台网址", fn: openDocs },
       { icon: "fx", title: "汇率换算", sub: "人民币和客户货币互换", value: S.quoteCur, fn: sheetFx }
@@ -1058,17 +1033,6 @@
       colors.appendChild(b);
     });
     root.appendChild(colors);
-  }
-
-  function renderAI(root) {
-    pageHead(root, "AI 回复资料", null, function () { go("me", "biz"); });
-    root.appendChild(note("写下你的公司和产品，AI 想回复时会参考。价格、起订量、交期这些，只有写在这里它才会提。"));
-    var card = el("div", "wsh-card");
-    var ta = el("textarea", "wsh-area wsh-area-big");
-    ta.placeholder = "例如：我们是箱包工厂，主营拉杆箱和背包。起订量 100 个，交期 25 天，发货港天津。";
-    ta.value = S.aiProfile || "";
-    card.append(ta, btn("wsh-primary", "保存", function () { save("aiProfile", ta.value.trim()); toast("已保存"); go("me", "biz"); }));
-    root.appendChild(card);
   }
 
   // ---------- 聊天页：返回箭头、顶部浮着的语言 / 币种 / 跟进 ----------
@@ -1153,7 +1117,7 @@
     var row = el("div", "wsh-comp-row");
     compLang = btn("wsh-comp-lang", "", sheetLang);
     var tools = el("span", "wsh-comp-tools");
-    [["bolt", "快捷回复", "q", function () { sheetQuick(false); }], ["doc", "单证", "d", openDocs], ["spark", "AI 回复", "a", sheetAI]].forEach(function (t) {
+    [["bolt", "快捷回复", "q", function () { sheetQuick(false); }], ["doc", "单证", "d", openDocs]].forEach(function (t) {
       var b = btn("wsh-comp-tool " + t[2], "", t[3]);
       b.append(icon(t[0], 18), el("span", "", t[1]));
       tools.appendChild(b);
