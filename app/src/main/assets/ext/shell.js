@@ -457,19 +457,37 @@
     r2.append(b, sel);
     card.append(r1, r2);
     var info = note("");
-    s.body.append(card, info);
+    var own = el("div", "wsh-card"), mine = el("div", "wsh-inline");
+    var unit = el("span", "wsh-inline-t"), rate = input("wsh-input", "按参考汇率", "number");
+    rate.step = "any";
+    rate.inputMode = "decimal";
+    mine.append(unit, rate, el("span", "wsh-inline-t", "元"));
+    own.appendChild(mine);
+    s.body.append(card, info, label("我自己的汇率（可以不填）"), own, note("填银行给你的结汇价，报价换算就按它算。清空就用参考汇率。"));
     ratesCredit(s.body);
     var from = "cny";
+    function drawOwn() {
+      unit.textContent = "1 " + cur + " =";
+      rate.value = S.myRates[cur] > 0 ? S.myRates[cur] : "";
+    }
+    rate.addEventListener("input", function () {
+      var m = Object.assign({}, S.myRates), v = parseFloat(rate.value);
+      if (v > 0) m[cur] = v; else delete m[cur];
+      save("myRates", m);
+      calc();
+      paintBars();
+    });
     function calc() {
       var per = perCny(cur) * (1 + (S.markup || 0) / 100);
-      info.textContent = perCny(cur) ? rateNote(cur) : "汇率没取到，稍后再试";
-      if (!per) return;
+      info.textContent = perCny(cur) ? rateNote(cur) : "汇率没取到，稍后再试，或在下面填自己的汇率";
+      if (!per) { if (from === "cny") b.value = ""; else a.value = ""; return; }
       if (from === "cny") b.value = a.value === "" ? "" : (parseFloat(a.value) * per).toFixed(2);
       else a.value = b.value === "" ? "" : (parseFloat(b.value) / per).toFixed(2);
     }
     a.addEventListener("input", function () { from = "cny"; calc(); });
     b.addEventListener("input", function () { from = "cur"; calc(); });
-    sel.addEventListener("change", function () { cur = sel.value; calc(); });
+    sel.addEventListener("change", function () { cur = sel.value; drawOwn(); calc(); });
+    drawOwn();
     getRates().then(calc);
   }
 
