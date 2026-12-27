@@ -107,7 +107,7 @@ final class Bridge {
 
     /** 网页还活着、和 WhatsApp 的连接状态 */
     @JavascriptInterface
-    public void beat(String socketState) { BgHealth.beat(socketState); MsgNotify.lockTestBeat(ctx, socketState); }
+    public void beat(String socketState) { BgHealth.beat(socketState); LockTest.beat(ctx, socketState); }
 
     private final MsgNotify.Banner banner = (title, text, chatId) -> webPost("window.__watBanner && window.__watBanner("
         + JSONObject.quote(title) + "," + JSONObject.quote(text) + "," + JSONObject.quote(chatId) + ")");

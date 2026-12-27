@@ -213,11 +213,12 @@ public class SettingsActivity extends Activity {
             }
             save();
             KeepAlive.start(this);
-            MsgNotify.lockTest(this);
-            Toast.makeText(this, "现在马上按电源键锁屏，40 秒后看锁屏上有几条", Toast.LENGTH_LONG).show();
+            LockTest.start(this);
+            Toast.makeText(this, "现在马上按电源键锁屏，40 秒后解锁，这里会弹出结果", Toast.LENGTH_LONG).show();
+            showLockReport();
         });
         cn.addView(lockTest, full(44, 10));
-        cn.addView(step("!", "40 秒后应该有 ①② 两条。一条都没有：手机拦了通知或关了 App，做上面 ① ②。只有 ①：网页在后台被暂停。② 写着「断开」：锁屏时 VPN 断了。"));
+        cn.addView(step("!", "锁屏等 40 秒再解锁，会弹出测试结果，写明卡在哪一步。收不到的话把结果截图发给开发者。"));
 
         // 网络代理（静态 IP）
         gProxy = group(R.drawable.ic_globe, Ui.GRAPE, "静态 IP（代理）", true);
@@ -364,7 +365,8 @@ public class SettingsActivity extends Activity {
         android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
         boolean free = pm.isIgnoringBatteryOptimizations(getPackageName());
         battery.setText(free ? "① 允许后台运行  ✓ 已允许" : "① 允许后台运行");
-        health.setText(BgHealth.summary(this));
+        String test = LockTest.report(this);
+        health.setText(BgHealth.summary(this) + (test == null ? "" : "\n\n上次锁屏测试\n" + test));
     }
 
     /** 打开手机系统里本 App 的通知设置（channel 不为空就直接到那一类） */
@@ -404,6 +406,7 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        showLockReport();
         if (a11yState == null) return;
         boolean on = InterpA11y.enabled(this);
         a11yState.setText(on ? "无障碍服务已打开，可以用了" : "无障碍服务还没打开");
@@ -415,7 +418,29 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        later.removeCallbacksAndMessages(null);
         save();
+    }
+
+    private final android.os.Handler later = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /** 锁屏测试做完回来：直接弹出结果 */
+    private void showLockReport() {
+        later.removeCallbacksAndMessages(null);
+        long wait = LockTest.waitMs(this);
+        if (wait < 0 || battery == null || isFinishing()) return;
+        if (wait > 0) { later.postDelayed(this::showLockReport, wait + 200); return; }
+        String result = LockTest.report(this);
+        if (result == null) return;
+        LockTest.seen(this);
+        refreshBackground();
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("锁屏测试结果")
+            .setMessage(result)
+            .setPositiveButton("打开通知设置", (d, w) -> openNotifySettings(null))
+            .setNeutralButton("应用启动管理", (d, w) -> openLaunchManager())
+            .setNegativeButton("知道了", null)
+            .show();
     }
 
     private void load() {

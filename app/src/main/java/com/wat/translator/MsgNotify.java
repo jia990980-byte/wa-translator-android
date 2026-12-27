@@ -186,29 +186,17 @@ final class MsgNotify {
     }
 
     // ---------- 锁屏测试：点完锁屏，40 秒后应该有两条 ① ②，少哪条就知道卡在哪 ----------
-    private static final long TEST_DELAY = 30_000;
-
-    static void lockTest(Context c) {
-        final Context app = c.getApplicationContext();
-        read(app, "锁屏测试 ①");
-        read(app, "锁屏测试 ②");
-        Prefs.sp(app).edit().putLong("lockTestAt", System.currentTimeMillis() + TEST_DELAY).apply();
-        // ① 由 App 本身发：说明手机没把 App 关掉、通知能上锁屏
-        new Handler(Looper.getMainLooper()).postDelayed(
-            () -> incoming(app, "test", 0, null, "锁屏测试 ①", "App 在后台还活着", null), TEST_DELAY);
-    }
-
-    /** ② 由网页的定时报到触发：说明网页在后台还在跑、和 WhatsApp 连着没有 */
-    static void lockTestBeat(Context c, String socket) {
-        long at = Prefs.sp(c).getLong("lockTestAt", 0), now = System.currentTimeMillis();
-        if (at == 0 || now < at) return;
-        Prefs.sp(c).edit().remove("lockTestAt").apply();
-        if (now - at > 30 * 60_000) return;
-        String body;
-        if (now - at > 25_000) body = "网页在后台被手机暂停了，晚了 " + (now - at) / 1000 + " 秒才醒";
-        else if ("CONNECTED".equals(socket)) body = "网页在后台正常，和 WhatsApp 连着";
-        else body = "网页在跑，但和 WhatsApp 断开了（检查 VPN）";
-        incoming(c, "test", 0, null, "锁屏测试 ②", body, null);
+    /** 这个聊天的提醒现在是不是还在通知栏里（锁屏测试用） */
+    static boolean isShowing(Context c, String title) {
+        if (Build.VERSION.SDK_INT < 23) return true;
+        try {
+            int id = idFor(title);
+            for (android.service.notification.StatusBarNotification n : ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).getActiveNotifications())
+                if (n.getId() == id) return true;
+            return false;
+        } catch (Exception e) {
+            return true;
+        }
     }
 
     /** 那个聊天已经看过了：撤掉提醒 */
