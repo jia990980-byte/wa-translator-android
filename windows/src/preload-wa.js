@@ -68,12 +68,30 @@ if (here) {
     ipcRenderer.on('attach', (_, f) => { if (window.__watAttach) window.__watAttach(f.name, f.mime, f.b64); });
   }
 
+  // 翻译栏被网页里看不见的空白层盖住时，按钮会点不动：发现盖着的是空白层，就把翻译栏提到它上面。
+  // 盖着的是菜单、按钮、文字这些看得见的东西时不动
+  const uncoverBar = () => {
+    const bar = document.querySelector('.wsh-compose');
+    if (!bar || bar.hidden || document.querySelector('.wsh-mask')) return;
+    const covered = [...bar.querySelectorAll('button')].some((b) => {
+      const r = b.getBoundingClientRect();
+      if (!r.width) return false;
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!hit || bar.contains(hit) || hit.closest('button, input, textarea, [role], [contenteditable="true"], svg, img, canvas, video')) return false;
+      if ([...hit.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) return false;
+      const s = getComputedStyle(hit);
+      return s.backgroundImage === 'none' && /^(transparent|rgba\(.*,\s*0\))$/.test(s.backgroundColor);
+    });
+    if (covered) bar.style.zIndex = '2000';
+  };
+
   const css = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
   const start = () => {
     try {
       webFrame.insertCSS(css('../gen/content.css'));
       if (window.WatNative) { webFrame.insertCSS(css('../gen/shell.css')); webFrame.insertCSS(css('desk.css')); }
       require('../gen/content.js')(chrome);
+      if (window.WatNative) setInterval(uncoverBar, 500);
       document.documentElement.dataset.watContent = '1';
     } catch (e) {
       console.error('翻译脚本启动失败', e);

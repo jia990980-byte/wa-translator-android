@@ -1,12 +1,13 @@
 /* 电脑版专用：右边工具栏、侧面板、居中弹窗、输入框上方的翻译条。基础样式在 shell.css */
 html.wsh-desk { --wsh-side: 68px; --wsh-font: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif; }
 
-/* 网页让出右边的位置 */
-html.wsh-desk [data-wsh-root] { width: calc(100% - var(--wsh-side)) !important; }
+/* 网页让出右边的位置。整个文档一起变窄，并让网页里“固定铺满窗口”的层也以它为准，
+   不管 WhatsApp 网页内部怎么排版都盖不到右边 */
+html.wsh-desk { width: calc(100% - var(--wsh-side)) !important; height: 100% !important; transform: translateZ(0); }
 
-/* ---------- 右边工具栏（层级放低：图片大图、弹窗铺满屏幕时能盖过它） ---------- */
+/* ---------- 右边工具栏（在让出来的位置里，图片大图和弹窗都不会伸到这里） ---------- */
 .wsh-rail {
-  position: fixed; top: 0; bottom: 0; right: 0; width: 68px; z-index: 1; box-sizing: border-box; padding: 12px 0;
+  position: fixed; top: 0; bottom: 0; right: calc(0px - var(--wsh-side)); width: 68px; z-index: 2147483000; box-sizing: border-box; padding: 12px 0;
   display: flex; flex-direction: column; align-items: center; gap: 4px; overflow-y: auto; scrollbar-width: none;
   background: var(--wsh-card); border-left: 1px solid var(--wsh-line); font-family: var(--wsh-font); letter-spacing: 0; user-select: none;
 }
@@ -22,8 +23,8 @@ html.wsh-desk [data-wsh-root] { width: calc(100% - var(--wsh-side)) !important; 
 .wsh-rail .wsh-badge { top: 3px; left: auto; right: 6px; }
 
 /* ---------- 侧面板（工作台、翻译设置） ---------- */
-html.wsh-desk .wsh-page { inset: 0 68px 0 auto; width: 364px; z-index: 2; padding: 0 14px 24px; border-left: 1px solid var(--wsh-line); }
-html.wsh-desk.wsh-panel-over .wsh-page { z-index: 2300; box-shadow: -12px 0 32px rgba(16, 24, 44, 0.18); }
+html.wsh-desk .wsh-page { inset: 0 calc(68px - var(--wsh-side)) 0 auto; width: 364px; z-index: 2147482000; padding: 0 14px 24px; border-left: 1px solid var(--wsh-line); }
+html.wsh-desk.wsh-panel-over .wsh-page { box-shadow: -12px 0 32px rgba(16, 24, 44, 0.18); }
 html.wsh-desk .wsh-head { display: flex; align-items: center; gap: 8px; min-height: 58px; padding: 0 10px 0 16px; }
 html.wsh-desk .wsh-head h1 { flex: 1; text-align: left; font-size: 17px; }
 .wsh-head button.wsh-head-act { height: 32px; padding: 0 12px; border-radius: 16px; background: var(--wsh-accent); color: #fff; font-size: 13px; font-weight: 700; }
@@ -35,7 +36,7 @@ html.wsh-desk .wsh-empty { padding-top: 56px; }
 /* ---------- 弹窗居中；客户资料从右边滑出 ---------- */
 @keyframes wsh-pop { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes wsh-side-in { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
-html.wsh-desk .wsh-mask { align-items: center; justify-content: center; }
+html.wsh-desk .wsh-mask { align-items: center; justify-content: center; z-index: 2147483100; }
 html.wsh-desk .wsh-sheet { width: 440px; max-width: calc(100% - 32px); max-height: min(720px, calc(100% - 40px)); border-radius: 18px; box-shadow: 0 24px 64px rgba(10, 20, 44, 0.28); animation: wsh-pop 0.16s ease-out; }
 html.wsh-desk .wsh-sheet.wsh-tall { height: min(660px, calc(100% - 40px)); }
 html.wsh-desk .wsh-sheet .wsh-sh-head { padding-top: 10px; }
@@ -50,7 +51,7 @@ html.wsh-desk button.wsh-primary:hover { filter: brightness(1.07); }
 html.wsh-desk .wsh-sh-btn:hover, html.wsh-desk .wsh-textbtn:hover { color: var(--wsh-ink); }
 
 /* ---------- 输入框上方的翻译条 ---------- */
-html.wsh-desk .wsh-compose { position: static; flex: none; width: auto; z-index: auto; container-type: inline-size; user-select: none; }
+html.wsh-desk .wsh-compose { position: relative; flex: none; width: auto; z-index: 2; container-type: inline-size; user-select: none; }
 html.wsh-desk.wsh-composing #main footer { margin-top: 0 !important; }
 html.wsh-desk .wsh-comp-hint { padding: 6px 16px 0; }
 html.wsh-desk .wsh-comp-row { height: 46px; padding: 0 14px; gap: 8px; }
@@ -71,5 +72,5 @@ html.wsh-desk #pane-side .wat-row-meta { flex: 0 1 auto; margin-left: 8px; overf
 html.wsh-desk #pane-side .wat-row-meta.wat-night { color: #d9730d; }
 
 /* 翻译代码自带的弹出框（通话字幕、数字提醒）别被工具栏挡住 */
-html.wsh-desk .wat-widget { right: calc(var(--wsh-side) + 16px) !important; bottom: 130px !important; }
+html.wsh-desk .wat-widget { right: 16px !important; bottom: 130px !important; }
 html.wsh-desk .wat-numwarn { right: 0; bottom: 0; }

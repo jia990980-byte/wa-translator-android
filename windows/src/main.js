@@ -3,7 +3,7 @@
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
-const { app, BrowserWindow, Menu, Tray, ipcMain, session, shell, Notification, dialog, nativeImage, net } = require('electron');
+const { app, BrowserWindow, Menu, Tray, ipcMain, session, shell, Notification, dialog, nativeImage, net, clipboard } = require('electron');
 const Store = require('./store');
 const socks = require('./socks');
 const proxyCheck = require('./proxycheck');
@@ -349,11 +349,40 @@ function buildMenu() {
   ]));
 }
 
+// 界面出问题时用：把网页的排版结构（标签、层级、大小，不含任何文字内容）复制出来
+function diagnose() {
+  if (!waWin) return;
+  const probe = () => {
+    const d = (e) => {
+      const s = getComputedStyle(e), r = e.getBoundingClientRect();
+      const cls = typeof e.className === 'string' ? e.className.trim().split(/\s+/).filter(Boolean).slice(0, 2).join('.') : '';
+      return [e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (cls ? '.' + cls : ''), s.position, 'z=' + s.zIndex, [r.left, r.top, r.width, r.height].map(Math.round).join(',')].join(' ');
+    };
+    const chain = (e) => { const a = []; for (; e; e = e.parentElement) a.push(d(e)); return a.join('\n    '); };
+    const out = ['窗口 ' + innerWidth + 'x' + innerHeight, '最外层:', '  ' + [...document.body.children].map(d).join('\n  ')];
+    const at = (name, el) => {
+      if (!el) return out.push(name + ': 没有');
+      const r = el.getBoundingClientRect();
+      const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      out.push(name + ':', '  自己 ' + chain(el), '  最上面是 ' + (top ? chain(top) : '无'));
+    };
+    at('右边工具栏', document.querySelector('.wsh-rail [data-p="set"]'));
+    at('翻译栏', document.querySelector('.wsh-compose .wsh-comp-lang'));
+    at('输入框', document.querySelector('#main footer [contenteditable="true"]'));
+    return out.join('\n');
+  };
+  waWin.webContents.executeJavaScript('(' + probe.toString() + ')()').then(async (text) => {
+    await clipboard.writeText('WA翻译助手 ' + app.getVersion() + '\n' + text);
+    showWa();
+    dialog.showMessageBox(waWin, { type: 'info', message: '界面信息已复制', detail: '只有排版信息，不含聊天内容。到聊天里按 Ctrl+V 粘贴发给开发者。', buttons: ['好'] });
+  }).catch((e) => dialog.showMessageBox(waWin, { type: 'warning', message: '没有读到界面信息', detail: String(e), buttons: ['好'] }));
+}
+
 function buildTray() {
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
   tray.setToolTip('WA翻译助手');
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: '打开', click: showWa }, { label: '单证', click: () => docs.open() }, { label: '通话记录', click: openCalls }, { label: '设置', click: openSettings },
+    { label: '打开', click: showWa }, { label: '单证', click: () => docs.open() }, { label: '通话记录', click: openCalls }, { label: '设置', click: openSettings }, { label: '界面诊断', click: diagnose },
     { type: 'separator' }, { label: '退出', click: () => app.quit() }
   ]));
   tray.on('click', showWa);
