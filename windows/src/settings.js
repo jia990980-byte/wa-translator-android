@@ -2,10 +2,10 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const DEF = { aliRegion: 'cn-beijing', aliKey: '', aliWorkspace: '', mtModel: 'qwen-mt-flash', smartArabic: true, callVoice: false, aliVoice: 'Tina',
-    enterTranslate: true, autoTranslate: true, numberCheck: true, bgNotify: true, callLogs: [],
+    enterTranslate: true, autoTranslate: true, numberCheck: true, bgNotify: true, dueRemind: true, callLogs: [], usage: {},
     proxyOn: false, proxySocks: true, proxyHost: '', proxyPort: '', proxyUser: '', proxyPass: '' };
   const TEXT = ['aliKey', 'aliWorkspace', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass'];
-  const SWITCH = ['smartArabic', 'callVoice', 'enterTranslate', 'autoTranslate', 'numberCheck', 'bgNotify', 'proxyOn'];
+  const SWITCH = ['smartArabic', 'callVoice', 'enterTranslate', 'autoTranslate', 'numberCheck', 'bgNotify', 'dueRemind', 'proxyOn'];
   const save = (o) => chrome.storage.local.set(o).then(refresh);
   const radio = (name, value) => { const r = document.querySelector('input[name="' + name + '"][value="' + value + '"]'); if (r) r.checked = true; };
 
@@ -36,8 +36,25 @@
     return o;
   }
 
+  const monthKey = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  const yuan = (v) => (!v ? '0 元' : v < 0.01 ? '不到 1 分钱' : '约 ' + v.toFixed(2) + ' 元');
+  const total = (m) => ['text', 'voice', 'call'].reduce((a, k) => a + ((m && m[k] && m[k].yuan) || 0), 0);
+  function paintCost(s) {
+    const now = new Date(), key = monthKey(now), m = s.usage[key] || {};
+    const last = s.usage[monthKey(new Date(now.getFullYear(), now.getMonth() - 1, 1))];
+    const callMin = s.callLogs.filter((c) => c.end && monthKey(new Date(c.start)) === key).reduce((a, c) => a + (c.end - c.start), 0) / 60000;
+    const t = m.text || {}, v = m.voice || {}, c = m.call || {};
+    $('cText').textContent = (t.n ? t.n + ' 次，' : '') + yuan(t.yuan);
+    $('cVoice').textContent = (v.n ? v.n + ' 条，' : '') + yuan(v.yuan);
+    $('cCall').textContent = (callMin >= 1 ? Math.round(callMin) + ' 分钟，' : '') + yuan(c.yuan);
+    $('cTotal').textContent = yuan(total(m));
+    $('cLast').textContent = last ? yuan(total(last)) : '没有记录';
+    $('sCost').textContent = yuan(total(m));
+  }
+
   function refresh() {
     return chrome.storage.local.get(DEF).then((s) => {
+      paintCost(s);
       const set = (id, text, cls) => { $(id).textContent = text; $(id).className = cls || ''; };
       const ok = s.aliKey && s.aliWorkspace;
       set('sAli', ok ? '已填写' : '还没填写，填好才能翻译', ok ? 'ok' : 'bad');
@@ -49,6 +66,7 @@
     });
   }
 
+  chrome.storage.onChanged.addListener((ch) => { if (ch.usage || ch.callLogs) chrome.storage.local.get(DEF).then(paintCost); });
   refresh().then((s) => {
     for (const k of TEXT) $(k).value = s[k];
     for (const k of SWITCH) $(k).checked = !!s[k];
@@ -66,6 +84,7 @@
   for (const n of ['aliRegion', 'mtModel', 'aliVoice']) document.querySelectorAll('input[name="' + n + '"]').forEach((r) => r.addEventListener('change', () => save({ [n]: r.value })));
   document.querySelectorAll('input[name="proxySocks"]').forEach((r) => r.addEventListener('change', () => save({ proxySocks: r.value === '1' })));
   $('autoStart').addEventListener('change', (e) => window.watApp.setAutoStart(e.target.checked));
+  $('openBackup').addEventListener('click', () => window.watApp.openBackup());
   $('openCalls').addEventListener('click', (e) => { e.preventDefault(); window.watApp.openCalls(); });
 
   const out = (id, text, cls) => { $(id).textContent = text; $(id).className = 'out ' + (cls || ''); };

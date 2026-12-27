@@ -44,6 +44,9 @@
   .out.ok { color: var(--ok); } .out.bad { color: var(--bad); } .out.warn { color: #c2610c; }
   .vers { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 6px 0; font-size: 12.5px; color: var(--sub); }
   .vers button { width: auto; min-height: 32px; margin: 0; padding: 0 14px; font-weight: 400; }
+  .money { display: flex; justify-content: space-between; gap: 12px; padding: 8px 4px; font-size: 14.5px; border-bottom: 1px solid var(--field); }
+  .money b { font-variant-numeric: tabular-nums; }
+  .money.sum { font-size: 16px; font-weight: 700; }
   .step { display: flex; gap: 10px; margin-top: 9px; font-size: 13.5px; }
   .step i { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--mint); color: var(--jade); font-style: normal; font-weight: 700; font-size: 12px; display: flex; align-items: center; justify-content: center; }
   .step i.w { background: #fff1e2; color: #c2610c; }
@@ -70,6 +73,18 @@
     </div>
   </details>
 
+  <details id="gCost">
+    <summary><span class="tile" style="background:#12a150"><svg viewBox="0 0 24 24"><path d="M5.6 3h3.2l3.2 6 3.200-6h3.200l-4.300 7.500H18v2.2h-4.600v2H18v2.200h-4.600V21h-2.800v-4.100H6v-2.200h4.600v-2H6v-2.200h3.900z"/></svg></span><span class="t"><b>本月花费</b><small id="sCost"></small></span><i class="chev"></i></summary>
+    <div class="body">
+      <div class="money"><span>文字翻译</span><b id="cText"></b></div>
+      <div class="money"><span>语音消息转文字</span><b id="cVoice"></b></div>
+      <div class="money"><span>打电话同传</span><b id="cCall"></b></div>
+      <div class="money sum"><span>本月合计</span><b id="cTotal"></b></div>
+      <div class="money"><span>上个月</span><b id="cLast"></b></div>
+      <div class="step"><i class="w">!</i><span>按阿里云公开原价估算，从装上这个版本开始记，实际扣费以阿里云账单为准。手机上用的不算在这里。</span></div>
+    </div>
+  </details>
+
   <details>
     <summary><span class="tile" style="background:#f0655a"><svg viewBox="0 0 24 24"><path d="M6.62,10.79c1.44,2.83 3.76,5.14 6.59,6.59l2.2,-2.2c0.27,-0.27 0.67,-0.36 1.02,-0.24c1.12,0.37 2.33,0.57 3.57,0.57c0.55,0 1,0.45 1,1V20c0,0.55 -0.45,1 -1,1c-9.39,0 -17,-7.61 -17,-17c0,-0.55 0.45,-1 1,-1h3.5c0.55,0 1,0.45 1,1c0,1.25 0.2,2.45 0.57,3.57c0.11,0.35 0.03,0.74 -0.25,1.02z"/></svg></span><span class="t"><b>通话同传</b><small id="sCall"></small></span><i class="chev"></i></summary>
     <div class="body">
@@ -82,6 +97,13 @@
 
   <details>
     <summary id="openCalls"><span class="tile" style="background:#2f94d4"><svg viewBox="0 0 24 24"><path d="M12,2a10,10 0,1 0,0 20a10,10 0,1 0,0 -20zM11,7h2v4.6l3.7,2.2l-1,1.7L11,12.7z"/></svg></span><span class="t"><b>通话记录</b><small id="sLog"></small></span><i class="chev" style="transform:rotate(-45deg)"></i></summary>
+  </details>
+
+  <details>
+    <summary><span class="tile" style="background:#0e8f8a"><svg viewBox="0 0 24 24"><path d="M5,20h14v-2H5zM19,9h-4V3H9v6H5l7,7z"/></svg></span><span class="t"><b>备份客户资料</b><small>换电脑、导到手机时用</small></span><i class="chev"></i></summary>
+    <div class="body">
+      <button id="openBackup">导出 / 导入</button>
+    </div>
   </details>
 
   <details>
@@ -98,6 +120,7 @@
     <div class="body">
       <label class="row"><span>提醒新消息（带中文翻译）<small>点窗口的关闭按钮后，软件缩到右下角继续运行</small></span><input type="checkbox" class="sw" id="bgNotify"></label>
       <label class="row"><span>开机自动启动</span><input type="checkbox" class="sw" id="autoStart"></label>
+      <label class="row"><span>跟进到期提醒<small>到了该联系客户的日子，早上 9 点后在右下角弹窗（软件开着时）</small></span><input type="checkbox" class="sw" id="dueRemind"></label>
     </div>
   </details>
 

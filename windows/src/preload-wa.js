@@ -60,11 +60,16 @@ if (here) {
       openSettings: () => ipcRenderer.send('open-settings'),
       openNotifySettings: () => ipcRenderer.send('open-settings'),
       openCalls: () => ipcRenderer.send('open-calls'),
-      openDocs: () => ipcRenderer.send('open-docs')
+      openDocs: () => ipcRenderer.send('open-docs'),
+      saveBackup: (name, text) => ipcRenderer.send('save-backup', String(name), String(text))
     };
     window.__watShim = chrome;
     window.__watDeskShell = true;
     // 单证做好后放进当前聊天（只是放进预览框，发送还是自己点）
+    // 点了跟进到期提醒：打开工作台
+    ipcRenderer.on('open-work', () => { const b = document.querySelector('.wsh-rail [data-p="work"]'); if (b && !b.classList.contains('on')) b.click(); });
+    // 设置窗口里点了「备份客户资料」
+    ipcRenderer.on('open-backup', () => { if (window.__watBackup) window.__watBackup(); });
     ipcRenderer.on('attach', (_, f) => { if (window.__watAttach) window.__watAttach(f.name, f.mime, f.b64); });
   }
 

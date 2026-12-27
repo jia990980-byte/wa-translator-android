@@ -23,7 +23,7 @@ const isWaUrl = (u) => { try { return new URL(u).origin === 'https://web.whatsap
 
 // 这些设置只能在设置页改，网页里的脚本改不了
 const APP_ONLY = new Set(['aliKey', 'aliWorkspace', 'aliRegion', 'mtModel', 'smartArabic', 'callVoice', 'aliVoice', 'numberCheck', 'callLog', 'deepgramKey',
-  'bgNotify', 'proxyOn', 'proxySocks', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass', 'docsUrl']);
+  'bgNotify', 'proxyOn', 'proxySocks', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass', 'docsUrl', 'usage', 'dueRemind', 'dueRemindedDay']);
 const HIDE_FROM_WA = ['deepgramKey', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass'];
 
 let store, tray, bgWin, waWin, setWin, callsWin, bgReady, docs;
@@ -326,6 +326,15 @@ function openCalls() {
 ipcMain.on('open-calls', openCalls);
 ipcMain.on('open-settings', openSettings);
 ipcMain.on('open-docs', () => docs.open());
+ipcMain.on('save-backup', async (e, name, text) => {
+  if (!waWin || e.sender !== waWin.webContents || text.length > 5e6) return;
+  const file = String(name).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 80);
+  const r = await dialog.showSaveDialog(waWin, { defaultPath: path.join(app.getPath('documents'), file), filters: [{ name: '客户资料备份', extensions: ['json'] }] });
+  if (!r.canceled && r.filePath) {
+    try { fs.writeFileSync(r.filePath, text); } catch (err) { dialog.showMessageBox(waWin, { type: 'warning', message: '备份没存成功', detail: err.message, buttons: ['好'] }); }
+  }
+});
+ipcMain.on('open-backup', () => { if (setWin) setWin.close(); showWa(); if (waWin) waWin.webContents.send('open-backup'); });
 ipcMain.on('open-update', () => shell.openExternal('https://github.com/jia990980-byte/wa-translator-android/releases/download/windows/WA-translator-Setup.exe'));
 ipcMain.on('settings-done', () => { if (setWin) setWin.close(); showWa(); });
 ipcMain.handle('app-info', () => ({ version: app.getVersion(), autoStart: app.getLoginItemSettings().openAtLogin, chrome: process.versions.chrome }));
@@ -347,6 +356,23 @@ function buildMenu() {
     { label: '查看', submenu: [{ label: '重新载入 WhatsApp', accelerator: 'Ctrl+R', click: reload }, { label: '放大', role: 'zoomIn' }, { label: '缩小', role: 'zoomOut' }, { label: '实际大小', role: 'resetZoom' }, { label: '全屏', role: 'togglefullscreen' }] },
     { label: '退出', click: () => app.quit() }
   ]));
+}
+
+// 跟进到期提醒：每天 9 点以后提醒一次（软件开着才有）
+const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+let dueNote = null;
+function remindDue(now = new Date()) {
+  if (!store.get('dueRemind', true) || now.getHours() < 9 || !Notification.isSupported()) return;
+  const day = ymd(now);
+  if (store.get('dueRemindedDay', '') === day) return;
+  store.set({ dueRemindedDay: day });
+  const list = Object.values(store.get('crm', {}) || {}).filter((x) => x && x.next && x.next <= day && x.stage !== '已流失')
+    .sort((a, b) => (a.next < b.next ? 1 : -1));
+  if (!list.length) return;
+  const names = list.slice(0, 3).map((x) => x.name || x.pn || '客户').join('、');
+  dueNote = new Notification({ title: '今天该联系 ' + list.length + ' 位客户', body: names + (list.length > 3 ? ' 等' : '') + '。点这里打开工作台', icon: ICON });
+  dueNote.on('click', () => { showWa(); if (waWin) waWin.webContents.send('open-work'); });
+  dueNote.show();
 }
 
 // 界面出问题时用：把网页的排版结构（标签、层级、大小，不含任何文字内容）复制出来
@@ -401,5 +427,7 @@ app.whenReady().then(async () => {
   await createWa();
   if (SMOKE) return require('./smoke')({ dir: SMOKE, app, store, waWin, bgWin, openSettings, openCalls, openDocs: () => docs.open(), windows: () => ({ setWin, callsWin }), askBg, waErrors });
   buildTray();
+  setTimeout(remindDue, 20000);
+  setInterval(remindDue, 60000);
   if (!store.get('aliKey', '') || !store.get('aliWorkspace', '')) openSettings();
 });

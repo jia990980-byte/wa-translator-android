@@ -1080,11 +1080,80 @@
     root.appendChild(el("div", "wsh-ver", "WA翻译助手，版本 " + N.version()));
   }
 
+  // ---------- 备份客户资料：导出成一个文件，换手机、换电脑时带过去 ----------
+  var BK_TYPE = "wa-translator-backup";
+  function isObj(x) { return !!x && typeof x === "object" && !Array.isArray(x); }
+  function okKey(k) { return k !== "__proto__" && k !== "constructor" && k !== "prototype"; }
+  function cleanNotes(list) { return (Array.isArray(list) ? list : []).filter(function (n) { return isObj(n) && typeof n.s === "string" && n.s; }); }
+  function exportBackup() {
+    store.get({ customerLangs: {} }, function (s) {
+      var d = new Date(), name = "WA客户资料-" + ymd(d) + ".json";
+      var text = JSON.stringify({ type: BK_TYPE, time: d.getTime(), crm: S.crm, quickReplies: S.quickReplies, customerLangs: s.customerLangs || {} });
+      N.saveBackup(name, text); // 手机存进「下载/WA备份」，电脑弹「另存为」
+    });
+  }
+  // 只补上和更新，不删现有的记录
+  function importBackup(text) {
+    var inc = null;
+    try { inc = JSON.parse(text.replace(/^\uFEFF/, "")); } catch (e) {}
+    if (!isObj(inc) || inc.type !== BK_TYPE) return toast("这个文件不是本软件导出的客户资料", true);
+    var crm = Object.assign({}, S.crm), added = 0, updated = 0, src = isObj(inc.crm) ? inc.crm : {};
+    Object.keys(src).forEach(function (k) {
+      var b = src[k], a = crm[k];
+      if (!okKey(k) || !isObj(b)) return;
+      // 同一个客户两边都有：以改得晚的那份为准，跟进记录两边合在一起
+      var newer = !a || (b.updated || 0) > (a.updated || 0);
+      var m = Object.assign({}, newer ? a : b, newer ? b : a), seen = {};
+      m.notes = cleanNotes(a && a.notes).concat(cleanNotes(b.notes)).filter(function (n) {
+        var id = n.t + "|" + n.s;
+        if (seen[id]) return false;
+        return (seen[id] = true);
+      }).sort(function (x, y) { return y.t - x.t; }).slice(0, 100);
+      if (!a) added++;
+      else if (m.stage !== a.stage || m.next !== a.next || m.notes.length !== cleanNotes(a.notes).length) updated++;
+      crm[k] = m;
+    });
+    var qr = S.quickReplies.slice(), more = 0;
+    (Array.isArray(inc.quickReplies) ? inc.quickReplies : []).forEach(function (t) {
+      if (typeof t === "string" && t.trim() && qr.indexOf(t) < 0) { qr.push(t); more++; }
+    });
+    save("crm", crm);
+    if (more) save("quickReplies", qr);
+    var langs = {}, from = isObj(inc.customerLangs) ? inc.customerLangs : {};
+    Object.keys(from).forEach(function (k) { if (okKey(k) && typeof from[k] === "string") langs[k] = from[k]; });
+    store.get({ customerLangs: {} }, function (s) { store.set({ customerLangs: Object.assign(langs, s.customerLangs || {}) }); });
+    paintBars();
+    if (page === "work") renderPage();
+    toast("导入完成：新增客户 " + added + " 位，更新 " + updated + " 位，快捷回复新增 " + more + " 条");
+  }
+  function sheetBackup() {
+    var s = openSheet({ title: "备份客户资料", left: "关闭" });
+    var pick = el("input");
+    pick.type = "file";
+    pick.hidden = true;
+    pick.addEventListener("change", function () {
+      var f = pick.files && pick.files[0];
+      if (!f) return;
+      if (f.size > 5e6) return toast("文件太大，不像是客户资料", true);
+      var r = new FileReader();
+      r.onload = function () { s.close(); importBackup(String(r.result)); };
+      r.readAsText(f);
+    });
+    s.body.append(
+      note("包含跟进记录、快捷回复、给客户记住的语言。不包含阿里云 Key 和代理密码。"),
+      btn("wsh-primary", "导出到文件", exportBackup),
+      btn("wsh-ghost", "从文件导入", function () { pick.value = ""; pick.click(); }),
+      note("导入只会补上和更新，不会删掉现有的记录。"),
+      pick);
+  }
+  window.__watBackup = sheetBackup; // 电脑版从设置窗口打开
+
   function renderGeneral(root) {
     pageHead(root, "通用", null, function () { go("me"); });
     root.appendChild(rows([
       { icon: "bell", title: "新消息提醒和后台运行", sub: "锁屏、后台收不到消息时看这里", fn: function () { if (N.openNotifySettings) N.openNotifySettings(); else N.openSettings(); } },
       { icon: "shield", title: "账号、代理和静态 IP", fn: function () { N.openSettings(); } },
+      { icon: "doc", title: "备份客户资料", sub: "换手机、换电脑时把跟进记录带过去", fn: sheetBackup },
       { icon: "update", title: "检查更新", sub: "当前版本 " + N.version() + "，打开浏览器下载最新版", fn: function () {
         window.open("https://github.com/jia990980-byte/wa-translator-android/releases/latest", "_blank");
       } },

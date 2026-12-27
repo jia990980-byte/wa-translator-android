@@ -7,6 +7,7 @@ window.watApp = {
   testProxy: () => ipcRenderer.invoke('proxy-test'),
   setAutoStart: (on) => ipcRenderer.invoke('auto-start', on),
   openCalls: () => ipcRenderer.send('open-calls'),
+  openBackup: () => ipcRenderer.send('open-backup'),
   update: () => ipcRenderer.send('open-update'),
   done: () => ipcRenderer.send('settings-done')
 };

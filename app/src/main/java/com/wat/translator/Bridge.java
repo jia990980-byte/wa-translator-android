@@ -122,6 +122,42 @@ final class Bridge {
         ctx.startActivity(i);
     }
 
+    /** 备份客户资料：存进手机「下载/WA备份」，再打开分享（可以发给微信、电脑） */
+    @JavascriptInterface
+    public void saveBackup(final String name, final String text) {
+        AliClient.POOL.execute(() -> {
+            String file = (name == null ? "" : name).replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
+            if (!file.endsWith(".json") || file.startsWith(".") || file.length() > 80) file = "WA客户资料.json";
+            try {
+                byte[] data = String.valueOf(text).getBytes("UTF-8");
+                if (data.length > 5_000_000) throw new Exception("too big");
+                if (android.os.Build.VERSION.SDK_INT >= 29) {
+                    android.content.ContentValues v = new android.content.ContentValues();
+                    v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, file);
+                    v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "application/json");
+                    v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/WA备份");
+                    final android.net.Uri uri = ctx.getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    if (uri == null) throw new Exception("insert");
+                    try (java.io.OutputStream os = ctx.getContentResolver().openOutputStream(uri)) { os.write(data); }
+                    web.post(() -> {
+                        android.widget.Toast.makeText(ctx, "已存到手机的「下载/WA备份」", android.widget.Toast.LENGTH_LONG).show();
+                        try {
+                            android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND).setType("application/json")
+                                .putExtra(android.content.Intent.EXTRA_STREAM, uri).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            ctx.startActivity(android.content.Intent.createChooser(i, "把备份发到别处").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+                        } catch (Exception ignored) {}
+                    });
+                } else {
+                    java.io.File f = new java.io.File(ctx.getExternalFilesDir(null), file);
+                    try (java.io.OutputStream os = new java.io.FileOutputStream(f)) { os.write(data); }
+                    web.post(() -> android.widget.Toast.makeText(ctx, "已存到 " + f.getAbsolutePath(), android.widget.Toast.LENGTH_LONG).show());
+                }
+            } catch (Exception e) {
+                web.post(() -> android.widget.Toast.makeText(ctx, "备份没存成功，手机存储空间够吗？", android.widget.Toast.LENGTH_LONG).show());
+            }
+        });
+    }
+
     @JavascriptInterface
     public String storageGet() {
         try {

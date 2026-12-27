@@ -40,6 +40,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
     return true;
   }
+  if (msg && msg.type === "ali-usage") {
+    spendCall(msg.usage, msg.sec).catch(() => {});
+    return;
+  }
   if (msg && msg.type === "call-summary") {
     summarizeCall(msg.id)
       .then((summary) => sendResponse({ ok: true, summary }))
@@ -288,7 +292,7 @@ async function aliConfig() {
   if (!/^[a-z0-9-]{3,64}$/.test(ws)) throw new Error("请先在「设置」里填写业务空间 ID");
   const region = s.aliRegion === "ap-southeast-1" ? "ap-southeast-1" : "cn-beijing";
   const model = ["qwen-mt-flash", "qwen-mt-plus"].includes(s.mtModel) ? s.mtModel : "qwen-mt-flash";
-  return { key, model, hosts: aliHosts(ws, region) };
+  return { key, model, region, hosts: aliHosts(ws, region) };
 }
 
 async function aliChat(body, limits) {
@@ -306,7 +310,44 @@ async function aliChat(body, limits) {
     throw new Error("阿里云翻译出错 " + res.status + "（" + detail + "）");
   }
   const msg = data && data.choices && data.choices[0] && data.choices[0].message;
+  const u = data && data.usage, p = PRICE[c.region][body.model];
+  if (u && p) spend("text", ((u.prompt_tokens || 0) * p[0] + (u.completion_tokens || 0) * p[1]) / 1e6, body.model === "qwen-flash" ? 0 : 1);
   return ((msg && msg.content) || "").trim();
+}
+
+// =====================================================================
+// 本月花费：按阿里云公开原价（元）估算。文字类是每百万 token 的 [输入, 输出]，语音消息按秒
+// =====================================================================
+const PRICE = {
+  "cn-beijing": { "qwen-mt-flash": [0.7, 1.95], "qwen-mt-plus": [1.8, 5.4], "qwen-plus": [0.8, 2], "qwen-flash": [0.15, 1.5], asr: 0.00022, live: { audioIn: 40, audioOut: 160, textOut: 100 } },
+  "ap-southeast-1": { "qwen-mt-flash": [1.174, 3.596], "qwen-mt-plus": [18.055, 54.09], "qwen-plus": [2.936, 8.807], "qwen-flash": [0.367, 2.936], asr: 0.00026, live: { audioIn: 54.688, audioOut: 218.752, textOut: 145.835 } }
+};
+// 几条翻译可能同时回来，排队记账，不互相覆盖
+let usageQ = Promise.resolve();
+function spend(kind, yuan, n, sec) {
+  usageQ = usageQ.then(async () => {
+    const s = await chrome.storage.local.get({ usage: {} });
+    const d = new Date(), month = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+    const all = { ...s.usage };
+    const m = { ...(all[month] || {}) };
+    const x = { n: 0, sec: 0, yuan: 0, ...(m[kind] || {}) };
+    x.n += n || 0;
+    x.sec += sec || 0;
+    x.yuan += yuan || 0;
+    m[kind] = x;
+    all[month] = m;
+    Object.keys(all).sort().slice(0, -6).forEach((k) => delete all[k]);
+    await chrome.storage.local.set({ usage: all });
+  }).catch(() => {});
+}
+// 打电话同传：阿里云每次回复都带上这一路到目前为止的总用量
+async function spendCall(usage, sec) {
+  const s = await chrome.storage.local.get({ aliRegion: "cn-beijing" });
+  const p = PRICE[s.aliRegion === "ap-southeast-1" ? "ap-southeast-1" : "cn-beijing"].live;
+  const i = (usage && usage.input_tokens_details) || {}, o = (usage && usage.output_tokens_details) || {};
+  let yuan = ((i.audio_tokens || 0) * p.audioIn + (o.audio_tokens || 0) * p.audioOut + (o.text_tokens || 0) * p.textOut) / 1e6;
+  if (!yuan) yuan = ((sec || 0) / 3600) * 5; // 没给用量时按时长估：两路合起来约 10 元/小时
+  if (yuan) spend("call", yuan, 1, sec);
 }
 
 // 扩展里的语言代码 → 阿里云翻译用的语言名称
@@ -647,6 +688,9 @@ async function aliAsr(b64, mime) {
     if (typeof msg.content === "string") text = msg.content;
     else if (Array.isArray(msg.content)) text = msg.content.map((p) => p.text || "").join("");
   }
+  const u = (data && data.usage) || {};
+  const sec = u.seconds || ((u.prompt_tokens_details || {}).audio_tokens || 0) / 25 || (b64.length * 0.75) / 2000;
+  spend("voice", sec * PRICE[c.region].asr, 1, sec);
   const ann = msg && Array.isArray(msg.annotations) ? msg.annotations.find((a) => a && a.language) : null;
   return { text: text.trim(), lang: (ann && ann.language) || "" };
 }

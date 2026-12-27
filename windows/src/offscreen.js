@@ -18,8 +18,16 @@ chrome.runtime.onConnect.addListener((port) => {
   let opts = null;
   const send = (o) => { try { if (sock && sock.readyState === 1) sock.send(JSON.stringify({ event_id: "event_" + Date.now() + Math.random().toString(36).slice(2, 8), ...o })); } catch (_) {} };
   const toPage = (o) => { try { port.postMessage(o); } catch (_) {} };
+  // 这一路同传用了多少，断开时报一次给记账
+  let used = null, sentSec = 0, reported = false;
+  const report = () => {
+    if (reported || (!used && !sentSec)) return;
+    reported = true;
+    try { chrome.runtime.sendMessage({ type: "ali-usage", usage: used, sec: sentSec }); } catch (_) {}
+  };
   const close = () => {
     if (closed) return;
+    report();
     closed = true;
     clearTimeout(cfgTimer);
     try { sock && sock.close(); } catch (_) {}
@@ -65,6 +73,7 @@ chrome.runtime.onConnect.addListener((port) => {
       if (moved || other()) return;
       clearTimeout(openTimer);
       clearTimeout(cfgTimer);
+      report();
       if (!closed && !finishing) toPage({ t: "error", error: opened ? "和阿里云的连接断了（" + (e.code || "") + (e.reason ? " " + e.reason : "") + "）" : "连不上阿里云（网络不通，或 Key、业务空间 ID 不对）" });
       toPage({ t: "closed" });
       closed = true;
@@ -75,6 +84,7 @@ chrome.runtime.onConnect.addListener((port) => {
       try { ev = JSON.parse(msg.data); } catch (_) { return; }
       const t = ev.type;
       if (t === "response.audio.delta") { toPage({ t: "audio", b64: ev.delta || "" }); return; }
+      if (t === "response.done" && ev.response && ev.response.usage) used = ev.response.usage;
       if (t === "session.created") { if (attempt < 0) nextConfig(); }
       else if (t === "session.updated") {
         if (!live) { live = true; clearTimeout(cfgTimer); toPage({ t: "live", style: attempts[attempt] && attempts[attempt].st }); }
@@ -105,7 +115,10 @@ chrome.runtime.onConnect.addListener((port) => {
       toPage({ t: "stage", text: "连接阿里云" });
       connect(urls, 0);
     } else if (m.t === "audio") {
-      if (live) send({ type: "input_audio_buffer.append", audio: m.b64 });
+      if (live) {
+        send({ type: "input_audio_buffer.append", audio: m.b64 });
+        sentSec += ((m.b64 || "").length * 0.75) / 32000; // 16kHz 16 位单声道
+      }
     } else if (m.t === "stop") {
       finishing = true;
       if (live) { send({ type: "session.finish" }); setTimeout(close, 4000); } else close();
