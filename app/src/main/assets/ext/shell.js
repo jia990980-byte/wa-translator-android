@@ -97,7 +97,7 @@
     "请问您方便用什么方式付款？",
     "好的，我确认一下，稍后回复您。"
   ];
-  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, crm: {}, previewFirst: false, callRecs: [], callsSeen: 0 };
+  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, useLow: true, crm: {}, previewFirst: false, callRecs: [], callsSeen: 0 };
   var S = JSON.parse(JSON.stringify(DEF));
   S.quickReplies = QR_DEFAULT.slice();
   store.get(DEF, function (s) {
@@ -291,10 +291,39 @@
     });
     return ratesP;
   }
-  // 1 元人民币换多少目标货币（自己填了汇率就用自己的）
+  // 近 30 天的历史价（只有电脑版有汇率换算）
+  var low30 = null, lowP = null, lowAt = 0, lowDone = false;
+  function getLow() {
+    if (!DESK) return Promise.resolve(null);
+    if (low30 && Date.now() - lowAt < 3600000) return Promise.resolve(low30);
+    if (lowP) return lowP;
+    lowP = new Promise(function (res) {
+      rt.sendMessage({ type: "rates-low" }, function (r) {
+        lowP = null;
+        lowDone = true;
+        if (r && r.ok) { low30 = r; lowAt = Date.now(); }
+        res(low30);
+      });
+    });
+    return lowP;
+  }
+  // 30 天里「1 外币 = 几元」最低的那天；今天更低就算今天（day 为空）
+  function lowOf(cur) {
+    var l = low30 && low30.low[cur], now = rates && rates.rates[cur];
+    if (!l) return null;
+    return now > l.per ? { per: now, day: "" } : l;
+  }
+  function lowName() { return "近 " + (low30 && low30.days < 25 ? low30.days : 30) + " 天最低"; }
+  function yuanPer(cur, per) { return "1 " + cur + " = " + Number((1 / per).toPrecision(5)) + " 元"; }
+  function ratesReady() {
+    return Promise.all([getRates(), Promise.race([getLow(), new Promise(function (r) { setTimeout(r, 4000); })])]);
+  }
+  // 1 元人民币换多少目标货币（自己填了汇率用自己的；其次按近 30 天最低价；再次按今天的）
   function perCny(cur) {
     if (cur === "CNY") return 1;
     if (S.myRates[cur] > 0) return 1 / S.myRates[cur];
+    var l = S.useLow && lowOf(cur);
+    if (l) return l.per;
     return rates && rates.rates[cur] > 0 ? rates.rates[cur] : 0;
   }
   function convert(cny, cur) { return cny * perCny(cur) * (1 + (S.markup || 0) / 100); }
@@ -306,6 +335,7 @@
   function rateNote(cur) {
     var t = "";
     if (S.myRates[cur] > 0) t = "用你填的汇率：1 " + cur + " = " + S.myRates[cur] + " 元";
+    else if (S.useLow && lowOf(cur)) t = "按" + lowName() + "价：" + yuanPer(cur, lowOf(cur).per);
     else if (rates && rates.unix) { var d = new Date(rates.unix * 1000); t = (d.getMonth() + 1) + " 月 " + d.getDate() + " 日的汇率"; }
     if (S.markup) t += "，上浮 " + S.markup + "%";
     return t;
@@ -344,7 +374,7 @@
     return refreshCinfo(true).then(function (c) {
       var cur = curFor(c.key);
       if (cur === "CNY") return text;
-      return getRates().then(function () { return confirmPrice(text, found, cur); });
+      return ratesReady().then(function () { return confirmPrice(text, found, cur); });
     });
   };
   function confirmPrice(text, found, cur) {
@@ -457,15 +487,31 @@
     r2.append(b, sel);
     card.append(r1, r2);
     var info = note("");
+    var ref = el("div", "wsh-card wsh-rows");
     var own = el("div", "wsh-card"), mine = el("div", "wsh-inline");
-    var unit = el("span", "wsh-inline-t"), rate = input("wsh-input", "按参考汇率", "number");
+    var unit = el("span", "wsh-inline-t"), rate = input("wsh-input", "不填就按上面的算", "number");
     rate.step = "any";
     rate.inputMode = "decimal";
     mine.append(unit, rate, el("span", "wsh-inline-t", "元"));
     own.appendChild(mine);
-    s.body.append(card, info, label("我自己的汇率（可以不填）"), own, note("填银行给你的结汇价，报价换算就按它算。清空就用参考汇率。"));
+    s.body.append(card, info, ref, label("我自己的汇率（可以不填）"), own, note("填银行给你的结汇价，报价换算就按它算。清空就按上面的算。"));
     ratesCredit(s.body);
     var from = "cny";
+    function refRow(title, sub, value) {
+      var r = el("div", "wsh-row"), m = el("span", "wsh-row-m");
+      m.appendChild(el("span", "wsh-row-t", title));
+      if (sub) m.appendChild(el("span", "wsh-row-s", sub));
+      r.append(m, el("span", "wsh-row-v", value));
+      return r;
+    }
+    function drawRef() {
+      var now = rates && rates.rates[cur], l = lowOf(cur), d = l && l.day ? l.day.split("-") : null;
+      ref.textContent = "";
+      ref.append(
+        refRow("今天的参考价", "", now ? yuanPer(cur, now) : "没取到"),
+        refRow(lowName(), l ? (d ? +d[1] + " 月 " + +d[2] + " 日的价" : "就是今天的价") : "", l ? yuanPer(cur, l.per) : (lowDone ? "没取到" : "正在查…")),
+        toggleRow("按最低价换算", "报价会略高一点，更稳妥", S.useLow, function (on) { save("useLow", on); calc(); paintBars(); }));
+    }
     function drawOwn() {
       unit.textContent = "1 " + cur + " =";
       rate.value = S.myRates[cur] > 0 ? S.myRates[cur] : "";
@@ -486,9 +532,12 @@
     }
     a.addEventListener("input", function () { from = "cny"; calc(); });
     b.addEventListener("input", function () { from = "cur"; calc(); });
-    sel.addEventListener("change", function () { cur = sel.value; drawOwn(); calc(); });
+    sel.addEventListener("change", function () { cur = sel.value; drawRef(); drawOwn(); calc(); });
+    drawRef();
     drawOwn();
-    getRates().then(calc);
+    function loaded() { drawRef(); calc(); }
+    getRates().then(loaded);
+    getLow().then(loaded);
   }
 
   // ---------- 填进输入框（不发送） ----------

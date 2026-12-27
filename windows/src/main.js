@@ -80,7 +80,7 @@ async function askBg(msg) {
     bgWin.webContents.send('msg', id, msg);
   });
 }
-ipcMain.handle('msg', (_, msg) => (msg && msg.type === 'rates' ? rates() : askBg(msg)));
+ipcMain.handle('msg', (_, msg) => (msg && msg.type === 'rates' ? rates() : msg && msg.type === 'rates-low' ? ratesLow() : askBg(msg)));
 
 // ---------------- 汇率（报价换算用） ----------------
 async function rates() {
@@ -96,6 +96,60 @@ async function rates() {
     if (old) return { ok: true, rates: old.rates, unix: old.unix };
     return { ok: false, error: '取不到汇率' };
   }
+}
+
+// 近 30 天最低价。上面的来源只给当天的价，历史用公开的 fawazahmed0/currency-api（不用 Key，一天一个文件）。
+// 取过的日子存在 fx.json 里，以后每天只补新的
+const FX_DAYS = 30;
+let fxBusy = null, fxNext = 0;
+const fxFile = () => path.join(app.getPath('userData'), 'fx.json');
+
+async function fxDay(day) {
+  for (const url of [`https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@${day}/v1/currencies/cny.min.json`,
+    `https://${day}.currency-api.pages.dev/v1/currencies/cny.min.json`]) {
+    try {
+      const j = await (await net.fetch(url, { signal: AbortSignal.timeout(8000) })).json();
+      const out = {};
+      for (const [k, v] of Object.entries(j.cny)) if (/^[a-z]{3}$/.test(k) && v > 0) out[k.toUpperCase()] = v;
+      if (out.USD) return out;
+    } catch (e) { /* 换备用地址 */ }
+  }
+  return null;
+}
+
+async function fxHistory() {
+  let hist = {};
+  try { hist = JSON.parse(fs.readFileSync(fxFile(), 'utf8')) || {}; } catch (e) {}
+  const days = Array.from({ length: FX_DAYS }, (_, i) => new Date(Date.now() - i * 86400000).toISOString().slice(0, 10));
+  const missing = days.filter((d) => !hist[d]);
+  if (missing.length && Date.now() > fxNext) {
+    let added = 0;
+    for (let i = 0; i < missing.length; i += 6) {
+      const part = missing.slice(i, i + 6);
+      const got = await Promise.all(part.map(fxDay));
+      got.forEach((r, n) => { if (r) { hist[part[n]] = r; added++; } });
+      if (!got.some(Boolean)) break; // 连不上就先不往下试
+    }
+    // 今天的可能还没发布：取到过东西就一小时后再补，什么都没取到 5 分钟后再试
+    fxNext = Date.now() + (added ? 3600000 : 300000);
+    for (const d of Object.keys(hist)) if (!days.includes(d)) delete hist[d];
+    try { fs.writeFileSync(fxFile(), JSON.stringify(hist)); } catch (e) {}
+  }
+  return days.filter((d) => hist[d]).map((d) => [d, hist[d]]);
+}
+
+// 「1 外币 = 几元」最低，就是 1 元能换到的外币最多（per 最大）
+async function ratesLow() {
+  if (!fxBusy) fxBusy = fxHistory().finally(() => { fxBusy = null; });
+  const list = await fxBusy, byCur = {}, low = {};
+  for (const [day, r] of list) for (const [cur, v] of Object.entries(r)) (byCur[cur] = byCur[cur] || []).push([v, day]);
+  for (const [cur, arr] of Object.entries(byCur)) {
+    const mid = arr.map((x) => x[0]).sort((a, b) => a - b)[arr.length >> 1];
+    // 个别日子明显离谱的数不算
+    const [per, day] = arr.filter((x) => Math.abs(x[0] / mid - 1) < 0.2).reduce((a, b) => (b[0] > a[0] ? b : a));
+    low[cur] = { per, day };
+  }
+  return { ok: list.length > 0, days: list.length, low };
 }
 ipcMain.on('msg-reply', (_, id, r) => { const f = pending.get(id); if (f) { pending.delete(id); f(r); } });
 
@@ -428,6 +482,7 @@ app.whenReady().then(async () => {
   if (SMOKE) return require('./smoke')({ dir: SMOKE, app, store, waWin, bgWin, openSettings, openCalls, openDocs: () => docs.open(), windows: () => ({ setWin, callsWin }), askBg, waErrors });
   buildTray();
   setTimeout(remindDue, 20000);
+  setTimeout(() => { ratesLow().catch(() => {}); }, 15000); // 先把 30 天汇率备好
   setInterval(remindDue, 60000);
   if (!store.get('aliKey', '') || !store.get('aliWorkspace', '')) openSettings();
 });
