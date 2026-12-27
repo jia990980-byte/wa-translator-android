@@ -1,4 +1,4 @@
-// App 外壳。手机：底部四个标签（聊天 / 通话 / 工作台 / 我的）、聊天页顶部的语言和报价币种、输入框上方的翻译条。
+// App 外壳。手机：底部四个标签（聊天 / 通话 / 动态 / 我的）、聊天页顶部的语言和报价币种、输入框上方的翻译条。
 // 电脑（__watDeskShell）：右边一条工具栏和侧面板，翻译条固定在输入框上方。
 // 两边共用：常用语、价格换算、汇率、客户跟进、单证入口。
 // 只读写本机的数据；任何消息都要你自己点发送才会发出去。
@@ -35,6 +35,7 @@
     chat: '<path d="M20.5 11.6c0 4.5-3.8 8.1-8.5 8.1-1.3 0-2.600-.3-3.7-.8L3.6 20.4l1.4-4.1a7.800 7.800 0 0 1-1.500-4.700c0-4.500 3.800-8.100 8.500-8.100s8.500 3.600 8.500 8.100z"/>',
     phone: '<path d="M5.5 3.8h3.3l1.7 4.3-2.2 1.5a11.5 11.5 0 0 0 6.1 6.1l1.500-2.2 4.3 1.7v3.3a1.8 1.8 0 0 1-1.9 1.8C10.500 19.800 4.200 13.500 3.700 5.700a1.800 1.800 0 0 1 1.8-1.9z"/>',
     work: '<rect x="4" y="5" width="16" height="16" rx="3"/><path d="M9 3.500v3M15 3.500v3M8 12h8M8 16h5"/>',
+    status: '<circle cx="12" cy="12" r="3.600"/><path d="M10.500 3.600a8.500 8.500 0 0 0-6.800 6.600M3.700 13.900a8.500 8.500 0 0 0 14.300 4.200M20.300 10.200a8.500 8.500 0 0 0-6.800-6.600"/>',
     me: '<circle cx="12" cy="8" r="3.800"/><path d="M4.500 20.500c1.200-3.800 4.100-5.700 7.500-5.700s6.300 1.900 7.500 5.700"/>',
     newchat: '<path d="M20.5 11.6c0 4.5-3.8 8.1-8.5 8.1-1.3 0-2.600-.3-3.7-.8L3.6 20.4l1.4-4.1a7.800 7.800 0 0 1-1.500-4.700c0-4.500 3.800-8.100 8.500-8.100s8.500 3.600 8.500 8.100z"/><path d="M12 8.200v7M8.500 11.700h7"/>',
     globe: '<circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c2.400 2.400 3.500 5.200 3.500 8.500s-1.100 6.100-3.500 8.500c-2.400-2.400-3.500-5.200-3.500-8.500s1.100-6.100 3.500-8.500z"/>',
@@ -72,6 +73,7 @@
     chat: '<path d="M12 3C7.000 3 3 6.800 3 11.600c0 1.700.5 3.300 1.400 4.600L3 20.800l4.800-1.400c1.300.6 2.700.9 4.200.9 5 0 9-3.900 9-8.700S17 3 12 3zM8 10.300h8a.9.900 0 0 0 0-1.800H8a.9.900 0 0 0 0 1.800zm0 4h5a.9.900 0 0 0 0-1.800H8a.9.900 0 0 0 0 1.800z"/>',
     phone: '<path d="M5.500 3h3.300c.4 0 .7.2.8.5l1.700 4.300c.1.4 0 .8-.3 1L9.300 10.100a11 11 0 0 0 4.600 4.600l1.300-1.700c.2-.3.7-.4 1-.3l4.300 1.700c.3.2.5.5.5.8v3.300a2.500 2.500 0 0 1-2.700 2.500C10.000 20.400 3.600 14 3 5.700A2.500 2.500 0 0 1 5.500 3z"/>',
     work: '<path d="M7 3.500a1 1 0 0 1 2 0V4h6v-.5a1 1 0 0 1 2 0V4a4 4 0 0 1 4 4v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zM8 11a1 1 0 0 0 0 2h8a1 1 0 0 0 0-2zm0 4a1 1 0 0 0 0 2h5a1 1 0 0 0 0-2z"/>',
+    status: '<circle cx="12" cy="12" r="5"/><path d="M10.300 2.600a9.500 9.500 0 0 0-7.600 7.500l2 .3a7.500 7.500 0 0 1 6-5.800zM2.700 13.900a9.500 9.500 0 0 0 16 4.800l-1.400-1.500a7.500 7.500 0 0 1-12.600-3.700zM21.300 10.100a9.500 9.500 0 0 0-7.600-7.500l-.4 2a7.500 7.500 0 0 1 6 5.800z"/>',
     me: '<circle cx="12" cy="7.800" r="4.600"/><path d="M12 14c-4.200 0-7.400 2.300-8.600 6.300-.2.600.3 1.200.9 1.200h15.400c.6 0 1.100-.6.9-1.200C19.400 16.300 16.200 14 12 14z"/>'
   };
   function solid(name, size) {
@@ -95,7 +97,7 @@
     "请问您方便用什么方式付款？",
     "好的，我确认一下，稍后回复您。"
   ];
-  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, crm: {}, previewFirst: false };
+  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, crm: {}, previewFirst: false, callRecs: [], callsSeen: 0 };
   var S = JSON.parse(JSON.stringify(DEF));
   S.quickReplies = QR_DEFAULT.slice();
   store.get(DEF, function (s) {
@@ -104,6 +106,8 @@
     if (!S.crm) S.crm = {};
     if (!S.custCur) S.custCur = {};
     if (!S.myRates) S.myRates = {};
+    if (!S.callRecs) S.callRecs = [];
+    if (!S.callsSeen) save("callsSeen", Date.now()); // 以前的未接不算红点
     paintBars();
   });
   function save(k, v) { S[k] = v; var o = {}; o[k] = v; store.set(o); }
@@ -335,7 +339,7 @@
   }
   // 发送前：有人民币价格就先让你确认换算结果。返回要翻译的文字；null = 取消
   window.__watPrice = function (text) {
-    var found = S.priceConvert ? findPrices(text) : [];
+    var found = DESK && S.priceConvert ? findPrices(text) : [];
     if (!found.length) return Promise.resolve(text);
     return refreshCinfo(true).then(function (c) {
       var cur = curFor(c.key);
@@ -600,17 +604,13 @@
         line.appendChild(btn("wsh-step" + (i === cur ? " on" : i < cur && c.stage !== "已流失" ? " done" : ""), x, function () { set({ stage: x }); }));
       });
       st.append(sh, line);
-      if (saved) st.appendChild(btn("wsh-textbtn wsh-right", "不是精准客户，移出工作台", function () {
+      if (saved) st.appendChild(btn("wsh-textbtn wsh-right", DESK ? "不是精准客户，移出工作台" : "不是精准客户，删掉记录", function () {
         var m2 = Object.assign({}, S.crm);
         delete m2[k];
         save("crm", m2);
         s.close();
       }));
       body.appendChild(st);
-      if (!DESK && $("#main") && k === crmKey(cinfo) && !cinfo.isGroup) {
-        body.appendChild(rows([{ icon: "coin", title: "报价币种", value: curName(curFor(cinfo.key)), fn: function () { sheetCur(false, draw); } }]));
-      }
-
       when = el("div", "wsh-card");
       when.appendChild(el("div", "wsh-card-t", "下次联系" + (c.next ? "：" + dueText(c.next) : "")));
       var nx = el("div", "wsh-chips");
@@ -693,51 +693,6 @@
   }
 
   // ---------- 新建聊天（整页） ----------
-  function renderNew(root) {
-    pageHead(root, "新建聊天", null, function () { go("chats"); });
-    var q = input("wsh-input wsh-search", "搜索姓名或号码");
-    var card = el("div", "wsh-card wsh-rows"), list = el("div", "wsh-card wsh-rows");
-    root.append(q, card, list);
-    function open(d) {
-      toast("正在打开…");
-      location.href = "https://web.whatsapp.com/send?phone=" + d;
-    }
-    function draw() {
-      var kw = q.value.trim().toLowerCase(), digits = kw.replace(/[^\d]/g, "").replace(/^00/, "");
-      var isNum = digits.length >= 8 && /^[+\d\s()-]+$/.test(kw);
-      card.textContent = "";
-      var r = btn("wsh-row", "", function () {
-        if (isNum) return open(digits);
-        q.focus();
-        toast("在上面输入带国家区号的号码，例如尼日利亚 234 开头");
-      });
-      var m = el("span", "wsh-row-m");
-      m.append(el("span", "wsh-row-t", isNum ? "给 +" + digits + " 发消息" : "添加联系人"), el("span", "wsh-row-s", "不用存名字，直接给号码发消息"));
-      var av = el("span", "wsh-ava wsh-green");
-      av.appendChild(icon("addme", 20));
-      r.append(av, m);
-      card.appendChild(r);
-      list.textContent = "";
-      var hit = chatList.filter(function (c) { return !kw || (c.title + " " + c.pn).toLowerCase().indexOf(kw) >= 0 || (digits && c.pn.indexOf(digits) >= 0); }).slice(0, 80);
-      list.hidden = !hit.length;
-      hit.forEach(function (c) {
-        var t = watLocalTime(watTzCode(c.pn));
-        var row = btn("wsh-row", "", function () {
-          go("chats");
-          if (!(window.__watOpenChat && window.__watOpenChat("", c.title))) open(c.pn);
-        });
-        var mm = el("span", "wsh-row-m");
-        mm.append(el("span", "wsh-row-t", c.title), el("span", "wsh-row-s", "+" + c.pn + (t ? "，" + t.country : "")));
-        row.append(el("span", "wsh-ava", initial(c.title)), mm);
-        list.appendChild(row);
-      });
-    }
-    q.addEventListener("input", draw);
-    window.postMessage({ __wat: "chats-req", reqId: Date.now() }, "*");
-    draw();
-    setTimeout(draw, 700);
-  }
-
   // ---------- 左侧栏里 WhatsApp 自己的功能（搬到「我的」里） ----------
   function railButtons() {
     var out = [], rail = $('[data-wat-pane="rail"]');
@@ -755,7 +710,8 @@
   }
 
   // ---------- 底部标签和页面 ----------
-  var TABS = [["chats", "聊天", "chat"], ["calls", "通话", "phone"], ["work", "工作台", "work"], ["me", "我的", "me"]];
+  var TABS = [["chats", "聊天", "chat"], ["calls", "通话", "phone"], ["status", "动态", "status"], ["me", "我的", "me"]];
+  var STATUS_RE = /^(动态|状态|Status|Updates)$/i, statusTapAt = 0, onStatus = false;
   var page = "chats", sub = "", pageEl = null, tabs = null;
   function ensureTabs() {
     if (tabs && tabs.isConnected) return;
@@ -771,9 +727,10 @@
   }
   function syncTabs() {
     if (!tabs) return;
-    var badge = { chats: unreadCount(), work: dueCount() };
+    var badge = { chats: unreadCount(), calls: missedCount() };
+    var cur = page === "chats" && onStatus ? "status" : page;
     Array.prototype.forEach.call(tabs.children, function (b) {
-      var on = b.dataset.p === page;
+      var on = b.dataset.p === cur;
       b.classList.toggle("on", on);
       if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
       var i = b.querySelector(".wsh-badge"), n = badge[b.dataset.p] || 0;
@@ -789,13 +746,40 @@
     var m = b && (b.btn.textContent || "").match(/\d+/);
     return m ? +m[0] : 0;
   }
+  // 当前是不是 WhatsApp 的动态页（看页面上方的标题）
+  function isStatusPane(box) {
+    var list = box.querySelectorAll("h1, h2, span, div");
+    for (var i = 0; i < list.length && i < 300; i++) {
+      var e = list[i];
+      if (!e.childElementCount && STATUS_RE.test((e.textContent || "").trim()) && e.getBoundingClientRect().top < 130) return true;
+    }
+    return false;
+  }
+  function watchStatus(wa) {
+    var on = (!!wa && isStatusPane(wa.box)) || (page === "chats" && Date.now() - statusTapAt < 1500);
+    if (on !== onStatus) { onStatus = on; syncTabs(); }
+  }
+  function openStatus() {
+    page = "chats";
+    sub = "";
+    closePage();
+    if (!onStatus) {
+      if (html.classList.contains("wat-layer-open")) clickRail(/^(对话|Chats)$/i);
+      if (clickRail(STATUS_RE)) { onStatus = true; statusTapAt = Date.now(); }
+      else toast("没找到动态页，稍等一下再点", true);
+    }
+    syncTabs();
+  }
   function go(p, s) {
+    if (p === "status") return openStatus();
+    var fromStatus = p === "chats" && onStatus;
+    if (p === "chats") { onStatus = false; statusTapAt = 0; }
     var same = p === page && (s || "") === sub;
     page = p;
     sub = s || "";
     if (p === "chats") {
       closePage();
-      if (!DESK && html.classList.contains("wat-layer-open")) clickRail(/^(对话|Chats)$/i);
+      if (!DESK && (fromStatus || html.classList.contains("wat-layer-open"))) clickRail(/^(对话|Chats)$/i);
     } else if (!same || !pageEl) renderPage();
     syncTabs();
     if (DESK) { syncRail(); layoutDesk(); }
@@ -803,9 +787,9 @@
   function closePage() {
     if (pageEl) pageEl.remove();
     pageEl = null;
-    html.classList.remove("wsh-page-open", "wsh-page-new");
+    html.classList.remove("wsh-page-open");
   }
-  var SUBS = { tr: renderTr, biz: renderBiz, gen: renderGeneral };
+  var SUBS = { tr: renderTr, gen: renderGeneral };
   function renderPage() {
     if (page === "chats") return closePage();
     if (!pageEl) {
@@ -814,12 +798,11 @@
       document.body.appendChild(pageEl);
     }
     html.classList.add("wsh-page-open");
-    html.classList.toggle("wsh-page-new", page === "new");
     var key = page + "/" + sub;
     var scroll = pageEl.dataset.key === key ? pageEl.scrollTop : 0;
     pageEl.dataset.key = key;
     pageEl.textContent = "";
-    ({ calls: renderCalls, work: renderWork, new: renderNew, me: SUBS[sub] || renderMe })[page](pageEl);
+    ({ calls: renderCalls, work: renderWork, me: SUBS[sub] || renderMe })[page](pageEl);
     pageEl.scrollTop = scroll;
   }
   function pageHead(root, title, action, back) {
@@ -848,60 +831,167 @@
     if (diff < 7) return "星期" + "日一二三四五六".charAt(d.getDay());
     return (d.getFullYear() === new Date().getFullYear() ? "" : d.getFullYear() + " 年 ") + (d.getMonth() + 1) + " 月 " + d.getDate() + " 日";
   }
+  // ---------- 通话记录：WhatsApp 里谁打来的、打给了谁 ----------
+  // WhatsApp 把每通电话记成聊天里的一条 call_log 消息：从内存和本机数据库里找出来，存一份在手机上
+  var callScan = { mem: 0, db: 0 }, dbBusy = null, dbAt = 0;
+  function idText(x) { return x ? String(x._serialized || x) : ""; }
+  function parseCall(m) {
+    if (!m || m.type !== "call_log" || !m.id || !m.t) return null;
+    var id = typeof m.id === "string" ? m.id : idText(m.id), parts = id.split("_");
+    var out = m.id.fromMe !== undefined ? !!m.id.fromMe : parts[0] === "true";
+    var chat = m.id.remote ? idText(m.id.remote) : parts[1] || "";
+    var sub = String(m.subtype || "").toLowerCase(), oc = m.callOutcome !== undefined ? m.callOutcome : m.callLogOutcome;
+    var name = String(oc === undefined || oc === null ? "" : oc).toLowerCase();
+    var failed = /miss/.test(sub) || /miss|silenced/.test(name) || oc === 1 || oc === 6 || oc === 7;
+    var rejected = /reject|declin/.test(sub + name) || oc === 3;
+    return { id: id, chat: chat, t: m.t * 1000, out: out, video: !!(m.isVideoCall || m.isVideo) || /video/.test(sub),
+      missed: failed, rejected: rejected, sec: Number(m.callDuration || m.duration || m.durationSecs) || 0 };
+  }
+  function chatName(id) {
+    try {
+      var c = window.require("WAWebChatCollection").ChatCollection.get(id);
+      var n = c && (c.formattedTitle || c.name || (c.contact && (c.contact.name || c.contact.pushname)));
+      if (n) return n;
+    } catch (e) {}
+    try {
+      var p = window.require("WAWebContactCollection").ContactCollection.get(id);
+      if (p && (p.name || p.pushname || p.formattedName)) return p.name || p.pushname || p.formattedName;
+    } catch (e) {}
+    return /@c\.us$/.test(id) ? "+" + id.split("@")[0] : "";
+  }
+  function memoryCalls() {
+    var out = [], seen = function (list) { for (var i = 0; i < list.length; i++) if (list[i] && list[i].type === "call_log") out.push(list[i]); };
+    try { seen(window.require("WAWebMsgCollection").MsgCollection.getModelsArray()); } catch (e) {}
+    try { seen(window.require("WAWebCollections").Msg.getModelsArray()); } catch (e) {}
+    try {
+      window.require("WAWebChatCollection").ChatCollection.getModelsArray().forEach(function (c) {
+        if (c.msgs && c.msgs.getModelsArray) seen(c.msgs.getModelsArray());
+      });
+    } catch (e) {}
+    return out;
+  }
+  // 本机数据库（WhatsApp 网页版自己存的消息）。只读；最多找 5 秒
+  function dbCalls() {
+    if (dbBusy) return dbBusy;
+    if (!window.indexedDB || !indexedDB.databases || Date.now() - dbAt < 60000) return Promise.resolve([]);
+    dbAt = Date.now();
+    dbBusy = new Promise(function (res) {
+      var out = [], done = function () { dbBusy = null; res(out); };
+      indexedDB.databases().then(function (dbs) {
+        if (!dbs.some(function (d) { return d.name === "model-storage"; })) return done();
+        var q = indexedDB.open("model-storage");
+        q.onupgradeneeded = function () { q.transaction.abort(); }; // 绝不新建或改动 WhatsApp 的数据库
+        q.onerror = done;
+        q.onsuccess = function () {
+          var db = q.result, finish = function () { db.close(); done(); };
+          db.onversionchange = function () { db.close(); };
+          try {
+            var end = Date.now() + 5000, cur = db.transaction("message", "readonly").objectStore("message").openCursor();
+            cur.onerror = finish;
+            cur.onsuccess = function () {
+              var c = cur.result;
+              if (!c || Date.now() > end) return finish();
+              if (c.value && c.value.type === "call_log") out.push(c.value);
+              c.continue();
+            };
+          } catch (e) { finish(); }
+        };
+      }).catch(done);
+    });
+    return dbBusy;
+  }
+  function mergeCalls(msgs) {
+    var by = {}, changed = false;
+    S.callRecs.forEach(function (r) { by[r.id] = r; });
+    msgs.forEach(function (m) {
+      var r = parseCall(m);
+      if (!r) return;
+      var old = by[r.id];
+      r.name = chatName(r.chat) || (old && old.name) || "";
+      if (old) { r.video = r.video || old.video; r.sec = r.sec || old.sec; } // 两处来源哪边记得全就用哪边
+      if (!old || JSON.stringify(old) !== JSON.stringify(r)) { by[r.id] = r; changed = true; }
+    });
+    if (changed) {
+      save("callRecs", Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return b.t - a.t; }).slice(0, 200));
+    }
+    return changed;
+  }
+  function scanCalls() {
+    var m = memoryCalls();
+    callScan.mem = m.length;
+    return mergeCalls(m);
+  }
+  function missedCount() {
+    return S.callRecs.filter(function (r) { return r.missed && !r.out && r.t > S.callsSeen; }).length;
+  }
+  function markSeen() {
+    save("callsSeen", Math.max(Date.now(), S.callRecs.length ? S.callRecs[0].t : 0));
+    syncTabs();
+  }
+  function duration(sec) { return (sec >= 60 ? Math.floor(sec / 60) + " 分 " : "") + (sec % 60) + " 秒"; }
+  function openCallChat(r) {
+    go("chats");
+    if (!(window.__watOpenChat && window.__watOpenChat(r.chat, r.name))) toast("在列表里没找到这个聊天", true);
+  }
+  // WhatsApp 的记录和我们的同传记录合在一起，时间挨着、同一个人的算同一通
+  function callList(logs) {
+    var list = S.callRecs.map(function (r) { return Object.assign({}, r); });
+    (logs || []).forEach(function (rec) {
+      var hit = list.find(function (r) { return !r.log && Math.abs(r.t - rec.start) < 180000 && (!rec.name || !r.name || r.name === rec.name); });
+      if (hit) hit.log = rec;
+      else list.push({ t: rec.start, name: rec.name || (rec.pn ? "+" + rec.pn : ""), sec: Math.max(0, Math.round(((rec.end || rec.start) - rec.start) / 1000)), log: rec });
+    });
+    return list.sort(function (a, b) { return b.t - a.t; }).slice(0, 100);
+  }
   function renderCalls(root) {
     pageHead(root, "通话");
-    if (railButtons().some(function (x) { return /^(通话|Calls)$/i.test(x.label); })) {
-      root.appendChild(rows([{ icon: "phone", color: "#1b66f5", title: "WhatsApp 通话记录和拨号", fn: function () { go("chats"); clickRail(/^(通话|Calls)$/i); } }]));
-    }
-    var box = el("div", "wsh-list");
-    root.appendChild(box);
-    store.get({ callLogs: [] }, function (s) {
-      var logs = s.callLogs || [];
+    var box = el("div", "wsh-list"), foot = el("div");
+    root.append(box, foot);
+    var logs = [], seen = S.callsSeen;
+    function draw() {
+      if (!box.isConnected) return;
+      var list = callList(logs), card = null, day = "";
       box.textContent = "";
-      if (!logs.length) {
+      if (!list.length) {
         var e = el("div", "wsh-empty");
-        e.append(el("b", "", "还没有同传通话记录"), el("p", "", "打电话时选「语音同传」，挂断后这里会有双语字幕和总结。"));
+        e.append(el("b", "", "还没有通话记录"), el("p", "", "WhatsApp 的来电和去电会显示在这里。"),
+          el("p", "wsh-scan", "已查找：打开过的消息里 " + callScan.mem + " 条，本机数据库 " + callScan.db + " 条"));
         box.appendChild(e);
         return;
       }
-      var card = null, day = "";
-      logs.slice(0, 100).forEach(function (rec) {
-        var d = new Date(rec.start), sec = Math.max(0, Math.round(((rec.end || rec.start) - rec.start) / 1000)), dn = dayName(rec.start);
+      list.forEach(function (r) {
+        var d = new Date(r.t), dn = dayName(r.t);
         if (dn !== day) {
           day = dn;
           box.appendChild(label(dn));
           card = el("div", "wsh-card wsh-rows");
           box.appendChild(card);
         }
-        var r = btn("wsh-row", "", function () { N.openCalls(); });
+        var bad = !r.out && (r.missed || r.rejected);
+        var kind = r.out === undefined ? "语音同传" : r.out ? (r.missed || r.rejected ? "打出，未接通" : "打出") : r.missed ? "未接来电" : r.rejected ? "已拒接" : "来电";
+        var row = btn("wsh-row wsh-callrow" + (bad ? " bad" : "") + (bad && r.t > seen ? " new" : ""), "", function () {
+          if (r.log) N.openCalls(); else openCallChat(r);
+        });
         var m = el("span", "wsh-row-m");
-        m.appendChild(el("span", "wsh-row-t", rec.name || (rec.pn ? "+" + rec.pn : "客户")));
-        m.appendChild(el("span", "wsh-row-s", ["同传", (sec >= 60 ? Math.floor(sec / 60) + " 分 " : "") + (sec % 60) + " 秒", rec.country].filter(Boolean).join("，")));
-        r.append(el("span", "wsh-ava", initial(rec.name)), m, el("span", "wsh-row-v", pad(d.getHours()) + ":" + pad(d.getMinutes())), icon("phone", 18));
-        card.appendChild(r);
+        m.appendChild(el("span", "wsh-row-t", r.name || "陌生号码"));
+        m.appendChild(el("span", "wsh-row-s", [kind, r.out === undefined ? "" : r.video ? "视频" : "语音", r.sec ? duration(r.sec) : "", r.log && r.out !== undefined ? "有同传字幕" : ""].filter(Boolean).join("，")));
+        row.append(el("span", "wsh-ava", initial(r.name)), m, el("span", "wsh-row-v", pad(d.getHours()) + ":" + pad(d.getMinutes())), icon("chev", 16));
+        card.appendChild(row);
       });
-    });
+    }
+    if (railButtons().some(function (x) { return /^(通话|Calls)$/i.test(x.label); })) {
+      foot.appendChild(rows([{ icon: "phone", color: "#1b66f5", title: "WhatsApp 通话页", sub: "拨号、查看更多记录", fn: function () { go("chats"); clickRail(/^(通话|Calls)$/i); } }]));
+    }
+    scanCalls();
+    draw();
+    store.get({ callLogs: [] }, function (s) { logs = s.callLogs || []; draw(); });
+    dbCalls().then(function (msgs) { if (msgs.length) callScan.db = msgs.length; mergeCalls(msgs); draw(); if (box.isConnected) markSeen(); });
+    markSeen();
   }
 
-  var workFilter = "", toolsOpen = true;
+  var workFilter = "";
   function renderWork(root) {
     pageHead(root, "工作台", { text: "添加客户", fn: sheetPick });
-    var fold = btn("wsh-fold" + (toolsOpen ? " on" : ""), "", function () { toolsOpen = !toolsOpen; renderPage(); });
-    fold.append(el("span", "", "小工具"), icon("down", 14));
-    fold.setAttribute("aria-expanded", String(toolsOpen));
-    if (!DESK) root.appendChild(fold); // 电脑上这两个工具在右边工具栏里
-    if (!DESK && toolsOpen) {
-      var tools = el("div", "wsh-card wsh-tools");
-      [["fx", "汇率换算", "报价换币种", sheetFx], ["doc", "外贸单证", "PI、报价单", openDocs]].forEach(function (t) {
-        var b = btn("wsh-tool " + t[0], "", t[3]);
-        var m = el("span", "wsh-row-m");
-        m.append(el("span", "wsh-row-t", t[1]), el("span", "wsh-row-s", t[2]));
-        b.append(icon(t[0], 20), m);
-        tools.appendChild(b);
-      });
-      root.appendChild(tools);
-    }
-
     var all = customers();
     if (!all.length) {
       var e = el("div", "wsh-empty");
@@ -973,11 +1063,10 @@
     root.appendChild(label("聊天与翻译"));
     root.appendChild(rows([
       { icon: "globe", title: "翻译", value: short(set.incomingLang || "zh-CN") + "，" + engineName(), fn: function () { go("me", "tr"); } },
-      { icon: "phone", title: "通话", value: "语音同传", fn: function () { N.openSettings(); } },
-      { icon: "bag", title: "生意工具", value: "常用语、单证", fn: function () { go("me", "biz"); } }
+      { icon: "phone", title: "通话", value: "语音同传", fn: function () { N.openSettings(); } }
     ]));
 
-    var wa = railButtons().filter(function (x) { return !/^(对话|Chats)$/i.test(x.label); });
+    var wa = railButtons().filter(function (x) { return !/^(对话|Chats|通话|Calls|动态|状态|Status|Updates)$/i.test(x.label); }); // 这几个在底部标签里
     if (wa.length) {
       root.appendChild(label("WhatsApp"));
       root.appendChild(rows(wa.map(function (x) {
@@ -989,16 +1078,6 @@
     root.appendChild(label("其他"));
     root.appendChild(rows([{ icon: "gear", title: "通用", value: "提醒、后台、更新", fn: function () { go("me", "gen"); } }]));
     root.appendChild(el("div", "wsh-ver", "WA翻译助手，版本 " + N.version()));
-  }
-
-  function renderBiz(root) {
-    pageHead(root, "生意工具", null, function () { go("me"); });
-    var docs = N.docsUrl ? N.docsUrl() : "";
-    root.appendChild(rows([
-      { icon: "lines", title: "常用语管理", sub: "添加、删除聊天常用语", value: S.quickReplies.length + " 条", fn: function () { sheetQuick(true); } },
-      { icon: "doc", title: "外贸单证", sub: docs ? "打开你的单证后台" : "第一次打开时填后台网址", fn: openDocs },
-      { icon: "fx", title: "汇率换算", sub: "人民币和客户货币互换", value: S.quoteCur, fn: sheetFx }
-    ]));
   }
 
   function renderGeneral(root) {
@@ -1050,16 +1129,18 @@
       })),
       setRow("plane", DESK ? "回车直接发出" : "点发送直接发出", DESK ? "关掉后回车先显示译文，再按一次才发出" : "关掉后先看译文再发；长按发送键也能先看",
         sw(DESK ? "回车直接发出" : "点发送直接发出", !S.previewFirst, function (v) { save("previewFirst", !v); put("previewFirst", !v); })),
-      setRow("cash", "报价自动换成客户货币", "发送时把人民币价格换算好，发前让你确认", sw("报价自动换成客户货币", S.priceConvert, function (v) { save("priceConvert", v); })),
-      setRow("trend", "报价上浮", "换算后再加价，客户只看到最终价格",
-        valueSelect(String(S.markup || 0), [["0", "不上浮"], ["3", "3%"], ["5", "5%"], ["10", "10%"]], function (v) { save("markup", +v); })),
-      setRow("cash", "默认报价货币", "每个客户还可以在聊天顶部单独改", el("span", "wsh-row-v", curName(S.quoteCur)), function () { sheetCur(true); }),
       setRow("bolt", "自动翻译收到的消息", "关掉后要手动点翻译", sw("自动翻译收到的消息", set.autoTranslate !== false, function (v) { put("autoTranslate", v); })),
       setRow("plane", "新聊天默认翻译成", "自动 = 按客户号码选；印度、中东客户说英语可以选英语",
         valueSelect(set.outgoingLang || "auto", [["auto", "自动"]].concat(langs), function (v) { put("outgoingLang", v); })),
       setRow("bubble", "接收语言", "收到的消息翻成这个语言给你看",
         valueSelect(set.incomingLang || "zh-CN", langs, function (v) { put("incomingLang", v); })),
       setRow("engine", "翻译引擎", "数字和价格检查也在里面", el("span", "wsh-row-v", engineName()), function () { N.openSettings(); })
+    );
+    if (DESK) card.append(
+      setRow("cash", "报价自动换成客户货币", "发送时把人民币价格换算好，发前让你确认", sw("报价自动换成客户货币", S.priceConvert, function (v) { save("priceConvert", v); })),
+      setRow("trend", "报价上浮", "换算后再加价，客户只看到最终价格",
+        valueSelect(String(S.markup || 0), [["0", "不上浮"], ["3", "3%"], ["5", "5%"], ["10", "10%"]], function (v) { save("markup", +v); })),
+      setRow("cash", "默认报价货币", "每个客户还可以在聊天顶部单独改", el("span", "wsh-row-v", curName(S.quoteCur)), function () { sheetCur(true); })
     );
     root.appendChild(card);
     root.appendChild(label("译文展示颜色"));
@@ -1155,7 +1236,7 @@
       stageChip = btn("wsh-cb wsh-cb-stage", "", openStage);
     }
     var tools = el("span", "wsh-comp-tools");
-    [["bolt", "快捷回复", "q", function () { sheetQuick(false); }], ["doc", "单证", "d", openDocs]].forEach(function (t) {
+    [["bolt", "快捷回复", "q", function () { sheetQuick(false); }], ["doc", "单证", "d", openDocs]].filter(function (t) { return DESK || t[2] !== "d"; }).forEach(function (t) {
       var b = btn("wsh-comp-tool " + t[2], "", t[3]);
       b.append(icon(t[0], 18), el("span", "", t[1]));
       b.title = t[1];
@@ -1195,7 +1276,7 @@
       compSwitch.setAttribute("aria-checked", String(on));
     }
     var box = a && a.getInput(), text = box ? box.innerText || "" : "";
-    var found = S.priceConvert && !cinfo.isGroup ? findPrices(text) : [];
+    var found = DESK && S.priceConvert && !cinfo.isGroup ? findPrices(text) : [];
     var cur = curFor(cinfo.key), t = "";
     if (found.length && cur !== "CNY") {
       if (perCny(cur)) t = found.slice(0, 3).map(function (p) { return p.raw + " ≈ " + cur + " " + money(convert(p.cny, cur)); }).join("，") + "（发送时确认换算）";
@@ -1244,16 +1325,6 @@
       if (bg && bg !== "rgba(0, 0, 0, 0)" && bg !== "transparent" && n.getBoundingClientRect().width > 200) break;
     }
     n.setAttribute("data-wsh-search", "1");
-  }
-  var plusEl = null;
-  function plus(show) {
-    if (!plusEl || !plusEl.isConnected) {
-      plusEl = btn("wsh-plus", "", function () { go("new"); });
-      plusEl.appendChild(icon("newchat", 24));
-      plusEl.setAttribute("aria-label", "新聊天");
-      document.body.appendChild(plusEl);
-    }
-    plusEl.hidden = !show;
   }
   function rowTags() {
     document.querySelectorAll("#side .wat-row-meta[data-pn]").forEach(function (m) {
@@ -1405,8 +1476,72 @@
     }
   }
 
+  // ---------- 来电卡片 / 通话界面 ----------
+  // WhatsApp 的来电卡片浮在页面最底下，会被我们的底部导航和蓝色加号压住，接听按钮露不出来 → 这时先收起我们的东西
+  var CALL_WORD = /接听|接聽|拒接|挂断|掛斷|结束通话|結束通話|拒绝(来电|通话)|(accept|answer|decline|reject) (voice |video )?call|end call|hang up|leave call/i;
+  var CALL_ONLY = /^(接受|拒绝|忽略|accept|answer|decline|reject|ignore)$/i;
+  var CALL_ICON = '[data-icon*="call-end"], [data-icon*="end-call"], [data-icon*="accept-call"], [data-icon*="call-accept"], [data-icon*="decline"]';
+  function ours(n) { var o = n.closest('[class*="wsh-"], [class*="wat-"]'); return !!o && o !== html && o !== document.body; }
+  // 接听 / 挂断这类按钮在不在页面上；返回它离屏幕底部近不近
+  function callButtons() {
+    var list = document.querySelectorAll('button, [role="button"]'), found = null;
+    var pane = document.getElementById("pane-side"), main = document.getElementById("main");
+    for (var i = 0; i < list.length; i++) {
+      var b = list[i], lab = (b.getAttribute("aria-label") || b.getAttribute("title") || "").trim(), txt = (b.textContent || "").trim();
+      var t = lab || (txt.length <= 8 ? txt : ""); // 按钮里的长文字（比如通话记录那一行）不算
+      // 「接受」「忽略」这种词聊天里也有（陌生人提示条），只认聊天和列表以外的
+      var word = t.length <= 24 && (CALL_WORD.test(t) || (CALL_ONLY.test(t) && !(main && main.contains(b)) && !(pane && pane.contains(b))));
+      if (!word && !b.querySelector(CALL_ICON)) continue;
+      var r = b.getBoundingClientRect();
+      if (r.width < 5 || r.height < 5 || ours(b)) continue;
+      found = found || { low: false };
+      if (r.bottom > window.innerHeight * 0.6) found.low = true;
+    }
+    return found;
+  }
+  // 按钮文字认不出来时的兜底：屏幕底部浮着一张带两个以上按钮、不属于聊天列表和聊天内容的卡片
+  function isCard(n, side) {
+    var W = window.innerWidth, H = window.innerHeight;
+    for (var p = n; p && p !== document.body && !p.contains(side); p = p.parentElement) {
+      var r = p.getBoundingClientRect();
+      if (r.height > H * 0.75) return false;
+      if (r.height < 90 || r.width < W * 0.6 || r.bottom < H * 0.6) continue;
+      if (/^(transparent|rgba\(.*, 0\))$/.test(getComputedStyle(p).backgroundColor)) continue;
+      var btns = [].filter.call(p.querySelectorAll('button, [role="button"]'), function (b) { return b.getBoundingClientRect().width > 4; });
+      if (btns.length < 2) continue;
+      for (var q = p; q && q !== document.body && !q.contains(side); q = q.parentElement) {
+        if (/fixed|absolute/.test(getComputedStyle(q).position)) return true;
+      }
+    }
+    return false;
+  }
+  function callCard(wa) {
+    var side = document.getElementById("side");
+    if (!side || !document.elementsFromPoint) return false;
+    var W = window.innerWidth, H = window.innerHeight;
+    var base = [document.getElementById("pane-side"), document.getElementById("main"), $('[data-wat-pane="rail"]'), wa && wa.box];
+    var inBase = function (n) { return base.some(function (b) { return b && b.contains(n); }); };
+    var pts = [[0.2, H - 24], [0.5, H - 24], [0.8, H - 24], [0.3, H - 100], [0.7, H - 100]];
+    for (var i = 0; i < pts.length; i++) {
+      var list = document.elementsFromPoint(W * pts[i][0], pts[i][1]);
+      for (var j = 0; j < list.length; j++) {
+        var n = list[j];
+        if (ours(n)) continue;
+        if (n === html || n === document.body || n.contains(side) || inBase(n)) break;
+        if (isCard(n, side)) return true;
+      }
+    }
+    return false;
+  }
+  function watchCall(loggedIn, wa) {
+    var btns = loggedIn ? callButtons() : null;
+    var card = loggedIn && (callCard(wa) || !!(btns && btns.low));
+    html.classList.toggle("wsh-call", !!btns || card);
+    html.classList.toggle("wsh-call-low", card);
+  }
+
   // ---------- 定时对齐界面 ----------
-  var maxH = window.innerHeight, lastW = window.innerWidth, ticks = 0;
+  var maxH = window.innerHeight, lastW = window.innerWidth, ticks = 0, callTicks = 0;
   function tick() {
     if (DESK) return deskTick();
     if (!document.body) return;
@@ -1417,20 +1552,22 @@
     var viewer = html.classList.contains("wat-viewer-open");
     var kb = maxH - window.innerHeight > 150;
     if (chat && page !== "chats") { page = "chats"; sub = ""; closePage(); }
-    if (!pageEl) html.classList.remove("wsh-page-open", "wsh-page-new");
+    if (!pageEl) html.classList.remove("wsh-page-open");
     if (!loggedIn && page !== "chats") { page = "chats"; closePage(); }
     var wa = loggedIn && !chat && !viewer && page === "chats" ? waPage() : null;
     if (wa && window.__watReflow && !wa.box.closest('[data-wat-pane="layer2"]')) window.__watReflow(wa.box);
-    var showTabs = loggedIn && !chat && !viewer && !kb && page !== "new" && !(wa && pageHasBack());
+    var showTabs = loggedIn && !chat && !viewer && !kb && !(wa && pageHasBack());
     if (wa && showTabs) roomForTabs(wa.hit);
+    watchCall(loggedIn, wa);
+    watchStatus(wa);
+    if (loggedIn && ++callTicks % 50 === 10 && scanCalls()) syncTabs(); // 每 15 秒记一次新的通话
     if (loggedIn) ensureTabs();
     html.classList.toggle("wsh-tabs-on", showTabs);
     if (loggedIn) {
       brand();
       searchBox();
-      plus(showTabs && page === "chats" && !wa && !html.classList.contains("wat-layer-open") && !popupOpen());
       if (++ticks % 4 === 0) { syncTabs(); rowTags(); }
-    } else if (plusEl) plusEl.hidden = true;
+    }
     chatBar(chat && !viewer);
     composeBar(chat && !viewer);
   }
