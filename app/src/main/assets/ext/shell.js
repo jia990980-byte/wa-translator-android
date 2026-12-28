@@ -318,10 +318,16 @@
   function ratesReady() {
     return Promise.all([getRates(), Promise.race([getLow(), new Promise(function (r) { setTimeout(r, 4000); })])]);
   }
+  // 自己填的汇率离市场价太远（差四成以上），多半是把金额填进了汇率框：不用它，免得报错价
+  function oddRate(cur) {
+    var v = S.myRates[cur], now = rates && rates.rates[cur];
+    return v > 0 && now > 0 && (v * now > 1.4 || v * now < 0.6);
+  }
+  function ownRate(cur) { return S.myRates[cur] > 0 && !oddRate(cur) ? S.myRates[cur] : 0; }
   // 1 元人民币换多少目标货币（自己填了汇率用自己的；其次按近 30 天最低价；再次按今天的）
   function perCny(cur) {
     if (cur === "CNY") return 1;
-    if (S.myRates[cur] > 0) return 1 / S.myRates[cur];
+    if (ownRate(cur)) return 1 / ownRate(cur);
     var l = S.useLow && lowOf(cur);
     if (l) return l.per;
     return rates && rates.rates[cur] > 0 ? rates.rates[cur] : 0;
@@ -334,9 +340,10 @@
   }
   function rateNote(cur) {
     var t = "";
-    if (S.myRates[cur] > 0) t = "用你填的汇率：1 " + cur + " = " + S.myRates[cur] + " 元";
+    if (ownRate(cur)) t = "用你填的汇率：1 " + cur + " = " + S.myRates[cur] + " 元";
     else if (S.useLow && lowOf(cur)) t = "按" + lowName() + "价：" + yuanPer(cur, lowOf(cur).per);
     else if (rates && rates.unix) { var d = new Date(rates.unix * 1000); t = (d.getMonth() + 1) + " 月 " + d.getDate() + " 日的汇率"; }
+    if (oddRate(cur)) t = "你填的汇率 1 " + cur + " = " + S.myRates[cur] + " 元和市场价差太多，没有用它。" + t;
     if (S.markup) t += "，上浮 " + S.markup + "%";
     return t;
   }
@@ -347,22 +354,37 @@
     a.rel = "noreferrer";
     box.appendChild(a);
   }
-  // 认人民币价格：¥710、RMB710、710元、710块钱、1.5万元（美元、欧元这些不算）
-  var PRICE_RE = /(?:(?:RMB|CNY|¥|￥)\s*(\d+(?:,\d{3})*(?:\.\d+)?)(\s*万)?(?:\s*(?:元|块钱))?)|(?:(\d+(?:,\d{3})*(?:\.\d+)?)(\s*万)?\s*(?:元钱|元|块钱|人民币|RMB))/gi;
+  // 认人民币价格：¥710、RMB710、710元、710块、195块5、195-200元、1.5万元、单价195（美元、欧元这些不算）
+  var NUM = "\\d+(?:,\\d{3})*(?:\\.\\d+)?", SPAN = "(" + NUM + ")(\\s*万)?(?:\\s*(?:-|~|～|–|—|到|至)\\s*(" + NUM + ")(\\s*万)?)?";
+  // 「块」也是量词（3块布）：后面是标点、结尾、量词或语气词才当钱
+  var KUAI = "[块塊](?:钱|錢|(?=\\s*(?:$|[^\\u4e00-\\u9fa5\\w]|[一每两]?(?:个|個|只|套|件|条|箱|米|双|对|包|组|台|斤|公斤)|左右|以上|以下|以内|起|吧|吗|嘛|呢|啊|哦|的|可以|行|给|包邮|出厂|不含|含|[a-zA-Z])))";
+  var PRICE_RE = new RegExp(
+    "(?:RMB|CNY|¥|￥)\\s*" + SPAN + "(?:\\s*(?:元|圆|块钱|块))?" +
+    "|" + SPAN + "\\s*(?:元钱|元|圆|人民币|RMB|CNY|yuan|" + KUAI + ")" +
+    "|(" + NUM + ")[块塊](\\d)(?![\\d.]|\\s*(?:个|個|只|套|件|条|箱|寸|米|双|对|包|组|台|天|月|年|号))" +
+    "|(?:单价|价格|价钱|报价|售价|出厂价|批发价)\\s*(?:是|为|：|:)?\\s*" + SPAN + "(?![\\d.,%]|\\s*(?:[a-zA-Z$€£%]|[美欧日港英韩卢迪]|第纳尔|比索|里亚尔|奈拉|寸|个|個|只|套|件|条|箱|天|月|年|号|万|块|塊|多|几))", "gi");
   function findPrices(text) {
     var out = [], m;
+    function n(x) { return parseFloat(x.replace(/,/g, "")); }
     PRICE_RE.lastIndex = 0;
     while ((m = PRICE_RE.exec(text))) {
-      var num = parseFloat((m[1] || m[3]).replace(/,/g, ""));
-      if (m[2] || m[4]) num *= 10000;
-      out.push({ raw: m[0], at: m.index, cny: num });
+      if (m[9]) { out.push({ raw: m[0], at: m.index, cny: n(m[9]) + Number(m[10]) / 10 }); continue; }
+      var k = m[1] ? 1 : m[5] ? 5 : 11, raw = m[0], at = m.index;
+      if (k === 11) { var skip = raw.search(/\d/); raw = raw.slice(skip); at += skip; } // 「单价」两个字留着
+      var p = { raw: raw, at: at, cny: n(m[k]) * (m[k + 1] ? 10000 : 1) };
+      if (m[k + 2]) {
+        p.to = n(m[k + 2]) * (m[k + 3] ? 10000 : 1);
+        if (m[k + 3] && !m[k + 1] && n(m[k]) < n(m[k + 2])) p.cny *= 10000; // 1-1.5万
+      }
+      out.push(p);
     }
     return out;
   }
+  function priceIn(p, cur) { return cur + " " + money(convert(p.cny, cur)) + (p.to ? "-" + money(convert(p.to, cur)) : ""); }
   function converted(text, found, cur) {
     var out = "", last = 0;
     found.forEach(function (p) {
-      out += text.slice(last, p.at) + cur + " " + money(convert(p.cny, cur));
+      out += text.slice(last, p.at) + priceIn(p, cur);
       last = p.at + p.raw.length;
     });
     return out + text.slice(last);
@@ -392,14 +414,14 @@
       var card = el("div", "wsh-card");
       found.forEach(function (p) {
         var r = el("div", "wsh-conv");
-        r.append(el("span", "", p.raw), icon("chev", 16), el("b", "", cur + " " + money(convert(p.cny, cur))));
+        r.append(el("span", "", p.raw), icon("chev", 16), el("b", "", priceIn(p, cur)));
         card.appendChild(r);
       });
       s.body.append(card, note(rateNote(cur)));
       var use = btn("wsh-primary", "用换算价", function () { finish(converted(text, found, cur)); });
       s.body.appendChild(use);
       s.body.appendChild(btn("wsh-ghost", "保留人民币价", function () { finish(text); }));
-      if (!(S.myRates[cur] > 0)) ratesCredit(s.body);
+      if (!ownRate(cur)) ratesCredit(s.body);
       if (DESK) use.focus(); // 再按一次回车 = 用换算价
     });
   }
@@ -494,7 +516,9 @@
     rate.inputMode = "decimal";
     mine.append(unit, rate, el("span", "wsh-inline-t", "元"));
     own.appendChild(mine);
-    s.body.append(card, info, ref, label("我自己的汇率（可以不填）"), own, note("填银行给你的结汇价，报价换算就按它算。清空就按上面的算。"));
+    var bad = note("");
+    bad.style.color = "#c62828";
+    s.body.append(card, info, ref, label("我自己的汇率（可以不填）"), own, bad, note("这里填 1 外币等于几元，不是要换算的金额。填银行给你的结汇价，报价换算就按它算。清空就按上面的算。"));
     ratesCredit(s.body);
     var from = "cny";
     function refRow(title, sub, value) {
@@ -524,6 +548,8 @@
       paintBars();
     });
     function calc() {
+      bad.hidden = !oddRate(cur);
+      bad.textContent = bad.hidden ? "" : "这个汇率和市场价差太多，没有用它。要换算金额，请填到最上面的框里。";
       var per = perCny(cur) * (1 + (S.markup || 0) / 100);
       info.textContent = perCny(cur) ? rateNote(cur) : "汇率没取到，稍后再试，或在下面填自己的汇率";
       if (!per) { if (from === "cny") b.value = ""; else a.value = ""; return; }
@@ -1415,7 +1441,7 @@
     var found = DESK && S.priceConvert && !cinfo.isGroup ? findPrices(text) : [];
     var cur = curFor(cinfo.key), t = "";
     if (found.length && cur !== "CNY") {
-      if (perCny(cur)) t = found.slice(0, 3).map(function (p) { return p.raw + " ≈ " + cur + " " + money(convert(p.cny, cur)); }).join("，") + "（发送时确认换算）";
+      if (perCny(cur)) t = found.slice(0, 3).map(function (p) { return p.raw + " ≈ " + priceIn(p, cur); }).join("，") + "（发送时确认换算）";
       else if (Date.now() - ratesTried > 30000) getRates().then(paintCompose);
     }
     if (compHint.textContent !== t) compHint.textContent = t;
