@@ -109,6 +109,7 @@
     if (!S.callRecs) S.callRecs = [];
     if (!S.callsSeen) save("callsSeen", Date.now()); // 以前的未接不算红点
     paintBars();
+    if (!DESK && S.priceConvert) setTimeout(function () { getRates(); getLow(); }, 15000); // 先把汇率备好，报价时不用等
   });
   function save(k, v) { S[k] = v; var o = {}; o[k] = v; store.set(o); }
 
@@ -319,10 +320,9 @@
     });
     return ratesP;
   }
-  // 近 90 天的历史价（只有电脑版有汇率换算）
+  // 近 90 天的历史价
   var lowHist = null, lowP = null, lowAt = 0, lowDone = false;
   function getLow() {
-    if (!DESK) return Promise.resolve(null);
     if (lowHist && Date.now() - lowAt < 3600000) return Promise.resolve(lowHist);
     if (lowP) return lowP;
     lowP = new Promise(function (res) {
@@ -424,7 +424,7 @@
   }
   // 发送前：有人民币价格就先让你确认换算结果。返回要翻译的文字；null = 取消
   window.__watPrice = function (text) {
-    var found = DESK && S.priceConvert ? findPrices(text) : [];
+    var found = S.priceConvert ? findPrices(text) : [];
     if (!found.length) return Promise.resolve(text);
     return refreshCinfo(true).then(function (c) {
       var cur = curFor(c.key);
@@ -1195,7 +1195,8 @@
     root.appendChild(label("聊天与翻译"));
     root.appendChild(rows([
       { icon: "globe", title: "翻译", value: short(set.incomingLang || "zh-CN") + "，" + engineName(), fn: function () { go("me", "tr"); } },
-      { icon: "phone", title: "通话", value: "语音同传", fn: function () { N.openSettings(); } }
+      { icon: "phone", title: "通话", value: "语音同传", fn: function () { N.openSettings(); } },
+      { icon: "fx", title: "汇率换算", value: S.quoteCur, fn: sheetFx }
     ]));
 
     var wa = railButtons().filter(function (x) { return !/^(对话|Chats|通话|Calls|动态|状态|Status|Updates)$/i.test(x.label); }); // 这几个在底部标签里
@@ -1337,7 +1338,7 @@
         valueSelect(set.incomingLang || "zh-CN", langs, function (v) { put("incomingLang", v); })),
       setRow("engine", "翻译引擎", "", el("span", "wsh-row-v", engineName()), function () { N.openSettings(); })
     );
-    if (DESK) card.append(
+    card.append(
       setRow("cash", "报价自动换成客户货币", "发送前让你确认", sw("报价自动换成客户货币", S.priceConvert, function (v) { save("priceConvert", v); })),
       setRow("trend", "报价上浮", "客户只看到最终价格",
         valueSelect(String(S.markup || 0), [["0", "不上浮"], ["3", "3%"], ["5", "5%"], ["10", "10%"]], function (v) { save("markup", +v); })),
@@ -1358,7 +1359,7 @@
 
   // ---------- 聊天页：返回箭头 ----------
   // 顶部原来浮着一排「语言 / 币种 / 跟进」，占地方：语言在输入框上方本来就有，跟进挪到那一条里，币种在「跟进」打开的客户资料里
-  var backEl = null, curChip, stageChip, custTool;
+  var backEl = null, curChip, stageChip, custTool, curTool;
   function ensureBack() {
     if (backEl && backEl.isConnected) return;
     backEl = btn("wsh-back", "", function () {
@@ -1386,6 +1387,12 @@
       chip(stageChip, "tag", c ? c.stage + (c.next ? "，" + dueText(c.next) : "") : "跟进");
       stageChip.className = "wsh-cb wsh-cb-stage" + (c ? " " + STAGE_CLS[c.stage] : "");
       curChip.hidden = stageChip.hidden = !!cinfo.isGroup;
+    }
+    if (curTool) {
+      var cc = curFor(cinfo.key);
+      if (curTool.lastChild.textContent !== cc) curTool.lastChild.textContent = cc;
+      curTool.setAttribute("aria-label", "报价货币 " + curName(cc));
+      curTool.hidden = !!cinfo.isGroup || !S.priceConvert;
     }
     if (custTool) {
       var name = c ? c.stage : "跟进";
@@ -1444,6 +1451,9 @@
       tools.appendChild(b);
     });
     if (!DESK) {
+      curTool = btn("wsh-comp-tool m", "", function () { sheetCur(false); });
+      curTool.append(icon("coin", 18), el("span", "", S.quoteCur));
+      tools.appendChild(curTool);
       custTool = btn("wsh-comp-tool c", "", openStage);
       custTool.append(icon("tag", 18), el("span", "", "跟进"));
       tools.appendChild(custTool);
@@ -1477,7 +1487,7 @@
       compSwitch.setAttribute("aria-checked", String(on));
     }
     var box = a && a.getInput(), text = box ? box.innerText || "" : "";
-    var found = DESK && S.priceConvert && !cinfo.isGroup ? findPrices(text) : [];
+    var found = S.priceConvert && !cinfo.isGroup ? findPrices(text) : [];
     var cur = curFor(cinfo.key), t = "";
     if (found.length && cur !== "CNY") {
       if (perCny(cur)) t = found.slice(0, 3).map(function (p) { return p.raw + " ≈ " + priceIn(p, cur); }).join("，") + "（发送时确认换算）";

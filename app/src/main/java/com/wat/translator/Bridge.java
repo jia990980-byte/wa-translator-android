@@ -30,6 +30,9 @@ final class Bridge {
         web = w;
     }
 
+    /** 汇率单独排队：第一次要下载 90 天历史价，不能占着翻译的线程 */
+    private static final java.util.concurrent.ExecutorService FX = java.util.concurrent.Executors.newFixedThreadPool(2);
+
     private SharedPreferences page() {
         return ctx.getSharedPreferences("watpage", Context.MODE_PRIVATE);
     }
@@ -196,7 +199,7 @@ final class Bridge {
     /** 网页发来的请求：翻译、判断语言、语音识别、通话总结 */
     @JavascriptInterface
     public void send(final int id, final String json) {
-        AliClient.POOL.execute(() -> {
+        (json.contains("\"type\":\"rates") ? FX : AliClient.POOL).execute(() -> {
             JSONObject r = new JSONObject();
             try {
                 JSONObject m = new JSONObject(json);
@@ -227,8 +230,12 @@ final class Bridge {
                     case "rates": {
                         JSONObject rt = Rates.get(ctx);
                         r.put("ok", true).put("rates", rt.getJSONObject("rates")).put("unix", rt.optLong("unix"));
+                        if (rt.has("bank")) r.put("bank", rt.getJSONObject("bank"));
                         break;
                     }
+                    case "rates-low":
+                        r = Rates.low(ctx);
+                        break;
                     case "dg-file":
                         throw new Exception("手机版不用 Deepgram");
                     default:
