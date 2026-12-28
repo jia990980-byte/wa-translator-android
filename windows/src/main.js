@@ -7,6 +7,7 @@ const { app, BrowserWindow, Menu, Tray, ipcMain, session, shell, Notification, d
 const Store = require('./store');
 const socks = require('./socks');
 const proxyCheck = require('./proxycheck');
+const bank = require('./bankrate');
 const makeDocs = require('./docs');
 
 const SMOKE = process.env.WAT_SMOKE || ''; // 云端试跑：结果写到这个文件夹
@@ -83,19 +84,36 @@ async function askBg(msg) {
 ipcMain.handle('msg', (_, msg) => (msg && msg.type === 'rates' ? rates() : msg && msg.type === 'rates-low' ? ratesLow() : askBg(msg)));
 
 // ---------------- 汇率（报价换算用） ----------------
-async function rates() {
+// 市场价来自 er-api；中国银行有牌价的货币，换成银行的现汇买入价（结汇价）
+async function marketRates() {
   const old = store.get('ratesCache', null);
-  if (old && Date.now() - old.got < 12 * 3600 * 1000) return { ok: true, rates: old.rates, unix: old.unix };
+  if (old && Date.now() - old.got < 12 * 3600 * 1000) return old;
   try {
     const res = await net.fetch('https://open.er-api.com/v6/latest/CNY', { signal: AbortSignal.timeout(12000) });
     const j = await res.json();
     if (j.result !== 'success' || !j.rates) throw new Error('汇率返回不对');
-    store.set({ ratesCache: { got: Date.now(), unix: j.time_last_update_unix, rates: j.rates } });
-    return { ok: true, rates: j.rates, unix: j.time_last_update_unix };
-  } catch (e) {
-    if (old) return { ok: true, rates: old.rates, unix: old.unix };
-    return { ok: false, error: '取不到汇率' };
-  }
+    const c = { got: Date.now(), unix: j.time_last_update_unix, rates: j.rates };
+    store.set({ ratesCache: c });
+    return c;
+  } catch (e) { return old; }
+}
+async function bankRates() {
+  const old = store.get('bankCache', null);
+  if (old && Date.now() - old.got < 30 * 60 * 1000) return old;
+  try {
+    const res = await net.fetch(bank.URL, { signal: AbortSignal.timeout(12000) });
+    const r = res.ok ? bank.parse(await res.text()) : null;
+    if (!r) throw new Error('银行牌价没读到');
+    const c = Object.assign({ got: Date.now() }, r);
+    store.set({ bankCache: c });
+    return c;
+  } catch (e) { return old && Date.now() - old.got < 3 * 86400000 ? old : null; }
+}
+async function rates() {
+  const [m, b] = await Promise.all([marketRates(), bankRates()]);
+  if (!m && !b) return { ok: false, error: '取不到汇率' };
+  const r = bank.merge(m ? m.rates : {}, b);
+  return { ok: true, rates: r.rates, unix: m ? m.unix : 0, bank: r.bank };
 }
 
 // 近 30 天最低价。上面的来源只给当天的价，历史用公开的 fawazahmed0/currency-api（不用 Key，一天一个文件）。
@@ -479,7 +497,7 @@ app.whenReady().then(async () => {
   setupWaSession();
   createBg();
   await createWa();
-  if (SMOKE) return require('./smoke')({ dir: SMOKE, app, store, waWin, bgWin, openSettings, openCalls, openDocs: () => docs.open(), windows: () => ({ setWin, callsWin }), askBg, waErrors });
+  if (SMOKE) return require('./smoke')({ dir: SMOKE, app, store, waWin, bgWin, openSettings, openCalls, openDocs: () => docs.open(), windows: () => ({ setWin, callsWin }), askBg, waErrors, rates });
   buildTray();
   setTimeout(remindDue, 20000);
   setTimeout(() => { ratesLow().catch(() => {}); }, 15000); // 先把 30 天汇率备好

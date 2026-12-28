@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls, openDocs, windows, askBg, waErrors }) => {
+module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls, openDocs, windows, askBg, waErrors, rates }) => {
   const out = { ok: false, errors: waErrors, console: [] };
   const write = () => fs.writeFileSync(path.join(dir, 'status.json'), JSON.stringify(out, null, 1));
   fs.mkdirSync(dir, { recursive: true });
@@ -20,6 +20,9 @@ module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls
     })`);
     // 后台页能不能回消息（没有 Key 时应当回一句“请先填写”）
     out.bg = await askBg({ type: 'translate', text: 'smoke test', target: 'zh-CN' });
+    // 银行牌价读没读到（只记录，不影响结果：云端可能连不上银行网站）
+    const fx = await rates();
+    out.fx = { ok: fx.ok, usd: fx.ok && 1 / fx.rates.USD, bank: fx.bank };
     const now = Date.now() - 600000;
     store.set({ callLogs: [{ id: 'c' + now, name: 'Alh Test（示例）', pn: '2348012345678', country: '尼日利亚', start: now, end: now + 185000,
       lines: [{ t: now + 3000, kind: 'cust', src: 'How much is the 20 inch suitcase per carton?', trans: '20寸行李箱一箱多少钱？' }, { t: now + 12000, kind: 'mine', src: '一箱六个，三百美金。', trans: 'Six pieces per carton, 300 US dollars.' }],

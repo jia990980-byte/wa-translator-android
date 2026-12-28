@@ -278,14 +278,16 @@
   function curFor(key) { return (key && S.custCur[key]) || S.quoteCur || "USD"; }
 
   var rates = null, ratesP = null, ratesTried = 0;
+  // 这种货币用的是不是中国银行的牌价；是就返回牌价时间
+  function bankTime(cur) { return rates && rates.bank && rates.bank.list.indexOf(cur) >= 0 ? rates.bank.time.replace(/^\d+\//, "") : ""; }
   function getRates() {
-    if (rates && Date.now() - rates.got < 3600000) return Promise.resolve(rates);
+    if (rates && Date.now() - rates.got < 1800000) return Promise.resolve(rates);
     if (ratesP) return ratesP;
     ratesTried = Date.now();
     ratesP = new Promise(function (res) {
       rt.sendMessage({ type: "rates" }, function (r) {
         ratesP = null;
-        if (r && r.ok) rates = { rates: r.rates, unix: r.unix, got: Date.now() };
+        if (r && r.ok) rates = { rates: r.rates, unix: r.unix, bank: r.bank, got: Date.now() };
         res(rates);
       });
     });
@@ -342,13 +344,14 @@
     var t = "";
     if (ownRate(cur)) t = "用你填的汇率：1 " + cur + " = " + S.myRates[cur] + " 元";
     else if (S.useLow && lowOf(cur)) t = "按" + lowName() + "价：" + yuanPer(cur, lowOf(cur).per);
+    else if (bankTime(cur)) t = "按中国银行结汇价：" + yuanPer(cur, rates.rates[cur]);
     else if (rates && rates.unix) { var d = new Date(rates.unix * 1000); t = (d.getMonth() + 1) + " 月 " + d.getDate() + " 日的汇率"; }
     if (oddRate(cur)) t = "你填的汇率 1 " + cur + " = " + S.myRates[cur] + " 元和市场价差太多，没有用它。" + t;
     if (S.markup) t += "，上浮 " + S.markup + "%";
     return t;
   }
   function ratesCredit(box) {
-    var a = el("a", "wsh-credit", "汇率来源：Rates By Exchange Rate API");
+    var a = el("a", "wsh-credit", "汇率来源：中国银行外汇牌价；Rates By Exchange Rate API");
     a.href = "https://www.exchangerate-api.com";
     a.target = "_blank";
     a.rel = "noreferrer";
@@ -532,7 +535,7 @@
       var now = rates && rates.rates[cur], l = lowOf(cur), d = l && l.day ? l.day.split("-") : null;
       ref.textContent = "";
       ref.append(
-        refRow("今天的参考价", "", now ? yuanPer(cur, now) : "没取到"),
+        refRow(bankTime(cur) ? "银行结汇价" : "今天的参考价", bankTime(cur) ? "中国银行现汇买入价，" + bankTime(cur) : now ? "市场价，银行结汇价一般会低一点" : "", now ? yuanPer(cur, now) : "没取到"),
         refRow(lowName(), l ? (d ? +d[1] + " 月 " + +d[2] + " 日的价" : "就是今天的价") : "", l ? yuanPer(cur, l.per) : (lowDone ? "没取到" : "正在查…")),
         toggleRow("按最低价换算", "报价会略高一点，更稳妥", S.useLow, function (on) { save("useLow", on); calc(); paintBars(); }));
     }
