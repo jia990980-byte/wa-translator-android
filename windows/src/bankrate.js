@@ -1,8 +1,9 @@
 // 中国银行外汇牌价：取「现汇买入价」（公司收外汇结汇时银行给的价），页面上按 100 外币标价
 const URL = 'https://www.boc.cn/sourcedb/whpj/';
-const CODE = { 美元: 'USD', 欧元: 'EUR', 英镑: 'GBP', 港币: 'HKD', 日元: 'JPY', 韩国元: 'KRW', 韩元: 'KRW', 新加坡元: 'SGD', 澳大利亚元: 'AUD', 加拿大元: 'CAD', 新西兰元: 'NZD', 瑞士法郎: 'CHF',
-  阿联酋迪拉姆: 'AED', 沙特里亚尔: 'SAR', 林吉特: 'MYR', 马来西亚林吉特: 'MYR', 泰国铢: 'THB', 菲律宾比索: 'PHP', 印尼卢比: 'IDR', 印度卢比: 'INR', 卢布: 'RUB', 俄罗斯卢布: 'RUB', 土耳其里拉: 'TRY', 南非兰特: 'ZAR',
-  巴西里亚尔: 'BRL', 瑞典克朗: 'SEK', 丹麦克朗: 'DKK', 挪威克朗: 'NOK', 澳门元: 'MOP', 新台币: 'TWD' };
+const CODE = { 美元: 'USD', 欧元: 'EUR', 英镑: 'GBP', 港币: 'HKD', 日元: 'JPY', 韩国元: 'KRW', 新加坡元: 'SGD', 澳大利亚元: 'AUD', 加拿大元: 'CAD', 新西兰元: 'NZD', 瑞士法郎: 'CHF', 文莱元: 'BND',
+  阿联酋迪拉姆: 'AED', 沙特里亚尔: 'SAR', 卡塔尔里亚尔: 'QAR', 科威特第纳尔: 'KWD', 以色列谢克尔: 'ILS', 土耳其里拉: 'TRY', 林吉特: 'MYR', 泰国铢: 'THB', 菲律宾比索: 'PHP', 印尼卢比: 'IDR', 越南盾: 'VND', 柬埔寨瑞尔: 'KHR',
+  印度卢比: 'INR', 巴基斯坦卢比: 'PKR', 尼泊尔卢比: 'NPR', 毛里求斯卢比: 'MUR', 哈萨克斯坦坚戈: 'KZT', 蒙古图格里克: 'MNT', 卢布: 'RUB', 巴西雷亚尔: 'BRL', 巴西里亚尔: 'BRL', 墨西哥比索: 'MXN', 南非兰特: 'ZAR', 赞比亚克瓦查: 'ZMW',
+  瑞典克朗: 'SEK', 丹麦克朗: 'DKK', 挪威克朗: 'NOK', 捷克克朗: 'CZK', 匈牙利福林: 'HUF', 波兰兹罗提: 'PLN', 罗马尼亚列伊: 'RON', 塞尔维亚第纳尔: 'RSD', 澳门元: 'MOP', 新台币: 'TWD' };
 
 const cells = (tr) => [...tr.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((m) => m[1].replace(/<[^>]*>/g, '').replace(/&nbsp;/g, ' ').trim());
 
@@ -27,11 +28,15 @@ function parse(html, now = Date.now()) {
   return { rates, time };
 }
 
-// 只换和市场价差得不远（10% 以内）的，别的照用市场价
+// 银行有牌价的货币用牌价；没有的（奈拉、第纳尔…）用银行美元价折算：收的是美元，结汇也按美元价。
+// 和市场价差 10% 以上的牌价不用
 function merge(market, bank) {
-  const out = Object.assign({}, market), used = [];
-  if (bank) for (const [c, v] of Object.entries(bank.rates)) if (!market[c] || Math.abs(v / market[c] - 1) < 0.1) { out[c] = v; used.push(c); }
-  return { rates: out, bank: used.length ? { list: used, time: bank.time } : null };
+  const near = (c) => !market[c] || Math.abs(bank.rates[c] / market[c] - 1) < 0.1;
+  if (!bank || !near('USD')) return { rates: Object.assign({}, market), bank: null };
+  const k = market.USD ? bank.rates.USD / market.USD : 1, out = {}, used = [];
+  for (const [c, v] of Object.entries(market)) out[c] = /^CN[YH]$/.test(c) ? v : v * k;
+  for (const c of Object.keys(bank.rates)) if (near(c)) { out[c] = bank.rates[c]; used.push(c); }
+  return { rates: out, bank: { list: used, time: bank.time } };
 }
 
 module.exports = { URL, parse, merge };

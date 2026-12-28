@@ -267,10 +267,25 @@
     ["IQD", "伊拉克第纳尔"], ["QAR", "卡塔尔里亚尔"], ["KWD", "科威特第纳尔"], ["OMR", "阿曼里亚尔"], ["LYD", "利比亚第纳尔"], ["INR", "印度卢比"],
     ["PKR", "巴基斯坦卢比"], ["BDT", "孟加拉塔卡"], ["RUB", "俄罗斯卢布"], ["TRY", "土耳其里拉"], ["BRL", "巴西雷亚尔"], ["AOA", "安哥拉宽扎"],
     ["JPY", "日元"], ["KRW", "韩元"], ["HKD", "港币"], ["MYR", "马来西亚林吉特"], ["THB", "泰铢"], ["VND", "越南盾"], ["IDR", "印尼盾"]];
-  var LOCAL_CUR = { "234": "NGN", "213": "DZD", "966": "SAR", "971": "AED", "254": "KES", "233": "GHS", "221": "XOF", "223": "XOF", "225": "XOF",
-    "226": "XOF", "227": "XOF", "228": "XOF", "229": "XOF", "237": "XAF", "241": "XAF", "242": "XAF", "20": "EGP", "212": "MAD", "255": "TZS",
-    "256": "UGX", "251": "ETB", "27": "ZAR", "964": "IQD", "974": "QAR", "965": "KWD", "968": "OMR", "218": "LYD", "91": "INR", "92": "PKR",
-    "880": "BDT", "7": "RUB", "90": "TRY", "55": "BRL", "244": "AOA", "60": "MYR", "66": "THB", "84": "VND", "62": "IDR" };
+  // 其余的全球货币，中文名由系统给
+  var OFTEN = CURS.length;
+  var curNames = null;
+  try { curNames = new Intl.DisplayNames(["zh-CN"], { type: "currency" }); } catch (e) {}
+  ("AFN ALL AMD ARS AUD AWG AZN BAM BBD BHD BIF BMD BND BOB BSD BTN BWP BYN BZD CAD CDF CHF CLP COP CRC CUP CVE CZK DJF DKK DOP ERN FJD FKP GEL GIP GMD GNF GTQ GYD HNL HTG HUF ILS IRR ISK JMD JOD KGS KHR KMF KYD KZT " +
+    "LAK LBP LKR LRD LSL MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MZN NAD NIO NOK NPR NZD PAB PEN PGK PHP PLN PYG RON RSD RWF SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SYP SZL TJS TMT TND TOP TTD TWD UAH UYU UZS VES VUV WST XCD XCG XPF YER ZMW ZWG")
+    .split(" ").map(function (c) { return [c, { SLE: "塞拉利昂利昂", XCG: "加勒比盾", ZWG: "津巴布韦金币" }[c] || (curNames && curNames.of(c)) || c]; })
+    .sort(function (x, y) { return x[1].localeCompare(y[1], "zh-CN"); })
+    .forEach(function (x) { CURS.push(x); });
+  // 客户区号 → 当地货币
+  var LOCAL_CUR = {};
+  ("USD:1,503,507,593,670,680,691,692 EUR:30,31,32,33,34,39,43,49,351,352,353,356,357,358,359,370,371,372,376,377,378,382,383,385,386,421,262,590,594,596 GBP:44 RUB:7 EGP:20 ZAR:27 HUF:36 RON:40 CHF:41,423 DKK:45,298,299 SEK:46 NOK:47 PLN:48 PEN:51 MXN:52 CUP:53 ARS:54 BRL:55 CLP:56 COP:57 VES:58 " +
+    "MYR:60 AUD:61,674,686,688 IDR:62 PHP:63 NZD:64,682,683,690 SGD:65 THB:66 JPY:81 KRW:82 VND:84 CNY:86 TRY:90 INR:91 PKR:92 AFN:93 LKR:94 MMK:95 IRR:98 SSP:211 MAD:212 DZD:213 TND:216 LYD:218 GMD:220 XOF:221,223,225,226,227,228,229,245 MRU:222 GNF:224 MUR:230 LRD:231 SLE:232 GHS:233 NGN:234 " +
+    "XAF:235,236,237,240,241,242 CVE:238 STN:239 CDF:243 AOA:244 SCR:248 SDG:249 RWF:250 ETB:251 SOS:252 DJF:253 KES:254 TZS:255 UGX:256 BIF:257 MZN:258 ZMW:260 MGA:261 ZWG:263 NAD:264 MWK:265 LSL:266 BWP:267 SZL:268 KMF:269 ERN:291 AWG:297 GIP:350 ISK:354 ALL:355 MDL:373 AMD:374 BYN:375 UAH:380 RSD:381 " +
+    "BAM:387 MKD:389 CZK:420 BZD:501 GTQ:502 HNL:504 NIO:505 CRC:506 HTG:509 BOB:591 GYD:592 PYG:595 SRD:597 UYU:598 XCG:599 BND:673 PGK:675 TOP:676 SBD:677 VUV:678 FJD:679 WST:685 XPF:687,689 HKD:852 MOP:853 KHR:855 LAK:856 BDT:880 TWD:886 MVR:960 LBP:961 JOD:962 SYP:963 IQD:964 KWD:965 SAR:966 " +
+    "YER:967 OMR:968 ILS:970,972 AED:971 BHD:973 QAR:974 BTN:975 MNT:976 NPR:977 TJS:992 TMT:993 AZN:994 GEL:995 KGS:996 UZS:998").split(" ").forEach(function (x) {
+    var p = x.split(":");
+    p[1].split(",").forEach(function (cc) { LOCAL_CUR[cc] = p[0]; });
+  });
   function curName(c) { var x = CURS.find(function (y) { return y[0] === c; }); return x ? x[1] : c; }
   var SYM = { USD: "$", EUR: "€", GBP: "£", CNY: "¥", NGN: "₦", DZD: "DA", SAR: "SR", AED: "Dh", KES: "KSh", GHS: "GH₵", XOF: "CFA", XAF: "FCFA", EGP: "E£",
     MAD: "DH", TZS: "TSh", UGX: "USh", ETB: "Br", ZAR: "R", IQD: "ID", QAR: "QR", KWD: "KD", OMR: "RO", LYD: "LD", INR: "₹", PKR: "Rs", BDT: "৳",
@@ -280,6 +295,7 @@
   var rates = null, ratesP = null, ratesTried = 0;
   // 这种货币用的是不是中国银行的牌价；是就返回牌价时间
   function bankTime(cur) { return rates && rates.bank && rates.bank.list.indexOf(cur) >= 0 ? rates.bank.time.replace(/^\d+\//, "") : ""; }
+  function bankUsd() { return !!bankTime("USD"); }
   function getRates() {
     if (rates && Date.now() - rates.got < 1800000) return Promise.resolve(rates);
     if (ratesP) return ratesP;
@@ -316,7 +332,7 @@
     return now > l.per ? { per: now, day: "" } : l;
   }
   function lowName() { return "近 " + (low30 && low30.days < 25 ? low30.days : 30) + " 天最低"; }
-  function yuanPer(cur, per) { return "1 " + cur + " = " + Number((1 / per).toPrecision(5)) + " 元"; }
+  function yuanPer(cur, per) { return per > 1000 ? "1 元 = " + Number(per.toPrecision(5)) + " " + cur : "1 " + cur + " = " + Number((1 / per).toPrecision(5)) + " 元"; }
   function ratesReady() {
     return Promise.all([getRates(), Promise.race([getLow(), new Promise(function (r) { setTimeout(r, 4000); })])]);
   }
@@ -345,6 +361,7 @@
     if (ownRate(cur)) t = "用你填的汇率：1 " + cur + " = " + S.myRates[cur] + " 元";
     else if (S.useLow && lowOf(cur)) t = "按" + lowName() + "价：" + yuanPer(cur, lowOf(cur).per);
     else if (bankTime(cur)) t = "按中国银行结汇价：" + yuanPer(cur, rates.rates[cur]);
+    else if (bankUsd() && rates.rates[cur]) t = "按中国银行美元结汇价折算：" + yuanPer(cur, rates.rates[cur]);
     else if (rates && rates.unix) { var d = new Date(rates.unix * 1000); t = (d.getMonth() + 1) + " 月 " + d.getDate() + " 日的汇率"; }
     if (oddRate(cur)) t = "你填的汇率 1 " + cur + " = " + S.myRates[cur] + " 元和市场价差太多，没有用它。" + t;
     if (S.markup) t += "，上浮 " + S.markup + "%";
@@ -499,13 +516,19 @@
 
   function sheetFx() {
     var s = openSheet({ title: "汇率换算", left: "关闭" });
-    var cur = S.quoteCur === "CNY" ? "USD" : S.quoteCur;
+    var cur = document.getElementById("main") ? curFor(cinfo.key) : S.quoteCur; // 开着聊天就用这个客户的货币
+    if (cur === "CNY") cur = "USD";
     var card = el("div", "wsh-card");
     var a = input("wsh-input wsh-big", "0", "number"), b = input("wsh-input wsh-big", "0", "number");
     a.inputMode = b.inputMode = "decimal";
     a.step = b.step = "any";
     var sel = el("select", "wsh-select");
-    CURS.forEach(function (x) { if (x[0] === "CNY") return; var o = el("option", "", x[1] + " " + x[0]); o.value = x[0]; sel.appendChild(o); });
+    [["常用", CURS.slice(0, OFTEN)], ["全球其他货币", CURS.slice(OFTEN)]].forEach(function (g) {
+      var og = el("optgroup");
+      og.label = g[0];
+      g[1].forEach(function (x) { if (x[0] === "CNY") return; var o = el("option", "", x[1] + " " + x[0]); o.value = x[0]; og.appendChild(o); });
+      sel.appendChild(og);
+    });
     sel.value = cur;
     var r1 = el("div", "wsh-inline"), r2 = el("div", "wsh-inline");
     r1.append(a, el("span", "wsh-fx-unit", "人民币"));
@@ -535,7 +558,7 @@
       var now = rates && rates.rates[cur], l = lowOf(cur), d = l && l.day ? l.day.split("-") : null;
       ref.textContent = "";
       ref.append(
-        refRow(bankTime(cur) ? "银行结汇价" : "今天的参考价", bankTime(cur) ? "中国银行现汇买入价，" + bankTime(cur) : now ? "市场价，银行结汇价一般会低一点" : "", now ? yuanPer(cur, now) : "没取到"),
+        refRow(bankTime(cur) ? "银行结汇价" : "今天的参考价", bankTime(cur) ? "中国银行现汇买入价，" + bankTime(cur) : now && bankUsd() ? "按中国银行美元结汇价折算" : now ? "市场价，银行结汇价一般会低一点" : "", now ? yuanPer(cur, now) : "没取到"),
         refRow(lowName(), l ? (d ? +d[1] + " 月 " + +d[2] + " 日的价" : "就是今天的价") : "", l ? yuanPer(cur, l.per) : (lowDone ? "没取到" : "正在查…")),
         toggleRow("按最低价换算", "报价会略高一点，更稳妥", S.useLow, function (on) { save("useLow", on); calc(); paintBars(); }));
     }
