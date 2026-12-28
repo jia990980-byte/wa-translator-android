@@ -57,9 +57,9 @@
       paintCost(s);
       const set = (id, text, cls) => { $(id).textContent = text; $(id).className = cls || ''; };
       const ok = s.aliKey && s.aliWorkspace;
-      set('sAli', ok ? '已填写' : '还没填写，填好才能翻译', ok ? 'ok' : 'bad');
+      set('sAli', ok ? '已填写' : '没填写，不能翻译', ok ? 'ok' : 'bad');
       set('sCall', s.callVoice ? '已开启' : '没有开启', s.callVoice ? 'ok' : '');
-      set('sLog', s.callLogs.length ? s.callLogs.length + ' 次通话的字幕和总结' : '打过同传电话后在这里看');
+      set('sLog', s.callLogs.length ? s.callLogs.length + ' 次通话' : '还没有记录');
       set('sNotify', s.bgNotify ? '已开启' : '已关闭');
       set('sProxy', s.proxyOn && s.proxyHost ? '使用中：' + s.proxyHost : (s.proxyOn ? '已打开，还没填地址' : '没有使用'));
       return s;

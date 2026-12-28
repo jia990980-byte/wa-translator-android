@@ -79,7 +79,7 @@ public class SettingsActivity extends Activity {
         c1.addView(label("文字翻译模型"));
         model = Ui.segments(this, Ui.segment(this, 11, "快、便宜（推荐）"), Ui.segment(this, 12, "更准，贵约 3 倍"));
         c1.addView(model);
-        smartArabic = Ui.toggle(this, "阿拉伯语结合上下文翻译", "用通义大模型看着前几句话翻，口语、错别字更准，费用略高一点");
+        smartArabic = Ui.toggle(this, "阿拉伯语结合上下文翻译", "更准，费用略高");
         c1.addView(smartArabic);
         Button test = Ui.button(this, "保存并测试连接", false);
         test.setOnClickListener(v -> { save(); runTest(); refresh(); });
@@ -100,15 +100,15 @@ public class SettingsActivity extends Activity {
         boolean calls = MainActivity.callsSupported();
         c2.addView(heading("在本 App 里打电话"));
         c2.addView(notice(calls
-            ? "这台手机可以直接打。带同传按阿里云计费，约 10 元/小时；打电话前选「改为直接拨打」就不翻译、不花钱。"
-            : "这台手机暂时打不了：网页组件版本 " + wv + "，需要 153 以上。到应用商店更新「Android System WebView」试试。",
+            ? "同传约 10 元/小时。选「改为直接拨打」不翻译、不花钱。"
+            : "暂时打不了：网页组件版本 " + wv + "，要更新到 153 以上。",
             calls ? Ui.MINT : 0xFFFFF1E2, calls ? Ui.JADE : Ui.WARN));
         if (!calls) {
             final String pkg = wvPkg;
             Button update = Ui.button(this, "去应用商店更新", false);
             update.setOnClickListener(v -> openStore(pkg));
             c2.addView(update, full(44, 10));
-            c2.addView(text("更新不了也没关系：用官方 WhatsApp 打电话，照样能同传（见下面），还更便宜。", 12.5f, SUB));
+            c2.addView(text("更新不了，就用下面的方法，更便宜。", 12.5f, SUB));
         }
 
         c2.addView(heading("用官方 WhatsApp 打电话"));
@@ -116,10 +116,10 @@ public class SettingsActivity extends Activity {
         a11yState = text("", 14, INK);
         a11yState.setPadding(0, dp(6), 0, dp(2));
         c2.addView(a11yState);
-        c2.addView(step("1", "第一次用：点「去打开」，在「无障碍」里找到「WA翻译助手 · 通话同传」并打开。安卓规定只有无障碍服务才能在通话时同时用麦克风。"));
-        c2.addView(step("!", "开关是灰的点不了：先点「允许受限设置」→ 右上角 ⋮ →「允许受限制的设置」，再回来打开。"));
-        c2.addView(step("2", "用官方 WhatsApp 给客户打电话，打开免提，屏幕边上会出现「译」，点开就能看字幕。"));
-        c2.addView(step("3", "直接说话：客户的话显示成中文；你说中文，App 翻成客户的语言念给他听。通话中会自动静音，客户听不到你的中文原声。"));
+        c2.addView(step("1", "第一次用：点「去打开」，打开「WA翻译助手 · 通话同传」。"));
+        c2.addView(step("!", "开关是灰的：点「允许受限设置」→ 右上角 ⋮ →「允许受限制的设置」。"));
+        c2.addView(step("2", "用官方 WhatsApp 打电话，开免提，点屏幕边上的「译」。"));
+        c2.addView(step("3", "直接说中文，App 翻译后念给客户听。客户听不到你的原声。"));
         LinearLayout btns = new LinearLayout(this);
         Button openA11y = Ui.button(this, "去打开", true);
         openA11y.setOnClickListener(v -> {
@@ -144,10 +144,10 @@ public class SettingsActivity extends Activity {
         c2.addView(heading("念给客户听的声音"));
         voice = Ui.segments(this, Ui.segment(this, 22, "女声"), Ui.segment(this, 23, "男声"), Ui.segment(this, 21, "我的声音"));
         c2.addView(voice);
-        TextView vn = text("「我的声音」只有部分语言支持。", 12, SUB);
+        TextView vn = text("「我的声音」只支持部分语言。", 12, SUB);
         vn.setPadding(dp(4), dp(6), 0, 0);
         c2.addView(vn);
-        callVoice = Ui.toggle(this, "客户的话也念中文", "开免提时念出来的中文客户也会听到，默认只显示文字");
+        callVoice = Ui.toggle(this, "客户的话也念中文", "开免提时客户也会听到");
         c2.addView(callVoice);
         callLog = new android.widget.CheckBox(this);
 
@@ -159,10 +159,10 @@ public class SettingsActivity extends Activity {
         // 新消息提醒
         gNotify = group(R.drawable.ic_bell, Ui.MANGO, "新消息提醒", true);
         LinearLayout cn = gNotify.body;
-        bgNotify = Ui.toggle(this, "后台接收消息提醒", "通知栏会有一条常驻小通知，保证 App 不被系统关掉");
+        bgNotify = Ui.toggle(this, "后台接收消息提醒", "通知栏会一直有条小通知");
         bgNotify.setOnCheckedChangeListener((v, on) -> refresh());
         cn.addView(bgNotify);
-        cn.addView(step("!", "锁屏也要收到消息：下面 ① ② 都要做一次。VPN 软件也要做 ②，它一停就没网了。"));
+        cn.addView(step("!", "锁屏也要收消息：① ② 都做一次，VPN 软件也要做 ②。"));
         battery = Ui.button(this, "① 允许后台运行", false);
         battery.setOnClickListener(v -> {
             // 通知本身被关掉了：先带去打开通知
@@ -180,8 +180,8 @@ public class SettingsActivity extends Activity {
         Button launch = Ui.button(this, "② 应用启动管理（荣耀/华为）", false);
         launch.setOnClickListener(v -> openLaunchManager());
         cn.addView(launch, full(44, 8));
-        cn.addView(step("!", "② 里找到 WA翻译助手，关掉「自动管理」，「自启动、关联启动、后台活动」三个都打开。清理后台时不要划掉本 App。"));
-        wakeLock = Ui.toggle(this, "锁屏时保持接收", "更稳，会多耗一些电");
+        cn.addView(step("!", "② 里找到 WA翻译助手，关掉「自动管理」，三个开关都打开。清理后台时别划掉本 App。"));
+        wakeLock = Ui.toggle(this, "锁屏时保持接收", "更稳，多耗点电");
         wakeLock.setChecked(Prefs.sp(this).getBoolean("wakeLock", true));
         wakeLock.setOnCheckedChangeListener((v, on) -> Prefs.sp(this).edit().putBoolean("wakeLock", on).apply());
         cn.addView(wakeLock);
@@ -204,7 +204,7 @@ public class SettingsActivity extends Activity {
         Button banner = Ui.button(this, "提醒的横幅和声音", false);
         banner.setOnClickListener(v -> { MsgNotify.channel(this); openNotifySettings(MsgNotify.CH); });
         cn.addView(banner, full(44, 8));
-        cn.addView(step("!", "点「试一下提醒」，手机顶上应该弹出一条。没弹出来就点上面这个按钮，把「横幅」打开。"));
+        cn.addView(step("!", "点「试一下提醒」没弹出来，就在上面把「横幅」打开。"));
         Button lockTest = Ui.button(this, "锁屏测试（点完马上锁屏）", false);
         lockTest.setOnClickListener(v -> {
             if (!bgNotify.isChecked()) {
@@ -218,12 +218,12 @@ public class SettingsActivity extends Activity {
             showLockReport();
         });
         cn.addView(lockTest, full(44, 10));
-        cn.addView(step("!", "锁屏等 40 秒再解锁，会弹出测试结果，写明卡在哪一步。收不到的话把结果截图发给开发者。"));
+        cn.addView(step("!", "锁屏 40 秒再解锁，会弹出结果。"));
 
         // 网络代理（静态 IP）
         gProxy = group(R.drawable.ic_globe, Ui.GRAPE, "静态 IP（代理）", true);
         LinearLayout cp = gProxy.body;
-        proxyOn = Ui.toggle(this, "使用代理", "本 App 里的 WhatsApp 从代理的 IP 出去");
+        proxyOn = Ui.toggle(this, "使用代理", "WhatsApp 走静态 IP");
         proxyOn.setOnCheckedChangeListener((v, on) -> refresh());
         cp.addView(proxyOn);
         proxyType = Ui.segments(this, Ui.segment(this, 32, "SOCKS5"), Ui.segment(this, 31, "HTTP"));
@@ -236,10 +236,10 @@ public class SettingsActivity extends Activity {
         proxyPort = Ui.input(this, "例如 8000");
         proxyPort.setInputType(InputType.TYPE_CLASS_NUMBER);
         cp.addView(proxyPort);
-        cp.addView(label("账号（没有就不填）"));
+        cp.addView(label("账号（可不填）"));
         proxyUser = Ui.input(this, "");
         cp.addView(proxyUser);
-        cp.addView(label("密码（没有就不填）"));
+        cp.addView(label("密码（可不填）"));
         proxyPass = Ui.input(this, "");
         proxyPass.setInputType(Ui.inputPassword());
         proxyPass.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
@@ -250,7 +250,7 @@ public class SettingsActivity extends Activity {
         proxyOut = text(NetProxy.supported() ? "" : "这台手机的网页组件不支持代理设置", 13, SUB);
         proxyOut.setPadding(0, dp(8), 0, 0);
         cp.addView(proxyOut);
-        cp.addView(step("!", "先开手机 VPN，再点测试：看到 ✅ 和出口 IP 才算连上，出口 IP 要和服务商给你的静态 IP 一样。地址框可以直接粘贴整串（地址:端口:账号:密码）。通话的声音画面一般不走代理。"));
+        cp.addView(step("!", "先开 VPN 再测试。看到 ✅，而且出口 IP 和你的静态 IP 一样，才算连上。地址框可以粘贴整串。通话一般不走代理。"));
 
         // 检查数字和价格：卡片右边直接开关
         gNum = group(R.drawable.ic_sliders, Ui.SLATE, "检查数字和价格", false);
@@ -383,21 +383,21 @@ public class SettingsActivity extends Activity {
     private void refresh() {
         if (gAli == null) return;
         boolean ok = key.getText().length() > 0 && ws.getText().length() > 0;
-        gAli.sub.setText(ok ? "已填写，和电脑版插件同一个账号" : "还没填写，填好才能翻译");
+        gAli.sub.setText(ok ? "已填写" : "没填写，不能翻译");
         gAli.sub.setTextColor(ok ? Ui.OK : Ui.BAD);
         boolean a11y = InterpA11y.enabled(this);
-        gCall.sub.setText(a11y ? "悬浮窗已打开" : "打电话时实时翻译");
+        gCall.sub.setText(a11y ? "悬浮窗已打开" : "打电话时翻译");
         gCall.sub.setTextColor(a11y ? Ui.OK : SUB);
         int n = 0;
         try { n = new org.json.JSONArray(getSharedPreferences("watpage", MODE_PRIVATE).getString("callLogs", "[]")).length(); } catch (Exception ignored) {}
-        gLog.sub.setText(n > 0 ? n + " 次通话的字幕和总结" : "打过同传电话后在这里看");
+        gLog.sub.setText(n > 0 ? n + " 次通话" : "还没有记录");
         android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         boolean blocked = Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled();
-        gNotify.sub.setText(!bgNotify.isChecked() ? "已关闭" : blocked ? "手机没有允许通知，点开看" : "已开启，客户发消息会提醒");
+        gNotify.sub.setText(!bgNotify.isChecked() ? "已关闭" : blocked ? "手机没有允许通知，点开看" : "已开启");
         gNotify.sub.setTextColor(bgNotify.isChecked() && blocked ? Ui.BAD : SUB);
         gProxy.sub.setText(proxyOn.isChecked() && proxyHost.getText().length() > 0
             ? "使用中：" + proxyHost.getText() : (proxyOn.isChecked() ? "已打开，还没填地址" : "没有使用"));
-        gNum.sub.setText("翻译后对不上会提醒你");
+        gNum.sub.setText("对不上会提醒");
     }
 
     @Override

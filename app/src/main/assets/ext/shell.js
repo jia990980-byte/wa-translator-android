@@ -557,7 +557,7 @@
     own.appendChild(mine);
     var bad = note("");
     bad.style.color = "#c62828";
-    s.body.append(card, info, ref, label("我自己的汇率（可以不填）"), own, bad, note("这里填 1 外币等于几元，不是要换算的金额。填银行给你的结汇价，报价换算就按它算。清空就按上面的算。"));
+    s.body.append(card, info, ref, label("我自己的汇率（可以不填）"), own, bad, note("填 1 外币等于几元，不是要换算的金额。留空就按上面的算。"));
     ratesCredit(s.body);
     var from = "cny";
     function refRow(title, sub, value) {
@@ -1187,8 +1187,8 @@
     m.append(el("b", "wsh-who-n", myNumber() || "WA翻译助手"), el("span", "wsh-row-s", "已关联 WhatsApp"));
     head.append(el("span", "wsh-logo"), m);
     card.appendChild(head);
-    card.appendChild(planRow("文字翻译", "阿里云千问，按量计费", ok ? "已开通" : "未设置", ok, function () { N.openSettings(); }));
-    card.appendChild(planRow("通话翻译", "语音同传，按阿里云计费", ok ? "已开通" : "未设置", ok, function () { N.openSettings(); }));
+    card.appendChild(planRow("文字翻译", "按量计费", ok ? "已开通" : "未设置", ok, function () { N.openSettings(); }));
+    card.appendChild(planRow("通话翻译", "按时长计费", ok ? "已开通" : "未设置", ok, function () { N.openSettings(); }));
     card.appendChild(btn("wsh-row wsh-link", "阿里云账号设置", function () { N.openSettings(); }));
     root.appendChild(card);
 
@@ -1272,10 +1272,10 @@
       r.readAsText(f);
     });
     s.body.append(
-      note("包含跟进记录、快捷回复、给客户记住的语言。不包含阿里云 Key 和代理密码。"),
+      note("包含跟进记录、快捷回复、客户语言，不含 Key 和密码。"),
       btn("wsh-primary", "导出到文件", exportBackup),
       btn("wsh-ghost", "从文件导入", function () { pick.value = ""; pick.click(); }),
-      note("导入只会补上和更新，不会删掉现有的记录。"),
+      note("导入不会删掉现有记录。"),
       pick);
   }
   window.__watBackup = sheetBackup; // 电脑版从设置窗口打开
@@ -1283,14 +1283,14 @@
   function renderGeneral(root) {
     pageHead(root, "通用", null, function () { go("me"); });
     root.appendChild(rows([
-      { icon: "bell", title: "新消息提醒和后台运行", sub: "锁屏、后台收不到消息时看这里", fn: function () { if (N.openNotifySettings) N.openNotifySettings(); else N.openSettings(); } },
+      { icon: "bell", title: "新消息提醒", sub: "收不到消息点这里", fn: function () { if (N.openNotifySettings) N.openNotifySettings(); else N.openSettings(); } },
       { icon: "shield", title: "账号、代理和静态 IP", fn: function () { N.openSettings(); } },
-      { icon: "doc", title: "备份客户资料", sub: "换手机、换电脑时把跟进记录带过去", fn: sheetBackup },
-      { icon: "update", title: "检查更新", sub: "当前版本 " + N.version() + "，打开浏览器下载最新版", fn: function () {
+      { icon: "doc", title: "备份客户资料", sub: "换手机时用", fn: sheetBackup },
+      { icon: "update", title: "检查更新", sub: "当前 " + N.version(), fn: function () {
         window.open("https://github.com/jia990980-byte/wa-translator-android/releases/latest", "_blank");
       } },
       { icon: "refresh", title: "刷新页面", fn: function () { location.reload(); } },
-      { icon: "info", title: "排版诊断", sub: "哪里显示不对，点开截图发给开发", fn: function () { go("chats"); if (window.__watDiag) window.__watDiag(); } }
+      { icon: "info", title: "排版诊断", sub: "显示不对时用", fn: function () { go("chats"); if (window.__watDiag) window.__watDiag(); } }
     ]));
   }
 
@@ -1325,23 +1325,23 @@
     var langs = WAT_LANGS.map(function (l) { return [l[0], l[1].split(" ")[0]]; });
     var card = el("div", "wsh-card wsh-rows");
     card.append(
-      setRow("globe", "翻译总开关", "关闭后收发消息都不翻译", sw("翻译总开关", set.autoTranslate !== false || set.enterTranslate !== false, function (v) {
+      setRow("globe", "翻译总开关", "", sw("翻译总开关", set.autoTranslate !== false || set.enterTranslate !== false, function (v) {
         put("autoTranslate", v); put("enterTranslate", v); setTimeout(renderPage, 60);
       })),
-      setRow("plane", DESK ? "回车直接发出" : "点发送直接发出", DESK ? "关掉后回车先显示译文，再按一次才发出" : "关掉后先看译文再发；长按发送键也能先看",
+      setRow("plane", DESK ? "回车直接发出" : "点发送直接发出", DESK ? "关掉后先看译文，再按一次才发" : "关掉后先看译文再发",
         sw(DESK ? "回车直接发出" : "点发送直接发出", !S.previewFirst, function (v) { save("previewFirst", !v); put("previewFirst", !v); })),
-      setRow("bolt", "自动翻译收到的消息", "关掉后要手动点翻译", sw("自动翻译收到的消息", set.autoTranslate !== false, function (v) { put("autoTranslate", v); })),
-      setRow("plane", "新聊天默认翻译成", "自动 = 按客户号码选；印度、中东客户说英语可以选英语",
+      setRow("bolt", "自动翻译收到的消息", "", sw("自动翻译收到的消息", set.autoTranslate !== false, function (v) { put("autoTranslate", v); })),
+      setRow("plane", "新聊天默认翻译成", "自动 = 按客户号码选",
         valueSelect(set.outgoingLang || "auto", [["auto", "自动"]].concat(langs), function (v) { put("outgoingLang", v); })),
-      setRow("bubble", "接收语言", "收到的消息翻成这个语言给你看",
+      setRow("bubble", "接收语言", "",
         valueSelect(set.incomingLang || "zh-CN", langs, function (v) { put("incomingLang", v); })),
-      setRow("engine", "翻译引擎", "数字和价格检查也在里面", el("span", "wsh-row-v", engineName()), function () { N.openSettings(); })
+      setRow("engine", "翻译引擎", "", el("span", "wsh-row-v", engineName()), function () { N.openSettings(); })
     );
     if (DESK) card.append(
-      setRow("cash", "报价自动换成客户货币", "发送时把人民币价格换算好，发前让你确认", sw("报价自动换成客户货币", S.priceConvert, function (v) { save("priceConvert", v); })),
-      setRow("trend", "报价上浮", "换算后再加价，客户只看到最终价格",
+      setRow("cash", "报价自动换成客户货币", "发送前让你确认", sw("报价自动换成客户货币", S.priceConvert, function (v) { save("priceConvert", v); })),
+      setRow("trend", "报价上浮", "客户只看到最终价格",
         valueSelect(String(S.markup || 0), [["0", "不上浮"], ["3", "3%"], ["5", "5%"], ["10", "10%"]], function (v) { save("markup", +v); })),
-      setRow("cash", "默认报价货币", "每个客户还可以在聊天顶部单独改", el("span", "wsh-row-v", curName(S.quoteCur)), function () { sheetCur(true); })
+      setRow("cash", "默认报价货币", "每个客户可以单独改", el("span", "wsh-row-v", curName(S.quoteCur)), function () { sheetCur(true); })
     );
     root.appendChild(card);
     root.appendChild(label("译文展示颜色"));
