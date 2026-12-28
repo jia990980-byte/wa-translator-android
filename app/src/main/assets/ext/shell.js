@@ -268,7 +268,6 @@
     ["PKR", "巴基斯坦卢比"], ["BDT", "孟加拉塔卡"], ["RUB", "俄罗斯卢布"], ["TRY", "土耳其里拉"], ["BRL", "巴西雷亚尔"], ["AOA", "安哥拉宽扎"],
     ["JPY", "日元"], ["KRW", "韩元"], ["HKD", "港币"], ["MYR", "马来西亚林吉特"], ["THB", "泰铢"], ["VND", "越南盾"], ["IDR", "印尼盾"]];
   // 其余的全球货币，中文名由系统给
-  var OFTEN = CURS.length;
   var curNames = null;
   try { curNames = new Intl.DisplayNames(["zh-CN"], { type: "currency" }); } catch (e) {}
   ("AFN ALL AMD ARS AUD AWG AZN BAM BBD BHD BIF BMD BND BOB BSD BTN BWP BYN BZD CAD CDF CHF CLP COP CRC CUP CVE CZK DJF DKK DOP ERN FJD FKP GEL GIP GMD GNF GTQ GYD HNL HTG HUF ILS IRR ISK JMD JOD KGS KHR KMF KYD KZT " +
@@ -276,6 +275,17 @@
     .split(" ").map(function (c) { return [c, { SLE: "塞拉利昂利昂", XCG: "加勒比盾", ZWG: "津巴布韦金币" }[c] || (curNames && curNames.of(c)) || c]; })
     .sort(function (x, y) { return x[1].localeCompare(y[1], "zh-CN"); })
     .forEach(function (x) { CURS.push(x); });
+  // 主要市场是非洲、中东、拉美：这些排前面，每个地区里大市场在前
+  var REGIONS = [["通用", "USD EUR GBP CNY"],
+    ["非洲", "NGN GHS KES TZS UGX ETB ZAR XOF XAF AOA CDF ZMW MZN RWF EGP DZD MAD TND LYD SDG SOS SSP GNF SLE LRD GMD MRU CVE STN MGA MUR SCR KMF DJF ERN BIF MWK ZWG BWP NAD LSL SZL"],
+    ["中东", "IQD SAR AED KWD QAR OMR BHD JOD LBP YER SYP IRR ILS TRY"],
+    ["拉美", "MXN COP PEN CLP BRL ARS VES BOB PYG UYU GTQ HNL NIO CRC PAB DOP CUP HTG JMD TTD GYD SRD BZD BBD BSD AWG XCG XCD KYD"]];
+  var regionOf = {};
+  REGIONS = REGIONS.map(function (g) {
+    return [g[0], g[1].split(" ").map(function (c) { regionOf[c] = g[0]; return CURS.find(function (x) { return x[0] === c; }); })];
+  });
+  REGIONS.push(["其他", CURS.filter(function (x) { return !regionOf[x[0]]; })]);
+  CURS = [].concat.apply([], REGIONS.map(function (g) { return g[1]; }));
   // 客户区号 → 当地货币
   var LOCAL_CUR = {};
   ("USD:1,503,507,593,670,680,691,692 EUR:30,31,32,33,34,39,43,49,351,352,353,356,357,358,359,370,371,372,376,377,378,382,383,385,386,421,262,590,594,596 GBP:44 RUB:7 EGP:20 ZAR:27 HUF:36 RON:40 CHF:41,423 DKK:45,298,299 SEK:46 NOK:47 PLN:48 PEN:51 MXN:52 CUP:53 ARS:54 BRL:55 CLP:56 COP:57 VES:58 " +
@@ -336,10 +346,12 @@
   function ratesReady() {
     return Promise.all([getRates(), Promise.race([getLow(), new Promise(function (r) { setTimeout(r, 12000); })])]);
   }
-  // 自己填的汇率离市场价太远（差四成以上），多半是把金额填进了汇率框：不用它，免得报错价
+  // 自己填的汇率离市场价太远，多半是把金额填进了汇率框：不用它，免得报错价
   function oddRate(cur) {
     var v = S.myRates[cur], now = rates && rates.rates[cur];
-    return v > 0 && now > 0 && (v * now > 1.4 || v * now < 0.6);
+    if (!(v > 0 && now > 0)) return false;
+    // 美元、欧元这些价差很小；有些国家当地实际价能比官方价低一大半，只拦填错位数的
+    return /^(USD|EUR|GBP)$/.test(cur) ? v * now > 1.4 || v * now < 0.6 : v * now > 3 || v * now < 0.15;
   }
   function ownRate(cur) { return S.myRates[cur] > 0 && !oddRate(cur) ? S.myRates[cur] : 0; }
   // 1 元人民币换多少目标货币（自己填了汇率用自己的；其次按近 90 天最低价；再次按今天的）
@@ -455,7 +467,7 @@
         onClose: function () { if (page === "me" && sub === "tr") renderPage(); if (after) after(); } });
       var up = el("div", "wsh-up"), seg = el("div", "wsh-seg");
       up.append(el("span", "wsh-up-t", "上浮"), seg);
-      var q = input("wsh-input wsh-search", "搜索货币：欧元 / AED");
+      var q = input("wsh-input wsh-search", "搜索货币：欧元 / AED / 非洲 / 拉美");
       var list = el("div", "wsh-card wsh-rows");
       var own = el("div", "wsh-card");
       s.body.append(up, q, list, label("我自己的汇率（可以不填）"), own, note("上浮是换算后再加价，客户只看到最终价格。"));
@@ -491,7 +503,7 @@
         var all = CURS.slice();
         if (local) all.sort(function (a, b) { return (b[0] === local || b[0] === "USD" ? 1 : 0) - (a[0] === local || a[0] === "USD" ? 1 : 0); });
         all.forEach(function (x) {
-          if (kw && (x[0] + " " + x[1]).toLowerCase().indexOf(kw) < 0) return;
+          if (kw && (x[0] + " " + x[1] + " " + (regionOf[x[0]] || "其他")).toLowerCase().indexOf(kw) < 0) return;
           var on = x[0] === selected();
           var r = btn("wsh-row wsh-pick" + (on ? " on" : ""), "", function () {
             if (forDefault || !key) save("quoteCur", x[0]);
@@ -524,7 +536,7 @@
     a.inputMode = b.inputMode = "decimal";
     a.step = b.step = "any";
     var sel = el("select", "wsh-select");
-    [["常用", CURS.slice(0, OFTEN)], ["全球其他货币", CURS.slice(OFTEN)]].forEach(function (g) {
+    REGIONS.forEach(function (g) {
       var og = el("optgroup");
       og.label = g[0];
       g[1].forEach(function (x) { if (x[0] === "CNY") return; var o = el("option", "", x[1] + " " + x[0]); o.value = x[0]; og.appendChild(o); });
