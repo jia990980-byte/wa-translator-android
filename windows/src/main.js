@@ -116,9 +116,9 @@ async function rates() {
   return { ok: true, rates: r.rates, unix: m ? m.unix : 0, bank: r.bank };
 }
 
-// 近 30 天最低价。上面的来源只给当天的价，历史用公开的 fawazahmed0/currency-api（不用 Key，一天一个文件）。
+// 近 90 天最低价。上面的来源只给当天的价，历史用公开的 fawazahmed0/currency-api（不用 Key，一天一个文件）。
 // 取过的日子存在 fx.json 里，以后每天只补新的
-const FX_DAYS = 30;
+const FX_DAYS = 90;
 let fxBusy = null, fxNext = 0;
 const fxFile = () => path.join(app.getPath('userData'), 'fx.json');
 
@@ -142,8 +142,8 @@ async function fxHistory() {
   const missing = days.filter((d) => !hist[d]);
   if (missing.length && Date.now() > fxNext) {
     let added = 0;
-    for (let i = 0; i < missing.length; i += 6) {
-      const part = missing.slice(i, i + 6);
+    for (let i = 0; i < missing.length; i += 10) {
+      const part = missing.slice(i, i + 10);
       const got = await Promise.all(part.map(fxDay));
       got.forEach((r, n) => { if (r) { hist[part[n]] = r; added++; } });
       if (!got.some(Boolean)) break; // 连不上就先不往下试
@@ -500,7 +500,7 @@ app.whenReady().then(async () => {
   if (SMOKE) return require('./smoke')({ dir: SMOKE, app, store, waWin, bgWin, openSettings, openCalls, openDocs: () => docs.open(), windows: () => ({ setWin, callsWin }), askBg, waErrors, rates });
   buildTray();
   setTimeout(remindDue, 20000);
-  setTimeout(() => { ratesLow().catch(() => {}); }, 15000); // 先把 30 天汇率备好
+  setTimeout(() => { ratesLow().catch(() => {}); }, 5000); // 先把 90 天汇率备好
   setInterval(remindDue, 60000);
   if (!store.get('aliKey', '') || !store.get('aliWorkspace', '')) openSettings();
 });

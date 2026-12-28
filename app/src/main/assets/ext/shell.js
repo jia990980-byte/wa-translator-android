@@ -309,32 +309,32 @@
     });
     return ratesP;
   }
-  // 近 30 天的历史价（只有电脑版有汇率换算）
-  var low30 = null, lowP = null, lowAt = 0, lowDone = false;
+  // 近 90 天的历史价（只有电脑版有汇率换算）
+  var lowHist = null, lowP = null, lowAt = 0, lowDone = false;
   function getLow() {
     if (!DESK) return Promise.resolve(null);
-    if (low30 && Date.now() - lowAt < 3600000) return Promise.resolve(low30);
+    if (lowHist && Date.now() - lowAt < 3600000) return Promise.resolve(lowHist);
     if (lowP) return lowP;
     lowP = new Promise(function (res) {
       rt.sendMessage({ type: "rates-low" }, function (r) {
         lowP = null;
         lowDone = true;
-        if (r && r.ok) { low30 = r; lowAt = Date.now(); }
-        res(low30);
+        if (r && r.ok) { lowHist = r; lowAt = Date.now(); }
+        res(lowHist);
       });
     });
     return lowP;
   }
-  // 30 天里「1 外币 = 几元」最低的那天；今天更低就算今天（day 为空）
+  // 90 天里「1 外币 = 几元」最低的那天；今天更低就算今天（day 为空）
   function lowOf(cur) {
-    var l = low30 && low30.low[cur], now = rates && rates.rates[cur];
+    var l = lowHist && lowHist.low[cur], now = rates && rates.rates[cur];
     if (!l) return null;
     return now > l.per ? { per: now, day: "" } : l;
   }
-  function lowName() { return "近 " + (low30 && low30.days < 25 ? low30.days : 30) + " 天最低"; }
+  function lowName() { return "近 " + (lowHist && lowHist.days < 80 ? lowHist.days : 90) + " 天最低"; }
   function yuanPer(cur, per) { return per > 1000 ? "1 元 = " + Number(per.toPrecision(5)) + " " + cur : "1 " + cur + " = " + Number((1 / per).toPrecision(5)) + " 元"; }
   function ratesReady() {
-    return Promise.all([getRates(), Promise.race([getLow(), new Promise(function (r) { setTimeout(r, 4000); })])]);
+    return Promise.all([getRates(), Promise.race([getLow(), new Promise(function (r) { setTimeout(r, 12000); })])]);
   }
   // 自己填的汇率离市场价太远（差四成以上），多半是把金额填进了汇率框：不用它，免得报错价
   function oddRate(cur) {
@@ -342,7 +342,7 @@
     return v > 0 && now > 0 && (v * now > 1.4 || v * now < 0.6);
   }
   function ownRate(cur) { return S.myRates[cur] > 0 && !oddRate(cur) ? S.myRates[cur] : 0; }
-  // 1 元人民币换多少目标货币（自己填了汇率用自己的；其次按近 30 天最低价；再次按今天的）
+  // 1 元人民币换多少目标货币（自己填了汇率用自己的；其次按近 90 天最低价；再次按今天的）
   function perCny(cur) {
     if (cur === "CNY") return 1;
     if (ownRate(cur)) return 1 / ownRate(cur);
@@ -363,6 +363,7 @@
     else if (bankTime(cur)) t = "按中国银行结汇价：" + yuanPer(cur, rates.rates[cur]);
     else if (bankUsd() && rates.rates[cur]) t = "按中国银行美元结汇价折算：" + yuanPer(cur, rates.rates[cur]);
     else if (rates && rates.unix) { var d = new Date(rates.unix * 1000); t = (d.getMonth() + 1) + " 月 " + d.getDate() + " 日的汇率"; }
+    if (S.useLow && !ownRate(cur) && !lowOf(cur)) t += "（近 90 天最低价还没取到，先按这个算）";
     if (oddRate(cur)) t = "你填的汇率 1 " + cur + " = " + S.myRates[cur] + " 元和市场价差太多，没有用它。" + t;
     if (S.markup) t += "，上浮 " + S.markup + "%";
     return t;
