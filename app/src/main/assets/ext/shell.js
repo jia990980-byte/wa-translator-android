@@ -2098,13 +2098,14 @@
       e.stopImmediatePropagation();
     }, true);
     window.addEventListener("resize", function () { if (document.body) layoutDesk(); });
-    // 点开菜单后的一小会儿里，看菜单有没有伸到右边被挡住
-    var fitTill = 0;
-    var fitLoop = function () { fitMenus(); if (Date.now() < fitTill) requestAnimationFrame(fitLoop); };
-    ["contextmenu", "click", "keyup"].forEach(function (t) {
-      window.addEventListener(t, function () {
-        if (Date.now() >= fitTill) requestAnimationFrame(fitLoop);
-        fitTill = Date.now() + 800;
+    // 点开菜单后看几眼，有没有伸到右边被挡住。只看几次：每一帧都看会让换聊天变卡、点了没反应
+    var fitTimers = [];
+    ["contextmenu", "click"].forEach(function (t) {
+      window.addEventListener(t, function (e) {
+        fitTimers.forEach(clearTimeout);
+        fitTimers = [];
+        if (t === "click" && e.target && e.target.closest && e.target.closest("#pane-side, .wsh-cust, .wsh-rail, .wsh-page, .wsh-mask, .wsh-compose")) return; // 点客户换聊天，没有菜单要看
+        fitTimers = [40, 140, 320, 650].map(function (ms) { return setTimeout(fitMenus, ms); });
       }, true);
     });
   }

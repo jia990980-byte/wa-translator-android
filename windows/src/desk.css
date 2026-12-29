@@ -207,3 +207,6 @@ html.wsh-desk .wsh-cust .wsh-cu-all .wsh-cu-go { margin: 6px 0 4px; }
 .wsh-sheet .wsh-sum-next p { color: #3a2600; font-size: 16.5px; font-weight: 700; }
 body.dark .wsh-cu-nx, body.dark .wsh-sheet .wsh-noteline.wsh-sum-next { background: #3a2f17; color: #ffdf9e; }
 body.dark .wsh-sheet .wsh-sum-next span, body.dark .wsh-sheet .wsh-sum-next p { color: #ffdf9e; }
+
+/* 列表里我们加的字不接鼠标：不然按下和松开之间字被换掉，这一下就白点了 */
+html.wsh-desk #pane-side .wat-row-zh, html.wsh-desk #pane-side .wat-row-meta { pointer-events: none; }
