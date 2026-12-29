@@ -23,6 +23,17 @@ final class BgHealth {
     private static volatile String socket = "";
     private static long tickAt, offlineAt;
     private static boolean pageStale;
+    private static boolean wasOn; // 这次打开后连上过：没连上过就不提醒（比如还没登录）
+
+    /** 现在收不收得到消息：""=正常，net=和 WhatsApp 断开超过 2 分钟，page=网页停了，out=登录掉了 */
+    static synchronized String trouble() {
+        long now = SystemClock.elapsedRealtime();
+        if ("CONNECTED".equals(socket)) wasOn = true;
+        if (!wasOn) return "";
+        if (pageStale) return "page";
+        if (socket.startsWith("UNPAIRED")) return "out";
+        return offlineAt > 0 && now - offlineAt >= 120_000 ? "net" : "";
+    }
 
     private static SharedPreferences sp(Context c) { return c.getSharedPreferences("bghealth", Context.MODE_PRIVATE); }
 
