@@ -1665,7 +1665,7 @@
       stageChip = btn("wsh-cb wsh-cb-stage", "", openStage);
     }
     var tools = el("span", "wsh-comp-tools");
-    [["bolt", "快捷回复", "q", function () { sheetQuick(false); }], ["lines", "总结", "s", sheetSummary], ["doc", "单证", "d", openDocs]].filter(function (t) { return DESK || t[2] === "q"; }).forEach(function (t) {
+    [["bolt", "快捷回复", "q", function () { sheetQuick(false); }], ["lines", "总结", "s", sheetSummary], ["fx", "汇率", "f", function () { sheetFx(); }], ["doc", "单证", "d", openDocs]].filter(function (t) { return DESK || t[2] === "q"; }).forEach(function (t) {
       var b = btn("wsh-comp-tool " + t[2], "", t[3]);
       b.append(icon(t[0], 18), el("span", "", t[1]));
       b.title = t[1];
