@@ -101,12 +101,6 @@ html.wsh-desk .wsh-cust .wsh-cu-st button.on { font-weight: 700; color: #1450c4;
 .wsh-cu-next.due { color: #a02418; font-weight: 700; }
 .wsh-cu-h { display: flex; justify-content: space-between; align-items: center; font-size: 16.5px; line-height: 24px; font-weight: 700; }
 html.wsh-desk .wsh-cust .wsh-textbtn { padding: 4px 0 4px 8px; font-size: 14px; line-height: 20px; font-weight: 600; color: #1450c4; }
-.wsh-cu-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
-.wsh-cu-two span, .wsh-cu-two b { display: block; }
-.wsh-cu-two b { font-size: 21px; line-height: 29px; overflow-wrap: anywhere; }
-.wsh-cu-two b.long { font-size: 15.5px; line-height: 23px; }
-.wsh-cu p { margin: 8px 0 0; overflow-wrap: anywhere; }
-.wsh-cu-todo { margin: 12px -16px -14px; padding: 11px 16px 13px; border-radius: 0 0 14px 14px; background: #fff3dc; color: #3a2600; font-weight: 700; overflow-wrap: anywhere; }
 html.wsh-desk .wsh-cust .wsh-cu-go { width: 100%; height: 42px; margin-top: 10px; border-radius: 12px; background: var(--wsh-accent); color: #fff; font-size: 15.5px; font-weight: 700; }
 html.wsh-desk .wsh-cu.wsh-cu-acts { padding: 4px 16px; }
 html.wsh-desk .wsh-cust .wsh-cu-act { width: 100%; height: 48px; display: flex; align-items: center; gap: 12px; padding: 0; font-size: 16px; text-align: left; }
@@ -124,7 +118,6 @@ body.dark .wsh-cu-s, body.dark .wsh-cu-next, html.wsh-desk body.dark .wsh-cust .
 html.wsh-desk body.dark .wsh-cust .wsh-cu-st button { border-color: #333a46; }
 html.wsh-desk body.dark .wsh-cust .wsh-cu-st button.done { border-color: var(--wsh-accent); }
 html.wsh-desk body.dark .wsh-cust .wsh-cu-st button.on, html.wsh-desk body.dark .wsh-cust .wsh-textbtn { color: #8fb6ff; }
-body.dark .wsh-cu-todo { background: #3a2f17; color: #ffdf9e; }
 
 /* 右边已经有的，输入框上面就不重复放 */
 html.wsh-desk.wsh-cust-on .wsh-compose .wsh-cb-stage, html.wsh-desk.wsh-cust-on .wsh-compose .wsh-comp-tool.s { display: none; }
@@ -198,6 +191,14 @@ html.wsh-desk .wsh-row-s, html.wsh-desk .wsh-noteline span { font-size: 12.5px; 
 html.wsh-desk .wsh-page .wsh-stage { font-size: 11.5px; }
 
 /* 聊天总结：现在该做什么放最前面 */
+.wsh-cu.wsh-cu-sum.full { flex: 1 1 0; min-height: 260px; display: flex; flex-direction: column; padding-bottom: 6px; }
+.wsh-cu-all { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-right: -10px; padding-right: 10px; overflow-y: auto; scrollbar-width: thin; }
+.wsh-cu-all > * { flex: none; }
+.wsh-cu-all > .wsh-cu-row { flex: 1 0 auto; padding: 9px 0 10px; border-top: 1px solid var(--wsh-line); }
+.wsh-cu-nx + .wsh-cu-row, .wsh-cu-go + .wsh-cu-row { border-top: 0; }
+.wsh-cu-row span { display: block; }
+.wsh-cu-row b { display: block; font-size: 16px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
+html.wsh-desk .wsh-cust .wsh-cu-all .wsh-cu-go { margin: 6px 0 4px; }
 .wsh-cu-nx { margin: 8px 0 4px; padding: 10px 12px 11px; border-radius: 12px; background: #fff3dc; color: #3a2600; overflow-wrap: anywhere; }
 .wsh-cu-nx span { display: block; font-size: 13px; opacity: 0.8; }
 .wsh-cu-nx b { display: block; font-size: 16.5px; line-height: 24px; }

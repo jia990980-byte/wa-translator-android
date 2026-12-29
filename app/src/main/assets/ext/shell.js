@@ -1908,26 +1908,26 @@
     sumSig = sg;
     custSum.textContent = "";
     custSum.hidden = !open || cinfo.isGroup;
+    custSum.classList.toggle("full", !!rec);
     var h = el("div", "wsh-cu-h");
-    h.append(el("span", "", "聊天总结"), btn("wsh-textbtn", rec ? "看全部" : "", sheetSummary));
+    h.append(el("span", "", "聊天总结"), btn("wsh-textbtn", rec ? "更多" : "", sheetSummary));
     custSum.appendChild(h);
     if (!rec) return custSum.append(el("div", "wsh-cu-s", "不用翻聊天，看谈到哪了。"), btn("wsh-cu-go", "总结一下", sheetSummary));
-    var x = rec.sum, two = el("div", "wsh-cu-two");
+    // 总结全部往下排，一直排到最底；太长就在里面往下滚
+    var x = rec.sum, box = el("div", "wsh-cu-all");
     if (x.next) {
       var nx = el("div", "wsh-cu-nx");
       nx.append(el("span", "", "现在该做"), el("b", "", x.next));
-      custSum.appendChild(nx);
+      box.appendChild(nx);
     }
-    [["数量", x.qty], ["价格", x.price]].forEach(function (y) {
-      if (!y[1]) return;
-      var d = el("div");
-      d.append(el("span", "wsh-cu-s", y[0]), el("b", y[1].length > 12 ? "long" : "", y[1]));
-      two.appendChild(d);
+    if (news) box.appendChild(btn("wsh-cu-go", "有 " + (news >= 200 ? "很多" : news) + " 条新消息，更新总结", sheetSummary));
+    SUM_ROWS.forEach(function (r) {
+      if (r[0] === "next" || !x[r[0]]) return;
+      var d = el("div", "wsh-cu-row");
+      d.append(el("span", "wsh-cu-s", r[1]), el("b", "", x[r[0]]));
+      box.appendChild(d);
     });
-    if (two.childElementCount) custSum.appendChild(two);
-    if (x.need || x.now) custSum.appendChild(el("p", "", x.need || x.now));
-    if (news) custSum.appendChild(btn("wsh-cu-go", "有 " + (news >= 200 ? "很多" : news) + " 条新消息，更新总结", sheetSummary));
-    if (x.todo && !x.next) custSum.appendChild(el("div", "wsh-cu-todo", "我要做：" + x.todo));
+    custSum.appendChild(box);
   }
   // 聊天背景：WhatsApp 的米色花纹换成自己选的背景（按大小和有没有底图找，不靠它的类名）。深色模式不动
   function hasPic(e, pseudo) { var c = getComputedStyle(e, pseudo); return /url\(/.test(c.backgroundImage + " " + (c.maskImage || "")) && (!pseudo || c.content !== "none"); }
