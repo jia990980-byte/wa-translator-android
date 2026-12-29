@@ -457,9 +457,9 @@
         card.appendChild(r);
       });
       s.body.append(card, note(rateNote(cur)));
-      var use = btn("wsh-primary", "用换算价", function () { finish(converted(text, found, cur)); });
+      var use = btn("wsh-primary", found.length === 1 ? "按 " + priceIn(found[0], cur) + " 发出" : "按换算价发出", function () { finish(converted(text, found, cur)); });
       s.body.appendChild(use);
-      s.body.appendChild(btn("wsh-ghost", "保留人民币价", function () { finish(text); }));
+      s.body.appendChild(btn("wsh-ghost", "不换，照原样发", function () { finish(text); }));
       if (!ownRate(cur)) ratesCredit(s.body);
       if (DESK) use.focus(); // 再按一次回车 = 用换算价
     });
@@ -533,7 +533,7 @@
     });
   }
 
-  function sheetFx() {
+  function sheetFx(start) {
     var s = openSheet({ title: "汇率换算", left: "关闭" });
     var cur = document.getElementById("main") ? curFor(cinfo.key) : S.quoteCur; // 开着聊天就用这个客户的货币
     if (cur === "CNY") cur = "USD";
@@ -607,6 +607,7 @@
     drawRef();
     drawOwn();
     function loaded() { drawRef(); calc(); }
+    if (typeof start === "string") { a.value = start; calc(); }
     getRates().then(loaded);
     getLow().then(loaded);
   }
@@ -630,7 +631,7 @@
   // ---------- 常用语 ----------
   function sheetQuick(manage) {
     var editing = !!manage;
-    var s = openSheet({ title: "常用语", left: "关闭", tall: true, right: { text: editing ? "完成" : "编辑", fn: function () {
+    var s = openSheet({ title: "快捷回复", left: "关闭", tall: true, right: { text: editing ? "完成" : "编辑", fn: function () {
       editing = !editing;
       s.right.textContent = editing ? "完成" : "编辑";
       draw();
@@ -650,12 +651,12 @@
     function draw() {
       list.textContent = "";
       add.hidden = !editing;
-      if (!S.quickReplies.length) list.appendChild(note("还没有常用语，点右上角「编辑」添加。"));
+      if (!S.quickReplies.length) list.appendChild(note("还没有快捷回复，点右上角「编辑」添加。"));
       S.quickReplies.forEach(function (t, i) {
         var r = el("div", "wsh-row wsh-qr");
         var main = btn("wsh-qr-t", t, function () {
           if (editing) return;
-          if (!$("#main")) return toast("打开聊天后，在输入框上方点「常用语」就能用");
+          if (!$("#main")) return toast("打开聊天后，在输入框上方点「快捷回复」就能用");
           if (insertIntoInput(t)) s.close();
         });
         r.appendChild(main);
@@ -690,6 +691,8 @@
   }
   function crmKey(c) { return c.pn || c.chat || c.key || ""; }
   function customers() { return Object.keys(S.crm).map(function (k) { return Object.assign({ k: k }, S.crm[k]); }); }
+  // 电脑版：译好的中文名；没有就是空
+  function zhName(n) { return DESK && S.namesZh && n && window.__watNameZh ? window.__watNameZh(n) : ""; }
   function dueCount() { var t = today(); return customers().filter(function (x) { return x.next && x.next <= t && x.stage !== "已流失"; }).length; }
   function putCrm(k, patch) {
     var m = Object.assign({}, S.crm);
@@ -1243,7 +1246,7 @@
         var r = btn("wsh-row", "", function () { sheetCustomer(c.k, c); });
         var m = el("span", "wsh-row-m");
         var line = el("span", "wsh-row-t");
-        line.append(el("span", "wsh-name", c.name || "+" + c.pn), el("span", "wsh-stage " + STAGE_CLS[c.stage], c.stage));
+        line.append(el("span", "wsh-name", zhName(c.name) || c.name || "+" + c.pn), el("span", "wsh-stage " + STAGE_CLS[c.stage], c.stage));
         m.appendChild(line);
         var time = c.pn ? watLocalTime(watTzCode(c.pn)) : null;
         m.appendChild(el("span", "wsh-row-s", c.notes && c.notes[0] ? c.notes[0].s : time ? time.country + " " + time.time : ""));
@@ -1683,9 +1686,9 @@
   }
 
   // ---------- 电脑版：右边的工具栏和侧面板 ----------
-  var RAIL = [["cust", "客户", "people"], ["work", "工作台", "work"], ["quick", "常用语", "bolt"], ["fx", "汇率", "fx"], ["doc", "单证", "doc"], null,
+  var RAIL = [["cust", "客户", "people"], ["work", "工作台", "work"], ["quick", "快捷回复", "bolt"], ["fx", "汇率", "fx"], ["doc", "单证", "doc"], null,
     ["calls", "通话", "phone"], ["tr", "翻译", "globe"], ["set", "设置", "gear"]];
-  var RAIL_W = 68, PANEL_W = 364, railEl = null;
+  var RAIL_W = 68, PANEL_W = 400, railEl = null;
   function railClick(k) {
     if (k === "cust") return showCust(true);
     if (k === "work") { if (page === "work") go("chats"); else go("work"); }
@@ -1773,7 +1776,7 @@
     a.setAttribute("aria-label", "人民币金额");
     var unit = btn("wsh-textbtn", "", function () { sheetCur(false); });
     var h = el("div", "wsh-cu-h");
-    h.append(el("span", "", "汇率换算"), btn("wsh-textbtn", "详细", sheetFx));
+    h.append(el("span", "", "汇率换算"), btn("wsh-textbtn", "详细", function () { sheetFx(a.value || "195"); }));
     row.append(a, el("span", "wsh-cu-s", "元 ="), out, unit);
     box.append(h, row, info);
     var sig = "";
