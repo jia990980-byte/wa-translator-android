@@ -791,7 +791,19 @@
   }
 
   // ---------- 电脑版：聊天总结 ----------
-  var SUM_ROWS = [["now", "现在到哪一步"], ["need", "客户要什么"], ["qty", "数量"], ["price", "价格"], ["deal", "付款、交期、运输"], ["todo", "我要做的"], ["wait", "等客户的"], ["other", "其他"]];
+  var SUM_ROWS = [["next", "现在该做什么"], ["now", "现在到哪一步"], ["need", "客户要什么"], ["qty", "数量"], ["price", "价格"], ["deal", "付款、交期、运输"], ["todo", "我要做的"], ["wait", "等客户的"], ["other", "其他"]];
+  // 总结以后又来了几条新消息
+  var fresh = { key: "", n: 0 }, freshAt = 0;
+  if (DESK) window.addEventListener("message", function (e) {
+    if (e.source !== window || !e.data || e.data.__wat !== "chat-new" || e.data.key !== cinfo.key) return;
+    if (cinfo.pn && e.data.pn ? e.data.pn !== cinfo.pn : e.data.chat !== cinfo.chat) return;
+    fresh = { key: cinfo.key, n: Number(e.data.n) || 0 };
+  });
+  function askFresh(rec) {
+    if (Date.now() - freshAt < 3000) return;
+    freshAt = Date.now();
+    window.postMessage({ __wat: "chat-new-req", key: cinfo.key, since: rec.last }, "*");
+  }
   function readLines() {
     return new Promise(function (ok, no) {
       var id = "sum" + Date.now() + Math.random();
@@ -827,6 +839,7 @@
           SUM_ROWS.forEach(function (r) {
             if (!rec.sum[r[0]]) return;
             var line = el("div", "wsh-noteline");
+            if (r[0] === "next") line.classList.add("wsh-sum-next");
             line.append(el("span", "", r[1]), el("p", "", rec.sum[r[0]]));
             card.appendChild(line);
           });
@@ -843,6 +856,7 @@
           btn("", "重新总结", run));
           body.appendChild(acts);
         } else body.appendChild(btn("wsh-primary", "再试一次", run));
+        if (rec && rec.n < 30) body.appendChild(note("这次只读到 " + rec.n + " 条消息。如果你们聊过更多，先在聊天里往上翻一翻，再点「重新总结」，会更全。"));
         body.appendChild(note("由 AI 根据文字聊天写的，语音和图片里的内容不算在内。价格和数量请对照原聊天。"));
       }
       function dayText(t) { var d = new Date(t); return (d.getMonth() + 1) + "/" + d.getDate() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); }
@@ -868,6 +882,7 @@
           all[k] = rec;
           Object.keys(all).sort(function (a, b) { return all[b].at - all[a].at; }).slice(300).forEach(function (x) { delete all[x]; });
           save("chatSums", all);
+          fresh = { key: k, n: 0 };
           layoutDesk();
           busy = false;
           if (!closed) draw();
@@ -1900,7 +1915,9 @@
       }
     }
     var rec = open && !cinfo.isGroup ? S.chatSums[cinfo.key] : null;
-    var sg = JSON.stringify([open, cinfo.isGroup, cinfo.key, rec && rec.at]);
+    if (rec) askFresh(rec);
+    var news = rec && fresh.key === cinfo.key ? fresh.n : 0;
+    var sg = JSON.stringify([open, cinfo.isGroup, cinfo.key, rec && rec.at, news]);
     if (sg === sumSig) return;
     sumSig = sg;
     custSum.textContent = "";
@@ -1910,6 +1927,11 @@
     custSum.appendChild(h);
     if (!rec) return custSum.append(el("div", "wsh-cu-s", "不用翻聊天，看谈到哪了。"), btn("wsh-cu-go", "总结一下", sheetSummary));
     var x = rec.sum, two = el("div", "wsh-cu-two");
+    if (x.next) {
+      var nx = el("div", "wsh-cu-nx");
+      nx.append(el("span", "", "现在该做"), el("b", "", x.next));
+      custSum.appendChild(nx);
+    }
     [["数量", x.qty], ["价格", x.price]].forEach(function (y) {
       if (!y[1]) return;
       var d = el("div");
@@ -1918,7 +1940,8 @@
     });
     if (two.childElementCount) custSum.appendChild(two);
     if (x.need || x.now) custSum.appendChild(el("p", "", x.need || x.now));
-    if (x.todo) custSum.appendChild(el("div", "wsh-cu-todo", "我要做：" + x.todo));
+    if (news) custSum.appendChild(btn("wsh-cu-go", "有 " + (news >= 200 ? "很多" : news) + " 条新消息，更新总结", sheetSummary));
+    if (x.todo && !x.next) custSum.appendChild(el("div", "wsh-cu-todo", "我要做：" + x.todo));
   }
   // 聊天背景：WhatsApp 的米色花纹换成自己选的背景（按大小和有没有底图找，不靠它的类名）。深色模式不动
   function hasPic(e, pseudo) { var c = getComputedStyle(e, pseudo); return /url\(/.test(c.backgroundImage + " " + (c.maskImage || "")) && (!pseudo || c.content !== "none"); }

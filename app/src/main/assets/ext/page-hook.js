@@ -179,6 +179,15 @@
     } catch (_) { post({ __wat: "chat-lines", reqId, ok: false }); }
   });
 
+  // 上次总结以后又来了几条（只数已经在页面里的，不去加载）
+  window.addEventListener("message", (e) => {
+    if (e.source !== window || !e.data || e.data.__wat !== "chat-new-req") return;
+    try {
+      const chat = activeChat(), info = activeChatInfo();
+      if (chat && info.chat) post({ __wat: "chat-new", key: e.data.key, chat: info.chat, pn: info.pn, n: chatLines(chat, 200).filter((x) => x.t > Number(e.data.since)).length });
+    } catch (_) {}
+  });
+
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data || e.data.__wat !== "chat-req") return;
     post({ __wat: "chat-info", reqId: e.data.reqId, ...activeChatInfo() });
