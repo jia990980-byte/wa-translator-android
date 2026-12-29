@@ -23,6 +23,15 @@ module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls
     // 银行牌价读没读到（只记录，不影响结果：云端可能连不上银行网站）
     const fx = await rates();
     out.fx = { ok: fx.ok, usd: fx.ok && 1 / fx.rates.USD, bank: fx.bank };
+    // 款式图片：建一个小文件夹，看读不读得到、缩略图出不出得来
+    const cdir = path.join(dir, 'cat');
+    fs.mkdirSync(path.join(cdir, 'ABS'), { recursive: true });
+    fs.copyFileSync(path.join(__dirname, '..', 'build', 'icon.png'), path.join(cdir, 'ABS', 'A101.png'));
+    store.set({ catDir: cdir });
+    const cat = require('./catalog')({ store: () => store, nativeImage: require('electron').nativeImage });
+    const cl = await cat.list(), ct = await cat.thumb('ABS/A101.png'), cr = await cat.read(['ABS/A101.png', '../status.json']);
+    out.cat = { n: cl.items.length, thumb: ct.length, read: cr.files.length, bad: cr.bad.length };
+    if (cl.items.length !== 1 || ct.length < 500 || cr.files.length !== 1 || cr.bad.length !== 1) out.errors.push('款式图片读取不对 ' + JSON.stringify(out.cat));
     const now = Date.now() - 600000;
     store.set({ callLogs: [{ id: 'c' + now, name: 'Alh Test（示例）', pn: '2348012345678', country: '尼日利亚', start: now, end: now + 185000,
       lines: [{ t: now + 3000, kind: 'cust', src: 'How much is the 20 inch suitcase per carton?', trans: '20寸行李箱一箱多少钱？' }, { t: now + 12000, kind: 'mine', src: '一箱六个，三百美金。', trans: 'Six pieces per carton, 300 US dollars.' }],

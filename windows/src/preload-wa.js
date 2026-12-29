@@ -61,6 +61,12 @@ if (here) {
       openNotifySettings: () => ipcRenderer.send('open-settings'),
       openCalls: () => ipcRenderer.send('open-calls'),
       openDocs: () => ipcRenderer.send('open-docs'),
+      catalog: {
+        list: () => ipcRenderer.invoke('cat-list'),
+        thumb: (id) => ipcRenderer.invoke('cat-thumb', String(id)),
+        read: (ids) => ipcRenderer.invoke('cat-read', ids.map(String)),
+        pick: () => ipcRenderer.invoke('cat-pick')
+      },
       saveBackup: (name, text) => ipcRenderer.send('save-backup', String(name), String(text))
     };
     window.__watShim = chrome;

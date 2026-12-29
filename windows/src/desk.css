@@ -64,7 +64,7 @@ html.wsh-desk .wsh-comp-tools { justify-content: flex-end; gap: 2px; min-width: 
 html.wsh-desk .wsh-compose .wsh-comp-tool { flex-direction: row; gap: 6px; min-width: 32px; height: 32px; padding: 0 10px; border-radius: 16px; font-size: 12.5px; font-weight: 600; color: var(--wsh-ink); }
 html.wsh-desk .wsh-compose .wsh-comp-tool:hover, html.wsh-desk .wsh-compose .wsh-cb:hover { background: var(--wsh-accent-soft); }
 html.wsh-desk .wsh-comp-auto { flex-direction: row; gap: 8px; font-size: 12.5px; padding-left: 6px; white-space: nowrap; }
-@container (max-width: 800px) { .wsh-comp-tool > span:not(.wsh-ic) { display: none; } }
+@container (max-width: 880px) { .wsh-comp-tool > span:not(.wsh-ic) { display: none; } }
 @container (max-width: 640px) { .wsh-comp-auto > span:first-child, .wsh-comp-lang small { display: none; } }
 @container (max-width: 400px) { .wsh-comp-tools { display: none !important; } }
 
@@ -123,8 +123,8 @@ html.wsh-desk body.dark .wsh-cust .wsh-cu-st button.on, html.wsh-desk body.dark 
 html.wsh-desk.wsh-cust-on .wsh-compose .wsh-cb-stage, html.wsh-desk.wsh-cust-on .wsh-compose .wsh-comp-tool.s { display: none; }
 /* 快捷回复、汇率、单证：放在顶部翻译这一行，带字 */
 html.wsh-desk .wsh-compose .wsh-comp-tool, html.wsh-desk .wsh-compose .wsh-cb { height: 36px; border-radius: 18px; font-size: 14.5px; }
-@container (max-width: 760px) { html.wsh-desk.wsh-cust-on .wsh-comp-auto > span:first-child, html.wsh-desk.wsh-cust-on .wsh-comp-lang small { display: none; } }
-@container (min-width: 540px) { html.wsh-desk.wsh-cust-on .wsh-comp-tool > span:not(.wsh-ic) { display: inline; } }
+@container (max-width: 850px) { html.wsh-desk.wsh-cust-on .wsh-comp-auto > span:first-child, html.wsh-desk.wsh-cust-on .wsh-comp-lang small { display: none; } }
+@container (min-width: 610px) { html.wsh-desk.wsh-cust-on .wsh-comp-tool > span:not(.wsh-ic) { display: inline; } }
 
 /* ========== 字大、排松、只用蓝白灰 ========== */
 html.wsh-desk .wsh-comp-row { height: 52px; }
@@ -210,3 +210,32 @@ body.dark .wsh-sheet .wsh-sum-next span, body.dark .wsh-sheet .wsh-sum-next p { 
 
 /* 列表里我们加的字不接鼠标：不然按下和松开之间字被换掉，这一下就白点了 */
 html.wsh-desk #pane-side .wat-row-zh, html.wsh-desk #pane-side .wat-row-meta { pointer-events: none; }
+
+/* ========== 选款式图片 ========== */
+html.wsh-desk .wsh-drawer .wsh-sheet.wsh-wide { width: 600px; }
+.wsh-sheet .wsh-cat { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
+.wsh-cat [hidden] { display: none !important; }
+.wsh-cat-top { flex: none; padding: 2px 18px 10px; }
+.wsh-cat-tabs { display: flex; gap: 8px; margin-top: 10px; padding-bottom: 4px; overflow-x: auto; scrollbar-width: thin; }
+html.wsh-desk .wsh-cat-tabs button { flex: none; height: 34px; padding: 0 14px; border-radius: 17px; background: var(--wsh-pill); font-size: 14.5px; font-weight: 600; white-space: nowrap; }
+html.wsh-desk .wsh-cat-tabs button.on { background: var(--wsh-ink); color: var(--wsh-card); }
+.wsh-cat-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-content: start; padding: 2px 18px 16px; }
+html.wsh-desk button.wsh-cat-c { position: relative; display: block; min-width: 0; padding: 5px 5px 8px; border: 2px solid var(--wsh-line); border-radius: 14px; background: var(--wsh-card); text-align: center; }
+html.wsh-desk button.wsh-cat-c:hover { border-color: #9dbdf8; }
+html.wsh-desk button.wsh-cat-c.on { border-color: var(--wsh-accent); background: var(--wsh-accent-soft); }
+html.wsh-desk button.wsh-cat-c:focus-visible { outline: 2px solid var(--wsh-accent); outline-offset: 2px; }
+.wsh-cat-pic { display: flex; align-items: center; justify-content: center; height: 138px; border-radius: 9px; overflow: hidden; background: #f3f5f9; font-size: 13px; color: #667085; }
+.wsh-cat-pic img { width: 100%; height: 100%; object-fit: contain; }
+.wsh-cat-c b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 6px; padding: 0 4px; font-size: 14.5px; line-height: 20px; font-weight: 600; overflow-wrap: anywhere; }
+.wsh-cat-c small { display: block; font-size: 12.5px; line-height: 17px; color: var(--wsh-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wsh-cat-c i { position: absolute; top: 10px; right: 10px; width: 28px; height: 28px; box-sizing: border-box; border: 2px solid #aab6c8; border-radius: 50%; background: #fff; font: 700 15px/24px var(--wsh-font); color: #fff; }
+.wsh-cat-c.on i { border-color: var(--wsh-accent); background: var(--wsh-accent); }
+.wsh-cat-tail, .wsh-cat-empty { grid-column: 1 / -1; min-height: 30px; padding: 8px 4px; font-size: 13.5px; line-height: 20px; color: var(--wsh-sub); }
+.wsh-cat-empty { padding: 60px 40px; text-align: center; font-size: 16px; line-height: 26px; }
+html.wsh-desk .wsh-cat-empty button.wsh-primary { width: 220px; margin: 18px auto 0; }
+.wsh-cat-foot { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 18px 14px; border-top: 1px solid var(--wsh-line); font-size: 15px; font-weight: 600; }
+html.wsh-desk .wsh-cat-foot button.wsh-primary { flex: 1; width: auto; margin: 0; }
+html.wsh-desk .wsh-cat-foot button.wsh-primary:disabled { opacity: 0.4; cursor: default; }
+body.dark .wsh-cat-pic { background: #0f131a; }
+html.wsh-desk .wsh-wide .wsh-sh-btn { white-space: nowrap; }
+html.wsh-desk .wsh-cat-top .wsh-input, html.wsh-desk .wsh-cat-tabs button:not(.on) { background: var(--wsh-card); }

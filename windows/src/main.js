@@ -9,6 +9,7 @@ const socks = require('./socks');
 const proxyCheck = require('./proxycheck');
 const bank = require('./bankrate');
 const makeDocs = require('./docs');
+const makeCatalog = require('./catalog');
 
 const SMOKE = process.env.WAT_SMOKE || ''; // 云端试跑：结果写到这个文件夹
 if (SMOKE) app.setPath('userData', path.join(SMOKE, 'profile'));
@@ -24,8 +25,8 @@ const isWaUrl = (u) => { try { return new URL(u).origin === 'https://web.whatsap
 
 // 这些设置只能在设置页改，网页里的脚本改不了
 const APP_ONLY = new Set(['aliKey', 'aliWorkspace', 'aliRegion', 'mtModel', 'smartArabic', 'callVoice', 'aliVoice', 'numberCheck', 'callLog', 'deepgramKey',
-  'bgNotify', 'proxyOn', 'proxySocks', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass', 'docsUrl', 'usage', 'dueRemind', 'dueRemindedDay']);
-const HIDE_FROM_WA = ['deepgramKey', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass'];
+  'bgNotify', 'proxyOn', 'proxySocks', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass', 'docsUrl', 'catDir', 'usage', 'dueRemind', 'dueRemindedDay']);
+const HIDE_FROM_WA = ['deepgramKey', 'catDir', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass'];
 
 let store, tray, bgWin, waWin, setWin, callsWin, bgReady, docs;
 let quitting = false;
@@ -398,6 +399,20 @@ function openCalls() {
 ipcMain.on('open-calls', openCalls);
 ipcMain.on('open-settings', openSettings);
 ipcMain.on('open-docs', () => docs.open());
+// 款式图片：文件夹只能由用户自己在系统窗口里选
+const catalog = makeCatalog({ store: () => store, nativeImage });
+const fromWa = (e) => !!waWin && !waWin.isDestroyed() && e.sender === waWin.webContents;
+ipcMain.handle('cat-list', (e) => (fromWa(e) ? catalog.list() : null));
+ipcMain.handle('cat-thumb', (e, id) => (fromWa(e) ? catalog.thumb(id) : ''));
+ipcMain.handle('cat-read', (e, ids) => (fromWa(e) ? catalog.read(ids) : { files: [], bad: [] }));
+ipcMain.handle('cat-pick', async (e) => {
+  if (!fromWa(e)) return false;
+  const old = store.get('catDir', '');
+  const r = await dialog.showOpenDialog(waWin, { title: '选放款式图片的文件夹', buttonLabel: '就用这个文件夹', defaultPath: old || app.getPath('desktop'), properties: ['openDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return false;
+  store.set({ catDir: r.filePaths[0] });
+  return true;
+});
 ipcMain.on('save-backup', async (e, name, text) => {
   if (!waWin || e.sender !== waWin.webContents || text.length > 5e6) return;
   const file = String(name).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 80);

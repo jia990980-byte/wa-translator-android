@@ -53,6 +53,7 @@
     bell: '<path d="M6 16.500V11a6 6 0 0 1 12 0v5.500l1.500 2h-15zM10 21h4"/>',
     refresh: '<path d="M19 12a7 7 0 1 1-2.100-5M19 4v4h-4"/>',
     info: '<circle cx="12" cy="12" r="8.500"/><path d="M12 11v5.500M12 7.500v.200"/>',
+    pics: '<rect x="3.500" y="5" width="17" height="14" rx="2.500"/><circle cx="9" cy="10" r="1.600"/><path d="M4 16.500l5-4 3.500 3 3-2.500 4.500 3.500"/>',
     bolt: '<path d="M13 3L5.500 13.500H11L10 21l8-11h-5.500z"/>',
     trend: '<path d="M4 17l5.500-5.500 3.500 3.500L20 8M14.500 8H20v5.500"/>',
     cash: '<rect x="3" y="6.500" width="18" height="11" rx="2"/><circle cx="12" cy="12" r="2.500"/><path d="M6.500 12h.200M17.500 12h.200"/>',
@@ -97,7 +98,7 @@
     "请问您方便用什么方式付款？",
     "好的，我确认一下，稍后回复您。"
   ];
-  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, useLow: true, crm: {}, previewFirst: false, namesZh: true, chatSums: {}, custOpen: true, colorMoved: false, foreignColor: "", textSize: "m", textLevel: 0, wall: "", wallPic: "", zhTop: false, callRecs: [], callsSeen: 0 };
+  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, useLow: true, crm: {}, previewFirst: false, namesZh: true, chatSums: {}, custOpen: true, colorMoved: false, foreignColor: "", textSize: "m", textLevel: 0, wall: "", wallPic: "", zhTop: false, catRecent: [], callRecs: [], callsSeen: 0 };
   var S = JSON.parse(JSON.stringify(DEF));
   S.quickReplies = QR_DEFAULT.slice();
   var storeReady = false;
@@ -149,7 +150,7 @@
   // ---------- 弹出面板 ----------
   var sheets = [];
   function openSheet(opts) {
-    var mask = el("div", "wsh-mask" + (opts.full ? " wsh-drawer" : "")), box = el("div", "wsh-sheet" + (opts.full ? " wsh-full" : opts.tall ? " wsh-tall" : ""));
+    var mask = el("div", "wsh-mask" + (opts.full ? " wsh-drawer" : "")), box = el("div", "wsh-sheet" + (opts.wide ? " wsh-wide" : "") + (opts.full ? " wsh-full" : opts.tall ? " wsh-tall" : ""));
     var head = el("div", "wsh-sh-head");
     var s = { mask: mask, body: el("div", "wsh-sh-body") };
     // 电脑上：弹窗打开时键盘不能还停在聊天输入框里
@@ -679,6 +680,158 @@
 
   function openDocs() {
     if (N.openDocs) N.openDocs(); else toast("这个版本还没有单证入口", true);
+  }
+
+  // ---------- 款式图片（电脑版）：从自己的文件夹里选图，放进当前聊天 ----------
+  function sheetCatalog() {
+    if (!N.catalog) return toast("这个版本还不能选款式图片", true);
+    var s = openSheet({ title: "选款式", full: true, wide: true, right: { text: "换文件夹", fn: function () { pick(); return false; } }, onClose: function () { if (eye) eye.disconnect(); } });
+    var top = el("div", "wsh-cat-top"), find = input("wsh-input", "搜货号或名字，例如 A101"), tabs = el("div", "wsh-cat-tabs");
+    var grid = el("div", "wsh-cat-grid"), foot = el("div", "wsh-cat-foot"), count = el("span"), clear = btn("wsh-textbtn", "清空", function () { picked = []; marks(); });
+    var go = btn("wsh-primary", "放进聊天，看一眼再发", put);
+    var all = [], shown = [], picked = [], cat = "", drawn = 0, eye = null, queue = [], busy = 0, other = 0;
+    top.append(find, tabs);
+    foot.append(count, clear, go);
+    s.body.classList.add("wsh-cat");
+    s.body.append(top, grid, foot);
+    find.addEventListener("input", filter);
+    // 图片很多：滚到哪里才读到哪里，一次最多读 4 张，不让软件变卡
+    eye = new IntersectionObserver(function (list) {
+      list.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        eye.unobserve(e.target);
+        if (e.target === tail) return more();
+        queue.push(e.target);
+      });
+      pump();
+    }, { root: grid, rootMargin: "300px" });
+    var tail = el("div", "wsh-cat-tail");
+    function pump() {
+      while (busy < 4 && queue.length) {
+        var c = queue.shift();
+        if (!c.isConnected) continue;
+        busy++;
+        load(c);
+      }
+    }
+    function load(c) {
+      var done = function (url) {
+        busy--;
+        var p = c.querySelector(".wsh-cat-pic");
+        if (url) { var im = el("img"); im.alt = ""; im.draggable = false; im.src = url; p.appendChild(im); } else p.textContent = "看不了预览";
+        pump();
+      };
+      N.catalog.thumb(c._id).then(done, function () { done(""); });
+    }
+    function empty(text, b) { grid.textContent = ""; var d = el("div", "wsh-cat-empty"); d.append(el("p", "", text)); if (b) d.append(b); grid.append(d); }
+    function pick() { N.catalog.pick().then(function (ok) { if (ok && s.mask.isConnected) { picked = []; cat = ""; find.value = ""; read(); } }); }
+    function read() {
+      empty("正在读图片…");
+      N.catalog.list().then(function (r) {
+        if (!s.mask.isConnected) return;
+        r = r || { items: [] };
+        all = r.items;
+        other = r.other || 0;
+        top.hidden = foot.hidden = !all.length;
+        s.right.textContent = r.dir ? "换文件夹" : "";
+        if (!r.dir) return empty("把放款式图片的文件夹加进来，以后点图片就能发给客户。图片还在你自己的电脑里，软件只看，不改也不上传。", btn("wsh-primary", "选文件夹", pick));
+        if (r.error) return empty(r.error, btn("wsh-primary", "重新选文件夹", pick));
+        if (!all.length) return empty("「" + r.dir + "」里没有找到图片（JPG、PNG、WebP）。如果是压缩包，要先解压。", btn("wsh-primary", "换一个文件夹", pick));
+        var ids = {};
+        all.forEach(function (x) { ids[x.id] = 1; });
+        picked = picked.filter(function (id) { return ids[id]; });
+        drawTabs();
+        filter();
+      }, function () { empty("没读到图片，关掉再打开试试。"); });
+    }
+    function drawTabs() {
+      tabs.textContent = "";
+      var cats = [], recent = S.catRecent.filter(function (id) { return all.some(function (x) { return x.id === id; }); });
+      all.forEach(function (x) { if (x.cat && cats.indexOf(x.cat) < 0) cats.push(x.cat); });
+      [["", "全部"]].concat(recent.length ? [["*", "最近发过"]] : [], cats.map(function (c) { return ["/" + c, c]; })).forEach(function (t) {
+        var b = btn(cat === t[0] ? "on" : "", t[1], function () { cat = t[0]; drawTabs(); filter(); });
+        b.setAttribute("aria-pressed", String(cat === t[0]));
+        tabs.appendChild(b);
+      });
+      tabs.hidden = tabs.childElementCount < 2;
+    }
+    function filter() {
+      var q = find.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      var from = cat === "*" ? S.catRecent.map(function (id) { return all.find(function (x) { return x.id === id; }); }).filter(Boolean) : all.filter(function (x) { return !cat || "/" + x.cat === cat; });
+      shown = from.filter(function (x) { var t = x.id.toLowerCase(); return q.every(function (w) { return t.indexOf(w) >= 0; }); });
+      grid.textContent = "";
+      grid.scrollTop = 0;
+      queue = [];
+      drawn = 0;
+      if (!shown.length) empty("没有找到「" + find.value.trim() + "」，换个词试试。"); else more();
+      marks();
+    }
+    function more() {
+      tail.remove();
+      shown.slice(drawn, drawn + 60).forEach(function (x) {
+        var c = btn("wsh-cat-c", "", function () {
+          var i = picked.indexOf(x.id);
+          if (i >= 0) picked.splice(i, 1);
+          else if (picked.length >= 30) return toast("一次最多选 30 张", true);
+          else picked.push(x.id);
+          marks();
+        });
+        c._id = x.id;
+        c.title = x.id;
+        c.append(el("span", "wsh-cat-pic"), el("b", "", x.name), el("i"));
+        if (x.sub) c.insertBefore(el("small", "", x.sub), c.lastChild);
+        grid.appendChild(c);
+        eye.observe(c);
+      });
+      drawn += 60;
+      if (drawn < shown.length) { grid.appendChild(tail); eye.observe(tail); }
+      else if (other && !cat && !find.value) grid.appendChild(el("div", "wsh-cat-tail", "共 " + all.length + " 张图。另外 " + other + " 个文件不是图片或格式不支持（比如视频、HEIC），没有显示。"));
+      marks();
+    }
+    function marks() {
+      Array.prototype.forEach.call(grid.querySelectorAll(".wsh-cat-c"), function (c) {
+        var i = picked.indexOf(c._id);
+        c.classList.toggle("on", i >= 0);
+        c.setAttribute("aria-pressed", String(i >= 0));
+        c.lastChild.textContent = i >= 0 ? i + 1 : "";
+      });
+      count.textContent = picked.length ? "已选 " + picked.length + " 张" : "点图片选，可以选多张";
+      clear.hidden = !picked.length;
+      go.disabled = !picked.length;
+    }
+    function put() {
+      if (!$("#main")) return toast("先打开一个客户的聊天，再放图片", true);
+      var who = headTitle(), ids = picked.slice();
+      go.disabled = true;
+      go.textContent = "正在放进去…";
+      var back = function (msg) { go.textContent = "放进聊天，看一眼再发"; go.disabled = false; toast(msg, true); };
+      N.catalog.read(ids).then(function (r) { return Promise.all(r.files.map(toFile)).then(function (f) { return [f, r.bad]; }); }).then(function (x) {
+        if (!s.mask.isConnected) return; // 等的时候关掉了：不放
+        if (!x[0].length) return back("图片读不出来，可能太大或者被移走了");
+        if (headTitle() !== who || !$("#main")) return back("聊天换了客户，没有放进去。确认好客户再点一次");
+        save("catRecent", ids.concat(S.catRecent.filter(function (id) { return ids.indexOf(id) < 0; })).slice(0, 60));
+        s.close();
+        attachFiles(x[0], "没能自动放进去。点输入框旁边的 ➕ → 照片，自己选一次");
+        if (x[1].length) toast("有 " + x[1].length + " 张没放进去（太大或者读不出来）：" + x[1].slice(0, 3).join("，"), true);
+      }).catch(function () { back("没放进去，再点一次试试"); });
+    }
+    read();
+  }
+  // WebP 发出去会变成贴纸或文件，先转成普通图片
+  function toFile(f) {
+    var file = new File([bytes(f.b64)], f.name, { type: f.mime });
+    if (f.mime !== "image/webp") return Promise.resolve(file);
+    return createImageBitmap(file).then(function (m) {
+      var c = document.createElement("canvas"), x = c.getContext("2d");
+      c.width = m.width; c.height = m.height;
+      x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.drawImage(m, 0, 0);
+      return new Promise(function (ok) { c.toBlob(function (b) { ok(new File([b], f.name.replace(/\.webp$/i, ".jpg"), { type: "image/jpeg" })); }, "image/jpeg", 0.92); });
+    });
+  }
+  function bytes(b64) {
+    var bin = atob(b64), u8 = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return u8;
   }
 
   // ---------- 客户跟进 ----------
@@ -1666,7 +1819,7 @@
       stageChip = btn("wsh-cb wsh-cb-stage", "", openStage);
     }
     var tools = el("span", "wsh-comp-tools");
-    [["bolt", "快捷回复", "q", function () { sheetQuick(false); }], ["lines", "总结", "s", sheetSummary], ["fx", "汇率", "f", function () { sheetFx(); }], ["doc", "单证", "d", openDocs]].filter(function (t) { return DESK || t[2] === "q"; }).forEach(function (t) {
+    [["pics", "款式", "k", sheetCatalog], ["bolt", "快捷回复", "q", function () { sheetQuick(false); }], ["lines", "总结", "s", sheetSummary], ["fx", "汇率", "f", function () { sheetFx(); }], ["doc", "单证", "d", openDocs]].filter(function (t) { return t[2] === "k" ? DESK && !!N.catalog : DESK || t[2] === "q"; }).forEach(function (t) {
       var b = btn("wsh-comp-tool " + t[2], "", t[3]);
       b.append(icon(t[0], 18), el("span", "", t[1]));
       b.title = t[1];
@@ -1790,7 +1943,7 @@
   }
 
   // ---------- 电脑版：右边的工具栏和侧面板 ----------
-  var RAIL = [["cust", "客户", "people"], ["work", "工作台", "work"], ["quick", "快捷回复", "bolt"], ["fx", "汇率", "fx"], ["doc", "单证", "doc"], null,
+  var RAIL = [["cust", "客户", "people"], ["work", "工作台", "work"], ["cat", "款式", "pics"], ["quick", "快捷回复", "bolt"], ["fx", "汇率", "fx"], ["doc", "单证", "doc"], null,
     ["calls", "通话", "phone"], ["tr", "翻译", "globe"], ["set", "设置", "gear"]];
   var RAIL_W = 68, PANEL_W = 400, railEl = null;
   function railClick(k) {
@@ -1800,6 +1953,7 @@
     else if (k === "quick") sheetQuick(false);
     else if (k === "fx") sheetFx();
     else if (k === "doc") openDocs();
+    else if (k === "cat") sheetCatalog();
     else if (k === "calls") N.openCalls();
     else if (k === "set") N.openSettings();
   }
@@ -2314,10 +2468,12 @@
   window.__watAttach = function (name, mime, b64) {
     var folder = DESK ? "「文档」里的「WA单证」" : "「下载/WA单证」";
     if (!document.getElementById("main")) { toast("文件已存到" + folder + "。打开客户聊天后，点 ➕ → 文档就能发"); return; }
-    var bin = atob(b64), u8 = new Uint8Array(bin.length);
-    for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    attachFiles([new File([bytes(b64)], name, { type: mime || "application/octet-stream" })], "没能自动带上。点 ➕ → 文档，在" + folder + "里选它");
+  };
+  // 放进当前聊天的发送预览。只放进去，发送由用户自己点
+  function attachFiles(files, failText) {
     var dt = new DataTransfer();
-    dt.items.add(new File([u8], name, { type: mime || "application/octet-stream" }));
+    files.forEach(function (f) { dt.items.add(f); });
     var target = $('#main [role="application"]') || $("#main");
     ["dragenter", "dragover", "drop"].forEach(function (type) {
       target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt }));
@@ -2326,15 +2482,17 @@
       if ($('[data-testid="media-caption-input-container"], [aria-label*="添加说明"], [aria-label*="Add a caption"]')) return true;
       return Array.prototype.some.call(document.querySelectorAll('[aria-label="发送"], [aria-label="Send"]'), function (x) { return !x.closest("#main footer"); });
     }
-    setTimeout(function () {
-      if (previewShown()) return;
+    // 预览一出来就停；图片多要等久一点，不能急着再放一次，不然会放两份
+    function wait(ms, no) {
+      var end = Date.now() + ms;
+      (function look() { if (previewShown()) return; if (Date.now() > end) return no(); setTimeout(look, 200); })();
+    }
+    wait(1500 + files.length * 500, function () {
       var box = A() && A().getInput();
       if (box) box.dispatchEvent(new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt }));
-      setTimeout(function () {
-        if (!previewShown()) toast("没能自动带上。点 ➕ → 文档，在" + folder + "里选它");
-      }, 1500);
-    }, 1500);
-  };
+      wait(1500 + files.length * 500, function () { toast(failText); });
+    });
+  }
 
   // ---------- 客户当地时间（聊天顶部）：加国旗和星期 ----------
   var ISO = "1:US,7:RU,20:EG,27:ZA,30:GR,31:NL,32:BE,33:FR,34:ES,36:HU,39:IT,40:RO,41:CH,43:AT,44:GB,45:DK,46:SE,47:NO,48:PL,49:DE,51:PE,52:MX,53:CU,54:AR,55:BR,56:CL,57:CO,58:VE,60:MY,61:AU,62:ID,63:PH,64:NZ,65:SG,66:TH,81:JP,82:KR,84:VN,86:CN,90:TR,91:IN,92:PK,93:AF,94:LK,95:MM,98:IR,211:SS,212:MA,213:DZ,216:TN,218:LY,220:GM,221:SN,222:MR,223:ML,224:GN,225:CI,226:BF,227:NE,228:TG,229:BJ,230:MU,231:LR,232:SL,233:GH,234:NG,235:TD,236:CF,237:CM,238:CV,240:GQ,241:GA,242:CG,243:CD,244:AO,245:GW,248:SC,249:SD,250:RW,251:ET,252:SO,253:DJ,254:KE,255:TZ,256:UG,257:BI,258:MZ,260:ZM,261:MG,263:ZW,264:NA,265:MW,266:LS,267:BW,268:SZ,269:KM,351:PT,352:LU,353:IE,355:AL,357:CY,358:FI,359:BG,370:LT,371:LV,372:EE,373:MD,374:AM,375:BY,380:UA,381:RS,385:HR,420:CZ,421:SK,502:GT,503:SV,504:HN,505:NI,506:CR,507:PA,509:HT,591:BO,593:EC,595:PY,598:UY,673:BN,675:PG,679:FJ,852:HK,853:MO,855:KH,856:LA,880:BD,886:TW,960:MV,961:LB,962:JO,963:SY,964:IQ,965:KW,966:SA,967:YE,968:OM,970:PS,971:AE,972:IL,973:BH,974:QA,975:BT,976:MN,977:NP,992:TJ,993:TM,994:AZ,995:GE,996:KG,998:UZ";
