@@ -334,8 +334,8 @@
     slot.className = "wat-slot";
     slot.dataset.src = text;
     const host = textEl.closest("div.copyable-text, [data-pre-plain-text]") || textEl.parentElement;
-    // 电脑版：中文在上、外文在下；手机上照旧放在下面
-    host.insertAdjacentElement(window.__watDeskShell ? "beforebegin" : "afterend", slot);
+    // 中文放在外文下面；电脑版可以选放上面
+    host.insertAdjacentElement(window.__watZhTop ? "beforebegin" : "afterend", slot);
 
     // 我发出的消息：优先显示发送时输入的中文原文（只在这台电脑上看得到）
     if (own) {
@@ -1670,6 +1670,7 @@
   }
   if (window.WatNative) {
     window.__watApi = {
+      redraw: resetAll,
       getSettings: () => settings,
       setSetting: (k, v) => { settings[k] = v; chrome.storage.local.set({ [k]: v }); },
       getInput,

@@ -97,14 +97,14 @@
     "请问您方便用什么方式付款？",
     "好的，我确认一下，稍后回复您。"
   ];
-  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, useLow: true, crm: {}, previewFirst: false, namesZh: true, chatSums: {}, custOpen: true, colorMoved: false, foreignColor: "", textSize: "m", callRecs: [], callsSeen: 0 };
+  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, useLow: true, crm: {}, previewFirst: false, namesZh: true, chatSums: {}, custOpen: true, colorMoved: false, foreignColor: "", textSize: "m", zhTop: false, callRecs: [], callsSeen: 0 };
   var S = JSON.parse(JSON.stringify(DEF));
   S.quickReplies = QR_DEFAULT.slice();
   var storeReady = false;
   store.get(DEF, function (s) {
     for (var k in s) S[k] = s[k];
     storeReady = true;
-    if (DESK) textLook();
+    if (DESK) { textLook(); zhPlace(); }
     if (!S.chatSums) S.chatSums = {};
     if (!S.quickReplies) S.quickReplies = QR_DEFAULT.slice();
     if (!S.crm) S.crm = {};
@@ -1431,6 +1431,12 @@
     st.setProperty("--wsh-fz", z + "px");
     st.setProperty("--wsh-fz2", Math.round(z * 0.88 * 10) / 10 + "px");
   }
+  // 中文放在外文上面还是下面
+  function zhPlace() {
+    if (!!window.__watZhTop === !!S.zhTop) return;
+    window.__watZhTop = !!S.zhTop;
+    if (A()) A().redraw();
+  }
   function renderTr(root) {
     pageHead(root, "翻译", null, function () { go("me"); });
     var a = A();
@@ -1453,7 +1459,14 @@
         b.setAttribute("aria-pressed", String(S.textSize === x[0]));
         sizes.appendChild(b);
       });
-      root.append(sizes, label("翻译"));
+      root.append(sizes, label("中文放在哪里"));
+      var places = el("div", "wsh-card wsh-sizes wsh-two");
+      [[false, "外文下面"], [true, "外文上面"]].forEach(function (x) {
+        var b = btn(!!S.zhTop === x[0] ? "on" : "", x[1], function () { save("zhTop", x[0]); zhPlace(); renderPage(); });
+        b.setAttribute("aria-pressed", String(!!S.zhTop === x[0]));
+        places.appendChild(b);
+      });
+      root.append(places, label("翻译"));
     }
     var card = el("div", "wsh-card wsh-rows");
     card.append(
