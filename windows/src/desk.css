@@ -66,7 +66,7 @@ html.wsh-desk .wsh-compose .wsh-comp-tool:hover, html.wsh-desk .wsh-compose .wsh
 html.wsh-desk .wsh-comp-auto { flex-direction: row; gap: 8px; font-size: 12.5px; padding-left: 6px; white-space: nowrap; }
 @container (max-width: 800px) { .wsh-comp-tool > span:not(.wsh-ic) { display: none; } }
 @container (max-width: 640px) { .wsh-comp-auto > span:first-child, .wsh-comp-lang small { display: none; } }
-@container (max-width: 400px) { .wsh-comp-tools { display: none !important; } }
+@container (max-width: 440px) { .wsh-comp-tools { display: none !important; } }
 
 /* ---------- 聊天列表：国家、当地时间、跟进阶段 ---------- */
 html.wsh-desk #pane-side .wat-row-zh { flex: 0 1 auto; min-width: 3.5em; margin-left: 5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; color: #1b66f5; }
@@ -127,11 +127,14 @@ html.wsh-desk body.dark .wsh-cust .wsh-cu-st button.on, html.wsh-desk body.dark 
 body.dark .wsh-cu-todo { background: #3a2f17; color: #ffdf9e; }
 
 /* 右边已经有的，输入框上面就不重复放 */
-html.wsh-desk.wsh-cust-on .wsh-compose .wsh-cb-stage, html.wsh-desk.wsh-cust-on .wsh-compose .wsh-comp-tool.s { display: none; }
-/* 快捷回复、汇率、单证：放在输入框上面，带字 */
+html.wsh-desk.wsh-cust-on .wsh-compose .wsh-cb-stage, html.wsh-desk.wsh-cust-on .wsh-compose .wsh-comp-tool { display: none; }
 html.wsh-desk .wsh-compose .wsh-comp-tool, html.wsh-desk .wsh-compose .wsh-cb { height: 36px; border-radius: 18px; font-size: 14.5px; }
-@container (max-width: 760px) { html.wsh-desk.wsh-cust-on .wsh-comp-auto > span:first-child, html.wsh-desk.wsh-cust-on .wsh-comp-lang small { display: none; } }
-@container (min-width: 540px) { html.wsh-desk.wsh-cust-on .wsh-comp-tool > span:not(.wsh-ic) { display: inline; } }
+/* 聊天顶部的一行：快捷回复、汇率、单证 */
+.wsh-top { position: relative; z-index: 2; flex: none; display: flex; gap: 8px; box-sizing: border-box; height: 48px; padding: 6px 14px; background: var(--wsh-card); border-bottom: 1px solid var(--wsh-line); font-family: var(--wsh-font); user-select: none; }
+.wsh-top button.wsh-top-b { display: flex; align-items: center; gap: 6px; height: 36px; margin: 0; padding: 0 14px; border: 0; border-radius: 18px; background: var(--wsh-pill); color: var(--wsh-ink); font: 600 14.5px var(--wsh-font); white-space: nowrap; cursor: pointer; }
+.wsh-top button.wsh-top-b:hover { background: var(--wsh-accent-soft); }
+.wsh-top button.wsh-top-b:focus-visible { outline: 2px solid var(--wsh-accent); outline-offset: 1px; }
+.wsh-top .wsh-ic { display: flex; color: var(--wsh-accent); }
 
 /* ========== 字大、排松、只用蓝白灰 ========== */
 html.wsh-desk .wsh-comp-row { height: 52px; }
