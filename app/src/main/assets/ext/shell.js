@@ -97,14 +97,14 @@
     "请问您方便用什么方式付款？",
     "好的，我确认一下，稍后回复您。"
   ];
-  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, useLow: true, crm: {}, previewFirst: false, namesZh: true, chatSums: {}, custOpen: true, colorMoved: false, foreignColor: "", textSize: "m", textLevel: 0, zhTop: false, callRecs: [], callsSeen: 0 };
+  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, useLow: true, crm: {}, previewFirst: false, namesZh: true, chatSums: {}, custOpen: true, colorMoved: false, foreignColor: "", textSize: "m", textLevel: 0, wall: "", wallPic: "", zhTop: false, callRecs: [], callsSeen: 0 };
   var S = JSON.parse(JSON.stringify(DEF));
   S.quickReplies = QR_DEFAULT.slice();
   var storeReady = false;
   store.get(DEF, function (s) {
     for (var k in s) S[k] = s[k];
     storeReady = true;
-    if (DESK) { textLook(); zhPlace(); }
+    if (DESK) { textLook(); zhPlace(); wallLook(); }
     if (!S.chatSums) S.chatSums = {};
     if (!S.quickReplies) S.quickReplies = QR_DEFAULT.slice();
     if (!S.crm) S.crm = {};
@@ -1433,6 +1433,46 @@
     st.setProperty("--wsh-fz", z + "px");
     st.setProperty("--wsh-fz2", Math.round(z * 0.88 * 10) / 10 + "px");
   }
+  // 聊天背景：""=浅灰，#色号，orig=WhatsApp 原来的花纹，pic=自己的图片
+  var wallUrl = "", wallOf = "";
+  function wallLook() {
+    var st = html.style, pic = S.wall === "pic" && S.wallPic;
+    html.classList.toggle("wsh-wall-orig", S.wall === "orig");
+    st.setProperty("--wsh-wall", /^#[0-9a-f]{6}$/i.test(S.wall) ? S.wall : "#f4f6fa");
+    if (pic && wallOf !== S.wallPic) {
+      try {
+        var raw = atob(S.wallPic.split(",")[1]), buf = new Uint8Array(raw.length);
+        for (var i = 0; i < raw.length; i++) buf[i] = raw.charCodeAt(i);
+        if (wallUrl) URL.revokeObjectURL(wallUrl);
+        wallUrl = URL.createObjectURL(new Blob([buf], { type: "image/jpeg" }));
+        wallOf = S.wallPic;
+      } catch (e) { pic = ""; }
+    }
+    if (pic) st.setProperty("--wsh-wall-img", 'url("' + wallUrl + '")'); else st.removeProperty("--wsh-wall-img");
+  }
+  // 选一张图：缩小后存在本机，不上传
+  function pickWall(done) {
+    var f = document.createElement("input");
+    f.type = "file";
+    f.accept = "image/png,image/jpeg,image/webp";
+    f.addEventListener("change", function () {
+      var file = f.files && f.files[0];
+      if (!file) return;
+      createImageBitmap(file).then(function (m) {
+        var k = Math.min(1, 1600 / Math.max(m.width, m.height)), c = document.createElement("canvas"), x = c.getContext("2d");
+        c.width = Math.max(1, Math.round(m.width * k));
+        c.height = Math.max(1, Math.round(m.height * k));
+        x.fillStyle = "#fff";
+        x.fillRect(0, 0, c.width, c.height);
+        x.drawImage(m, 0, 0, c.width, c.height);
+        save("wallPic", c.toDataURL("image/jpeg", 0.82));
+        save("wall", "pic");
+        wallLook();
+        done();
+      }).catch(function () { toast("这张图打不开，换一张 JPG 或 PNG 试试", true); });
+    });
+    f.click();
+  }
   // 中文放在外文上面还是下面
   function zhPlace() {
     if (!!window.__watZhTop === !!S.zhTop) return;
@@ -1475,7 +1515,17 @@
         b.setAttribute("aria-pressed", String(!!S.zhTop === x[0]));
         places.appendChild(b);
       });
-      root.append(places, label("翻译"));
+      root.append(places, label("聊天背景"));
+      var setWall = function (v) { save("wall", v); wallLook(); };
+      var walls = colorCard([["", "浅灰"], ["#e8f0f8", "浅蓝"], ["#e9f4ee", "浅绿"], ["#f7f0e3", "米色"], ["#f8ebee", "浅粉"], ["#efecf8", "浅紫"], ["#dde2ea", "深一点的灰"]], S.wall, "", setWall);
+      walls.firstChild.style.background = "#f4f6fa";
+      var more2 = el("div", "wsh-card wsh-sizes wsh-two");
+      var mine = btn(S.wall === "pic" ? "on" : "", S.wallPic && S.wall !== "pic" ? "我的图片" : S.wall === "pic" ? "换一张图片" : "用自己的图片", function () {
+        if (S.wallPic && S.wall !== "pic") { setWall("pic"); renderPage(); } else pickWall(renderPage);
+      });
+      var orig = btn(S.wall === "orig" ? "on" : "", "WhatsApp 花纹", function () { setWall("orig"); renderPage(); });
+      more2.append(mine, orig);
+      root.append(walls, more2, label("翻译"));
     }
     var card = el("div", "wsh-card wsh-rows");
     card.append(
@@ -1870,7 +1920,7 @@
     if (x.need || x.now) custSum.appendChild(el("p", "", x.need || x.now));
     if (x.todo) custSum.appendChild(el("div", "wsh-cu-todo", "我要做：" + x.todo));
   }
-  // 聊天背景：WhatsApp 的米色花纹换成干净的浅灰（按大小和有没有底图找，不靠它的类名）。深色模式不动
+  // 聊天背景：WhatsApp 的米色花纹换成自己选的背景（按大小和有没有底图找，不靠它的类名）。深色模式不动
   function hasPic(e, pseudo) { var c = getComputedStyle(e, pseudo); return /url\(/.test(c.backgroundImage + " " + (c.maskImage || "")) && (!pseudo || c.content !== "none"); }
   function plainWall() {
     var main = document.getElementById("main");
@@ -1878,9 +1928,10 @@
     var R = main.getBoundingClientRect();
     function check(e) {
       var v = (hasPic(e) ? "s" : "") + (hasPic(e, "::before") ? "b" : "") + (hasPic(e, "::after") ? "a" : "");
-      if (v) e.setAttribute("data-wsh-wall", (e.getAttribute("data-wsh-wall") || "") + v);
+      var had = e.getAttribute("data-wsh-wall") || "", add = v.split("").filter(function (x) { return had.indexOf(x) < 0; }).join("");
+      if (add) e.setAttribute("data-wsh-wall", had + add);
     }
-    check(main);
+    if (!main.hasAttribute("data-wsh-plain")) check(main); // 换好以后，上面的图是我们自己的
     if (main.parentElement) check(main.parentElement);
     (function walk(n, deep) {
       Array.prototype.forEach.call(n.children, function (e) {
@@ -1888,6 +1939,8 @@
         var r = e.getBoundingClientRect();
         if (r.width < R.width * 0.8 || r.height < R.height * 0.4) return;
         check(e);
+        // 整层的底色会盖住我们换的背景
+        if (!/c/.test(e.getAttribute("data-wsh-wall") || "") && !/^(transparent|rgba\(.*, 0\))$/.test(getComputedStyle(e).backgroundColor)) e.setAttribute("data-wsh-wall", (e.getAttribute("data-wsh-wall") || "") + "c");
         // 只画花纹、不放内容的整层图
         if (/^(CANVAS|IMG|svg)$/.test(e.tagName)) e.setAttribute("data-wsh-wall", "x");
         else if (deep) walk(e, deep - 1);

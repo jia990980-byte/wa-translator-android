@@ -149,11 +149,13 @@ html.wsh.wsh-desk #main .wat-translation { color: var(--wat-trans-color, var(--w
 html.wsh-desk #main [data-testid="msg-container"]:has(.wat-translation) .selectable-text { font-size: var(--wsh-fz2, 14.5px); line-height: 1.5; color: var(--wsh-foreign, #55617a); }
 html.wsh-desk body.dark #main [data-testid="msg-container"]:has(.wat-translation) .selectable-text { color: var(--wsh-foreign, #a3adbd); }
 html.wsh-desk #main [data-testid="msg-container"] { padding-top: 3px; padding-bottom: 3px; }
-html.wsh-desk body:not(.dark) [data-wsh-wall*="s"] { background-image: none !important; -webkit-mask-image: none !important; mask-image: none !important; background-color: #f4f6fa !important; opacity: 1 !important; }
-html.wsh-desk body:not(.dark) [data-wsh-wall*="b"]::before, html.wsh-desk body:not(.dark) [data-wsh-wall*="a"]::after { background-image: none !important; -webkit-mask-image: none !important; mask-image: none !important; background-color: transparent !important; }
-html.wsh-desk body:not(.dark) [data-wsh-wall*="x"] { visibility: hidden !important; }
-html.wsh-desk body:not(.dark) #main[data-wsh-plain] { background-color: #f4f6fa !important; }
-html.wsh-desk body:not(.dark), html.wsh-desk body:not(.dark) #main { --outgoing-background: #d6e6ff !important; --outgoing-background-rgb: 214, 230, 255 !important; --WDS-systems-bubble-surface-outgoing: #d6e6ff !important; --conversation-panel-background: #f4f6fa !important; --WDS-systems-chat-background-wallpaper: #f4f6fa !important; }
+html.wsh-desk:not(.wsh-wall-orig) body:not(.dark) [data-wsh-wall*="s"] { background-image: none !important; -webkit-mask-image: none !important; mask-image: none !important; background-color: transparent !important; opacity: 1 !important; }
+html.wsh-desk:not(.wsh-wall-orig) body:not(.dark) [data-wsh-wall*="b"]::before, html.wsh-desk:not(.wsh-wall-orig) body:not(.dark) [data-wsh-wall*="a"]::after { background-image: none !important; -webkit-mask-image: none !important; mask-image: none !important; background-color: transparent !important; }
+html.wsh-desk:not(.wsh-wall-orig) body:not(.dark) [data-wsh-wall*="x"] { visibility: hidden !important; }
+html.wsh-desk:not(.wsh-wall-orig) body:not(.dark) #main[data-wsh-plain] { background: var(--wsh-wall-img, none) center / cover no-repeat var(--wsh-wall, #f4f6fa) !important; }
+html.wsh-desk body:not(.dark), html.wsh-desk body:not(.dark) #main { --outgoing-background: #d6e6ff !important; --outgoing-background-rgb: 214, 230, 255 !important; --WDS-systems-bubble-surface-outgoing: #d6e6ff !important; }
+html.wsh-desk:not(.wsh-wall-orig) body:not(.dark), html.wsh-desk:not(.wsh-wall-orig) body:not(.dark) #main { --conversation-panel-background: var(--wsh-wall, #f4f6fa) !important; --WDS-systems-chat-background-wallpaper: var(--wsh-wall, #f4f6fa) !important; }
+html.wsh-desk:not(.wsh-wall-orig) body:not(.dark) #main [data-wsh-wall*="c"] { background-color: transparent !important; }
 /* 列表：中文名在前，原名小字；国家和时间在右边客户资料里看，这里不再挤 */
 html.wsh-desk #pane-side .wat-row-name { display: flex; align-items: baseline; min-width: 0; }
 html.wsh-desk #pane-side .wat-row-name > span[title], html.wsh-desk #pane-side .wat-row-name > span[dir="auto"] { font-size: 16.5px; font-weight: 600; min-width: 0; flex: 0 1 auto; }
