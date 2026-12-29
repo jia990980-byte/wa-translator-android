@@ -1,5 +1,6 @@
 // 设置页和通话记录页（本程序自己的页面）
 const { ipcRenderer } = require('electron');
+require('./once')();
 window.chrome = require('./chrome-shim')(ipcRenderer, 'ui');
 window.WatShare = { share: (text) => ipcRenderer.invoke('save-text', text) };
 window.watApp = {
