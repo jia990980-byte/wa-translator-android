@@ -113,7 +113,7 @@
     if (!S.callRecs) S.callRecs = [];
     if (!S.callsSeen) save("callsSeen", Date.now()); // 以前的未接不算红点
     paintBars();
-    if (!DESK && S.priceConvert) setTimeout(function () { getRates(); getLow(); }, 15000); // 先把汇率备好，报价时不用等
+    if (S.priceConvert) setTimeout(function () { getRates().then(dropOdd); getLow(); }, DESK ? 3000 : 15000); // 先把汇率备好，报价时不用等
   });
   function save(k, v) { S[k] = v; var o = {}; o[k] = v; store.set(o); }
 
@@ -359,6 +359,14 @@
     // 美元、欧元这些价差很小；有些国家当地实际价能比官方价低一大半，只拦填错位数的
     return /^(USD|EUR|GBP)$/.test(cur) ? v * now > 1.4 || v * now < 0.6 : v * now > 3 || v * now < 0.15;
   }
+  // 美元、欧元、英镑填成了离谱的数（把金额填进了汇率框）：反正不会用，直接清掉，不再提示
+  function dropOdd() {
+    var bad = ["USD", "EUR", "GBP"].filter(oddRate);
+    if (!bad.length) return;
+    var m = Object.assign({}, S.myRates);
+    bad.forEach(function (c) { delete m[c]; });
+    save("myRates", m);
+  }
   function ownRate(cur) { return S.myRates[cur] > 0 && !oddRate(cur) ? S.myRates[cur] : 0; }
   // 1 元人民币换多少目标货币（自己填了汇率用自己的；其次按近 90 天最低价；再次按今天的）
   function perCny(cur) {
@@ -533,7 +541,7 @@
     });
   }
 
-  function sheetFx(start) {
+  function sheetFx() {
     var s = openSheet({ title: "汇率换算", left: "关闭" });
     var cur = document.getElementById("main") ? curFor(cinfo.key) : S.quoteCur; // 开着聊天就用这个客户的货币
     if (cur === "CNY") cur = "USD";
@@ -607,7 +615,6 @@
     drawRef();
     drawOwn();
     function loaded() { drawRef(); calc(); }
-    if (typeof start === "string") { a.value = start; calc(); }
     getRates().then(loaded);
     getLow().then(loaded);
   }
@@ -1824,7 +1831,7 @@
     html.classList.toggle("wsh-panel-over", open && !push);
   }
   // ---------- 电脑版：右边一直显示的客户资料 ----------
-  var CUST_W = 312, custEl = null, custTop = null, custSum = null, custFx = null, custFoot = null, custSig = "", sumSig = "", lowAsked = 0;
+  var CUST_W = 312, custEl = null, custTop = null, custSum = null, custFoot = null, custSig = "", sumSig = "";
   function showCust(on) {
     save("custOpen", on);
     if (on && page !== "chats") go("chats");
@@ -1838,9 +1845,8 @@
     ["keydown", "keypress", "keyup", "paste"].forEach(function (ev) { custEl.addEventListener(ev, function (e) { e.stopPropagation(); }); });
     custTop = el("div", "wsh-cu");
     custSum = el("div", "wsh-cu wsh-cu-sum");
-    custFx = fxCard();
     var acts = el("div", "wsh-cu wsh-cu-acts");
-    [["bolt", "快捷回复", function () { sheetQuick(false); }], ["tag", "写跟进，设提醒", openStage], ["doc", "做单证", openDocs]].forEach(function (x) {
+    [["tag", "写跟进，设提醒", openStage]].forEach(function (x) {
       var b = btn("wsh-cu-act", "", x[2]);
       b.append(icon(x[0], 19), el("span", "", x[1]));
       acts.appendChild(b);
@@ -1852,41 +1858,12 @@
       custFoot.appendChild(b);
     });
     custFoot.appendChild(btn("", "收起", function () { showCust(false); }));
-    custEl.append(custTop, custSum, custFx.box, acts, custFoot);
+    custEl.append(custTop, custSum, acts, custFoot);
     document.body.appendChild(custEl);
     custSig = sumSig = "";
   }
-  function fxCard() {
-    var box = el("div", "wsh-cu"), row = el("div", "wsh-cu-fx"), a = input("wsh-cu-in", "195", "number"), out = el("b"), info = el("div", "wsh-cu-s");
-    a.step = "any";
-    a.inputMode = "decimal";
-    a.setAttribute("aria-label", "人民币金额");
-    var unit = btn("wsh-textbtn", "", function () { sheetCur(false); });
-    var h = el("div", "wsh-cu-h");
-    h.append(el("span", "", "汇率换算"), btn("wsh-textbtn", "详细", function () { sheetFx(a.value || "195"); }));
-    row.append(a, el("span", "wsh-cu-s", "元 ="), out, unit);
-    box.append(h, row, info);
-    var sig = "";
-    function paint() {
-      var cur = curFor(cinfo.key);
-      if (cur === "CNY") cur = "USD";
-      var per = perCny(cur) * (1 + (S.markup || 0) / 100), v = a.value === "" ? 195 : parseFloat(a.value);
-      var t = per && v >= 0 ? (v * per < 1000 ? (v * per).toFixed(2) : Math.round(v * per).toLocaleString("en-US")) : "—";
-      var n = per ? rateNote(cur) : "汇率还没取到";
-      if (!per && Date.now() - ratesTried > 30000) getRates();
-      if (!lowHist && Date.now() - lowAsked > 60000) { lowAsked = Date.now(); getLow(); }
-      if (sig === t + cur + n) return;
-      sig = t + cur + n;
-      out.textContent = t;
-      unit.textContent = curName(cur);
-      info.textContent = n;
-    }
-    a.addEventListener("input", paint);
-    return { box: box, paint: paint };
-  }
   function paintCust() {
     ensureCust();
-    custFx.paint();
     var due = dueCount(), bd = custFoot.querySelector(".wsh-badge"), bt = due > 99 ? "99+" : due ? String(due) : "";
     if (bd.textContent !== bt) bd.textContent = bt;
     var open = !!document.getElementById("main") && !!cinfo.key, k = crmKey(cinfo), c = S.crm[k];

@@ -107,12 +107,6 @@ html.wsh-desk .wsh-cust .wsh-textbtn { padding: 4px 0 4px 8px; font-size: 14px; 
 .wsh-cu p { margin: 8px 0 0; overflow-wrap: anywhere; }
 .wsh-cu-todo { margin: 12px -16px -14px; padding: 11px 16px 13px; border-radius: 0 0 14px 14px; background: #fff3dc; color: #3a2600; font-weight: 700; overflow-wrap: anywhere; }
 html.wsh-desk .wsh-cust .wsh-cu-go { width: 100%; height: 42px; margin-top: 10px; border-radius: 12px; background: var(--wsh-accent); color: #fff; font-size: 15.5px; font-weight: 700; }
-.wsh-cu-fx { display: flex; align-items: center; gap: 7px; margin: 8px 0 6px; }
-html.wsh-desk .wsh-cust input.wsh-cu-in { width: 82px; height: 40px; padding: 0 10px; border: 0; border-radius: 10px; background: #eef2f8; color: var(--wsh-ink); font: 700 17px var(--wsh-font); outline: none; appearance: textfield; }
-html.wsh-desk .wsh-cust input.wsh-cu-in:focus { box-shadow: 0 0 0 2px var(--wsh-accent); }
-.wsh-cu-in::-webkit-inner-spin-button { display: none; }
-.wsh-cu-fx > span { white-space: nowrap; }
-.wsh-cu-fx > b { flex: 1; min-width: 0; font-size: 21px; line-height: 28px; text-align: right; }
 html.wsh-desk .wsh-cu.wsh-cu-acts { padding: 4px 16px; }
 html.wsh-desk .wsh-cust .wsh-cu-act { width: 100%; height: 48px; display: flex; align-items: center; gap: 12px; padding: 0; font-size: 16px; text-align: left; }
 html.wsh-desk .wsh-cust .wsh-cu-act + .wsh-cu-act { border-top: 1px solid var(--wsh-line); }
@@ -129,11 +123,10 @@ body.dark .wsh-cu-s, body.dark .wsh-cu-next, html.wsh-desk body.dark .wsh-cust .
 html.wsh-desk body.dark .wsh-cust .wsh-cu-st button { border-color: #333a46; }
 html.wsh-desk body.dark .wsh-cust .wsh-cu-st button.done { border-color: var(--wsh-accent); }
 html.wsh-desk body.dark .wsh-cust .wsh-cu-st button.on, html.wsh-desk body.dark .wsh-cust .wsh-textbtn { color: #8fb6ff; }
-html.wsh-desk body.dark .wsh-cust input.wsh-cu-in { background: #262a32; }
 body.dark .wsh-cu-todo { background: #3a2f17; color: #ffdf9e; }
 
 /* 右边已经有的，输入框上面就不重复放 */
-html.wsh-desk.wsh-cust-on .wsh-compose .wsh-cb, html.wsh-desk.wsh-cust-on .wsh-compose .wsh-comp-tool { display: none; }
+html.wsh-desk.wsh-cust-on .wsh-compose .wsh-cb-stage, html.wsh-desk.wsh-cust-on .wsh-compose .wsh-comp-tool { display: none; }
 
 /* ========== 字大、排松、只用蓝白灰 ========== */
 html.wsh-desk .wsh-comp-row { height: 52px; }
