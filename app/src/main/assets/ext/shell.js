@@ -1961,6 +1961,35 @@
       if (!s || s.parentElement !== z.parentElement || (s.getAttribute("title") || s.textContent) !== z._name) z.remove();
     });
   }
+  // WhatsApp 按整个窗口的宽度摆右键菜单，靠右时会伸进客户资料下面，字被挡住：把它挪回聊天区里
+  function fitMenus() {
+    var R = Math.round(window.innerWidth - (parseFloat(html.style.getPropertyValue("--wsh-side")) || RAIL_W)), H = window.innerHeight, pts = [], i;
+    for (i = 6; i < H; i += 16) pts.push([R - 3, i]);
+    for (i = 6; i < R; i += 40) pts.push([i, H - 3]);
+    pts.forEach(function (p) {
+      var pop = null;
+      for (var n = document.elementFromPoint(p[0], p[1]); n && n !== document.body && n !== html; n = n.parentElement) {
+        if (n.id === "main" || n.id === "side" || n.id === "app" || /(^|\s)(wsh|wat)-/.test(String(n.className))) break;
+        var c = getComputedStyle(n), r = n.getBoundingClientRect();
+        if (pop && c.overflowX !== "visible") pop = null; // 在能滚动的框里，本来就会超出
+        if (/fixed|absolute/.test(c.position) && r.width > 60 && r.width < 620 && r.height < H && (r.right > R + 1 || r.bottom > H + 1)) pop = n;
+      }
+      if (!pop || (pop.closest("#main") && !pop.querySelector('[role="menu"], [role="menuitem"], [role="button"], button, li'))) return;
+      var b = pop.getBoundingClientRect(), old = (pop.style.translate || "0px 0px").split(" ").map(parseFloat);
+      var dx = Math.min(0, Math.max(R - 8 - b.right, 8 - b.left)), dy = Math.min(0, Math.max(H - 8 - b.bottom, 8 - b.top));
+      if (dx || dy) pop.style.translate = ((old[0] || 0) + dx) + "px " + ((old[1] || 0) + dy) + "px";
+      if (!dy) return;
+      // 菜单往上挪以后，会碰到它上面那排表情：表情跟着一起往上
+      for (var k = 8; k < b.width; k += 24) {
+        var e = document.elementFromPoint(b.left + dx + k, b.top + dy - dy / 2);
+        while (e && e !== document.body && !/fixed|absolute/.test(getComputedStyle(e).position)) e = e.parentElement;
+        if (!e || e === document.body || e === pop || e.contains(pop) || pop.contains(e) || e.closest("#main, #side") || e.offsetWidth > 620 || e.offsetHeight > 90) continue;
+        var t = (e.style.translate || "0px 0px").split(" ").map(parseFloat);
+        e.style.translate = (t[0] || 0) + "px " + ((t[1] || 0) + Math.max(dy, 8 - e.getBoundingClientRect().top)) + "px";
+        break;
+      }
+    });
+  }
   function deskTick() {
     if (!document.body) return;
     ensureRail();
@@ -1985,6 +2014,15 @@
       e.stopImmediatePropagation();
     }, true);
     window.addEventListener("resize", function () { if (document.body) layoutDesk(); });
+    // 点开菜单后的一小会儿里，看菜单有没有伸到右边被挡住
+    var fitTill = 0;
+    var fitLoop = function () { fitMenus(); if (Date.now() < fitTill) requestAnimationFrame(fitLoop); };
+    ["contextmenu", "click", "keyup"].forEach(function (t) {
+      window.addEventListener(t, function () {
+        if (Date.now() >= fitTill) requestAnimationFrame(fitLoop);
+        fitTill = Date.now() + 800;
+      }, true);
+    });
   }
 
   // ---------- WhatsApp 自己的整页（设置、个人主页、推广…）盖在聊天列表上 ----------

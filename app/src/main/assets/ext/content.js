@@ -318,6 +318,7 @@
     return b;
   }
 
+  const LINK_ONLY = /^(?:https?:\/\/\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?:www\.\S+|(?:[a-z0-9-]+\.)+(?:com|net|org|cn|co|io|shop|store|info|biz|me|top|vip|app|ng|gh|ke|za|ae|sa|mx|br)(?:\/\S*)?))$/i;
   function processMsg(msg, own) {
     const textEl = getTextEl(msg);
     if (!textEl) return;
@@ -327,6 +328,7 @@
     const existing = msg.querySelector(".wat-slot");
     if (existing && existing.dataset.src === text) return;
     if (existing) existing.remove();
+    if (LINK_ONLY.test(text)) return; // 只有一个网址或邮箱：没什么可翻的
 
     const slot = document.createElement("div");
     slot.className = "wat-slot";
