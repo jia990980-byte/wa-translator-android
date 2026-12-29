@@ -183,6 +183,10 @@ html.wsh-desk body.dark [data-wsh-form] [data-wsh-pill], html.wsh-desk body.dark
 /* 字的颜色和大小 */
 html.wsh-desk .wsh-colors { flex-wrap: wrap; gap: 10px; }
 html.wsh-desk .wsh-sizes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 8px; }
+html.wsh-desk .wsh-step3 { grid-template-columns: 1fr 1fr 1fr; align-items: center; }
+html.wsh-desk .wsh-step3 b { text-align: center; font-size: 15.5px; white-space: nowrap; }
+html.wsh-desk .wsh-step3 button { background: var(--wsh-pill); }
+html.wsh-desk .wsh-step3 button:disabled { opacity: 0.35; cursor: default; }
 html.wsh-desk .wsh-two { grid-template-columns: repeat(2, 1fr); }
 html.wsh-desk .wsh-sizes button { height: 42px; border-radius: 10px; font-size: 16px; font-weight: 600; text-align: center; }
 html.wsh-desk .wsh-sizes button.on { background: var(--wsh-accent); color: #fff; }

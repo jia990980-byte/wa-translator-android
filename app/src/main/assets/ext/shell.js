@@ -97,7 +97,7 @@
     "请问您方便用什么方式付款？",
     "好的，我确认一下，稍后回复您。"
   ];
-  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, useLow: true, crm: {}, previewFirst: false, namesZh: true, chatSums: {}, custOpen: true, colorMoved: false, foreignColor: "", textSize: "m", zhTop: false, callRecs: [], callsSeen: 0 };
+  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, useLow: true, crm: {}, previewFirst: false, namesZh: true, chatSums: {}, custOpen: true, colorMoved: false, foreignColor: "", textSize: "m", textLevel: 0, zhTop: false, callRecs: [], callsSeen: 0 };
   var S = JSON.parse(JSON.stringify(DEF));
   S.quickReplies = QR_DEFAULT.slice();
   var storeReady = false;
@@ -1425,8 +1425,10 @@
     return box;
   }
   // 外文颜色和字号：写成变量，desk.css 里用
+  // 字号 1–10 号，5 号是标准；以前选过小、大、特大的，换成最接近的号
+  function textLevel() { return S.textLevel >= 1 && S.textLevel <= 10 ? S.textLevel : { s: 3, l: 7, xl: 10 }[S.textSize] || 5; }
   function textLook() {
-    var st = html.style, z = { s: 15, m: 16.5, l: 19, xl: 22 }[S.textSize] || 16.5;
+    var st = html.style, z = 11.5 + textLevel();
     if (S.foreignColor) st.setProperty("--wsh-foreign", S.foreignColor); else st.removeProperty("--wsh-foreign");
     st.setProperty("--wsh-fz", z + "px");
     st.setProperty("--wsh-fz2", Math.round(z * 0.88 * 10) / 10 + "px");
@@ -1454,11 +1456,18 @@
         S.foreignColor, "", function (v) { save("foreignColor", v); textLook(); }));
       root.appendChild(label("聊天字的大小"));
       var sizes = el("div", "wsh-card wsh-sizes");
-      [["s", "小"], ["m", "标准"], ["l", "大"], ["xl", "特大"]].forEach(function (x) {
-        var b = btn(S.textSize === x[0] ? "on" : "", x[1], function () { save("textSize", x[0]); textLook(); renderPage(); });
-        b.setAttribute("aria-pressed", String(S.textSize === x[0]));
-        sizes.appendChild(b);
-      });
+      sizes.classList.add("wsh-step3");
+      var level = el("b"), less = btn("", "− 小一点", function () { step(-1); }), more = btn("", "大一点 ＋", function () { step(1); });
+      level.setAttribute("aria-live", "polite");
+      var step = function (d) {
+        var v = Math.max(1, Math.min(10, textLevel() + d));
+        if (d) { save("textLevel", v); textLook(); }
+        level.textContent = v + " 号" + (v === 5 ? "（标准）" : "");
+        less.disabled = v === 1;
+        more.disabled = v === 10;
+      };
+      step(0);
+      sizes.append(less, level, more);
       root.append(sizes, label("中文放在哪里"));
       var places = el("div", "wsh-card wsh-sizes wsh-two");
       [[false, "外文下面"], [true, "外文上面"]].forEach(function (x) {
