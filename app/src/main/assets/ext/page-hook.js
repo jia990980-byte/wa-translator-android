@@ -136,6 +136,49 @@
     } catch (_) { return ""; }
   }
 
+  // 电脑版「总结」：读当前聊天最近的消息（只读，不发任何东西，也不会标记已读）
+  function chatLines(chat, max) {
+    const all = (chat.msgs && ((chat.msgs.getModelsArray && chat.msgs.getModelsArray()) || chat.msgs._models)) || [];
+    const KIND = { image: "图片", video: "视频", document: "文件", ptt: "语音", audio: "语音", sticker: "表情", location: "位置", vcard: "名片", product: "商品", order: "订单" };
+    const out = [];
+    for (const m of all) {
+      try {
+        const k = KIND[m.type];
+        if (!k && m.type !== "chat") continue; // 系统提示、已删除的不要
+        const text = String((k ? m.caption || (m.type === "document" ? m.filename : "") : m.body) || "").replace(/\s+/g, " ").trim().slice(0, 600);
+        if (!k && !text) continue;
+        out.push({ me: !!(m.id && m.id.fromMe), t: Number(m.t) || 0, text: (k ? "[" + k + "]" : "") + text });
+      } catch (_) {}
+    }
+    return out.sort((x, y) => x.t - y.t).slice(-max);
+  }
+  window.addEventListener("message", async (e) => {
+    if (e.source !== window || !e.data || e.data.__wat !== "chat-lines-req") return;
+    const reqId = e.data.reqId;
+    try {
+      const chat = activeChat(), info = activeChatInfo();
+      if (!chat || !info.chat) throw new Error("no chat");
+      // 刚打开的聊天只装了最近一小段，往前多读几段；这个接口读不了就用已有的
+      try {
+        const load = window.require("WAWebChatLoadMessages").loadEarlierMsgs;
+        // 新旧版本参数写法不一样，两种都试，哪种读得到就一直用哪种
+        let n = chatLines(chat, 200).length;
+        for (const arg of [{ chat }, chat]) {
+          let got = false;
+          for (let i = 0; i < 5 && n < 200; i++) {
+            try { await Promise.race([load(arg), new Promise((r) => setTimeout(r, 3000))]); } catch (_) { break; }
+            const now = chatLines(chat, 200).length;
+            if (now <= n) break;
+            n = now;
+            got = true;
+          }
+          if (got) break;
+        }
+      } catch (_) {}
+      post({ __wat: "chat-lines", reqId, ok: true, chat: info.chat, pn: info.pn, isGroup: info.isGroup, lines: chatLines(chat, 200) });
+    } catch (_) { post({ __wat: "chat-lines", reqId, ok: false }); }
+  });
+
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data || e.data.__wat !== "chat-req") return;
     post({ __wat: "chat-info", reqId: e.data.reqId, ...activeChatInfo() });

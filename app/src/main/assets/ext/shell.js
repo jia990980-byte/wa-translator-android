@@ -97,7 +97,7 @@
     "请问您方便用什么方式付款？",
     "好的，我确认一下，稍后回复您。"
   ];
-  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, useLow: true, crm: {}, previewFirst: false, namesZh: true, callRecs: [], callsSeen: 0 };
+  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, useLow: true, crm: {}, previewFirst: false, namesZh: true, chatSums: {}, callRecs: [], callsSeen: 0 };
   var S = JSON.parse(JSON.stringify(DEF));
   S.quickReplies = QR_DEFAULT.slice();
   store.get(DEF, function (s) {
@@ -783,6 +783,92 @@
     return ch ? ch.toUpperCase() : "客";
   }
 
+  // ---------- 电脑版：聊天总结 ----------
+  var SUM_ROWS = [["now", "现在到哪一步"], ["need", "客户要什么"], ["qty", "数量"], ["price", "价格"], ["deal", "付款、交期、运输"], ["todo", "我要做的"], ["wait", "等客户的"], ["other", "其他"]];
+  function readLines() {
+    return new Promise(function (ok, no) {
+      var id = "sum" + Date.now() + Math.random();
+      var end = setTimeout(function () { window.removeEventListener("message", on); no(new Error("聊天记录没读到，再试一次")); }, 25000);
+      function on(e) {
+        if (e.source !== window || !e.data || e.data.__wat !== "chat-lines" || e.data.reqId !== id) return;
+        clearTimeout(end);
+        window.removeEventListener("message", on);
+        e.data.ok ? ok(e.data) : no(new Error("聊天记录没读到，再试一次"));
+      }
+      window.addEventListener("message", on);
+      window.postMessage({ __wat: "chat-lines-req", reqId: id }, "*");
+    });
+  }
+  function sumText(x) { return SUM_ROWS.filter(function (r) { return x[r[0]]; }).map(function (r) { return r[1] + "：" + x[r[0]]; }).join("\n"); }
+  function sheetSummary() {
+    refreshCinfo(true).then(function (who) {
+      if (!who.key) return toast("没识别出这个客户，稍等一下再点", true);
+      if (who.isGroup) return toast("群聊不能总结，打开单个客户的聊天再点", true);
+      var k = who.key, busy = false, closed = false;
+      var s = openSheet({ title: "聊天总结", left: "关闭", full: true, onClose: function () { closed = true; } });
+      function draw(msg, bad) {
+        var rec = S.chatSums[k], body = s.body;
+        body.textContent = "";
+        var top = el("div", "wsh-card"), head = el("div", "wsh-who"), m = el("div", "wsh-row-m");
+        m.append(el("b", "wsh-who-n", who.title || "+" + who.pn), el("span", "wsh-row-s", rec ? "总结了最近 " + rec.n + " 条，" + dayText(rec.at) : "还没有总结"));
+        head.append(el("span", "wsh-ava", initial(who.title)), m);
+        top.appendChild(head);
+        body.appendChild(top);
+        if (msg) { var n = note(msg); if (bad) n.style.color = "#c62828"; body.appendChild(n); }
+        if (rec) {
+          var card = el("div", "wsh-card");
+          SUM_ROWS.forEach(function (r) {
+            if (!rec.sum[r[0]]) return;
+            var line = el("div", "wsh-noteline");
+            line.append(el("span", "", r[1]), el("p", "", rec.sum[r[0]]));
+            card.appendChild(line);
+          });
+          body.appendChild(card);
+        }
+        if (busy) return;
+        if (rec) {
+          var acts = el("div", "wsh-acts");
+          acts.append(btn("", "存到跟进记录", function () {
+            putCrm(k, { name: who.title, pn: who.pn, chat: who.chat, notes: [{ t: Date.now(), s: "聊天总结\n" + sumText(rec.sum) }].concat((S.crm[k] || {}).notes || []).slice(0, 100) });
+            paintBars();
+            toast("已存到跟进记录");
+          }), btn("", "复制", function () { navigator.clipboard.writeText(sumText(rec.sum)).then(function () { toast("已复制"); }, function () { toast("没复制成功", true); }); }),
+          btn("", "重新总结", run));
+          body.appendChild(acts);
+        } else body.appendChild(btn("wsh-primary", "再试一次", run));
+        body.appendChild(note("由 AI 根据文字聊天写的，语音和图片里的内容不算在内。价格和数量请对照原聊天。"));
+      }
+      function dayText(t) { var d = new Date(t); return (d.getMonth() + 1) + "/" + d.getDate() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+      function run(e, fresh) {
+        if (busy) return;
+        busy = true;
+        draw("正在总结，大约十几秒…");
+        readLines().then(function (r) {
+          // 读的时候切到了别的客户，就不能把那边的聊天算到这个客户头上
+          if (r.isGroup || (who.pn && r.pn ? r.pn !== who.pn : r.chat !== who.chat)) throw new Error("聊天换了，请打开这个客户的聊天再点");
+          if (!r.lines.length) throw new Error("这个聊天还没有文字");
+          var last = r.lines[r.lines.length - 1].t, old = S.chatSums[k];
+          if (fresh && old && old.last === last) return old; // 没有新消息，用上次的，不花钱
+          var t = who.pn ? watLocalTime(watTzCode(who.pn)) : null;
+          return new Promise(function (ok, no) {
+            rt.sendMessage({ type: "chat-summary", lines: r.lines, country: t ? t.country : "" }, function (x) {
+              if (rt.lastError || !x || !x.ok) return no(new Error((x && x.error) || "没连上，再试一次"));
+              ok({ at: Date.now(), last: last, n: r.lines.length, sum: x.summary });
+            });
+          });
+        }).then(function (rec) {
+          var all = Object.assign({}, S.chatSums);
+          all[k] = rec;
+          Object.keys(all).sort(function (a, b) { return all[b].at - all[a].at; }).slice(300).forEach(function (x) { delete all[x]; });
+          save("chatSums", all);
+          busy = false;
+          if (!closed) draw();
+        }, function (err) { busy = false; if (!closed) draw(err.message, true); });
+      }
+      run(null, true);
+    });
+  }
+
   // 电脑版：打开某个客户的聊天。先点列表里那一行，列表里没有再让网页自己打开
   function openChat(chat, title, pn) {
     var spans = document.querySelectorAll("#pane-side span[title]");
@@ -1447,7 +1533,7 @@
       stageChip = btn("wsh-cb wsh-cb-stage", "", openStage);
     }
     var tools = el("span", "wsh-comp-tools");
-    [["bolt", "快捷回复", "q", function () { sheetQuick(false); }], ["doc", "单证", "d", openDocs]].filter(function (t) { return DESK || t[2] !== "d"; }).forEach(function (t) {
+    [["bolt", "快捷回复", "q", function () { sheetQuick(false); }], ["lines", "总结", "s", sheetSummary], ["doc", "单证", "d", openDocs]].filter(function (t) { return DESK || t[2] === "q"; }).forEach(function (t) {
       var b = btn("wsh-comp-tool " + t[2], "", t[3]);
       b.append(icon(t[0], 18), el("span", "", t[1]));
       b.title = t[1];
