@@ -144,10 +144,10 @@ html.wsh-desk .wsh-comp-hint { font-size: 15px; font-weight: 600; color: #1450c4
 html.wsh-desk body.dark .wsh-comp-hint { color: #8fb6ff; }
 html.wsh-desk #main footer [contenteditable="true"] { font-size: 16.5px !important; line-height: 25px !important; }
 /* 聊天：中文大字深色，外文小字灰色 */
-html.wsh-desk #main .selectable-text { font-size: 16.5px; line-height: 25px; }
-html.wsh.wsh-desk #main .wat-translation { color: var(--wat-trans-color, var(--wsh-ink)); padding-top: 2px; border-top: 0; font-size: 16.5px; line-height: 25px; opacity: 1; }
-html.wsh-desk #main [data-testid="msg-container"]:has(.wat-translation) .selectable-text { font-size: 14.5px; line-height: 22px; color: #55617a; }
-html.wsh-desk body.dark #main [data-testid="msg-container"]:has(.wat-translation) .selectable-text { color: #a3adbd; }
+html.wsh-desk #main .selectable-text { font-size: var(--wsh-fz, 16.5px); line-height: 1.5; }
+html.wsh.wsh-desk #main .wat-translation { color: var(--wat-trans-color, var(--wsh-ink)); padding-top: 2px; border-top: 0; font-size: var(--wsh-fz, 16.5px); line-height: 1.5; opacity: 1; }
+html.wsh-desk #main [data-testid="msg-container"]:has(.wat-translation) .selectable-text { font-size: var(--wsh-fz2, 14.5px); line-height: 1.5; color: var(--wsh-foreign, #55617a); }
+html.wsh-desk body.dark #main [data-testid="msg-container"]:has(.wat-translation) .selectable-text { color: var(--wsh-foreign, #a3adbd); }
 html.wsh-desk #main [data-testid="msg-container"] { padding-top: 3px; padding-bottom: 3px; }
 html.wsh-desk body:not(.dark) [data-wsh-wall*="s"] { background-image: none !important; -webkit-mask-image: none !important; mask-image: none !important; background-color: #f4f6fa !important; opacity: 1 !important; }
 html.wsh-desk body:not(.dark) [data-wsh-wall*="b"]::before, html.wsh-desk body:not(.dark) [data-wsh-wall*="a"]::after { background-image: none !important; -webkit-mask-image: none !important; mask-image: none !important; background-color: transparent !important; }
@@ -179,3 +179,9 @@ html.wsh-desk [data-wsh-form] [data-wsh-pill] * { color: #1450c4 !important; }
 html.wsh-desk [data-wsh-form] [data-wsh-ok] { background: var(--wsh-accent) !important; box-shadow: 0 8px 20px rgba(27, 102, 245, 0.35) !important; }
 html.wsh-desk body.dark [data-wsh-form] [data-wsh-field] { background: #1a1d23 !important; border-color: #3a404b !important; }
 html.wsh-desk body.dark [data-wsh-form] [data-wsh-pill], html.wsh-desk body.dark [data-wsh-form] [data-wsh-pill] * { color: #8fb6ff !important; }
+
+/* 字的颜色和大小 */
+html.wsh-desk .wsh-colors { flex-wrap: wrap; gap: 10px; }
+html.wsh-desk .wsh-sizes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 8px; }
+html.wsh-desk .wsh-sizes button { height: 42px; border-radius: 10px; font-size: 16px; font-weight: 600; text-align: center; }
+html.wsh-desk .wsh-sizes button.on { background: var(--wsh-accent); color: #fff; }

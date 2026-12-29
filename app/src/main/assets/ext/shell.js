@@ -97,13 +97,14 @@
     "请问您方便用什么方式付款？",
     "好的，我确认一下，稍后回复您。"
   ];
-  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, useLow: true, crm: {}, previewFirst: false, namesZh: true, chatSums: {}, custOpen: true, colorMoved: false, callRecs: [], callsSeen: 0 };
+  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, useLow: true, crm: {}, previewFirst: false, namesZh: true, chatSums: {}, custOpen: true, colorMoved: false, foreignColor: "", textSize: "m", callRecs: [], callsSeen: 0 };
   var S = JSON.parse(JSON.stringify(DEF));
   S.quickReplies = QR_DEFAULT.slice();
   var storeReady = false;
   store.get(DEF, function (s) {
     for (var k in s) S[k] = s[k];
     storeReady = true;
+    if (DESK) textLook();
     if (!S.chatSums) S.chatSums = {};
     if (!S.quickReplies) S.quickReplies = QR_DEFAULT.slice();
     if (!S.crm) S.crm = {};
@@ -1408,6 +1409,25 @@
     sel.addEventListener("change", function () { fn(sel.value); });
     return sel;
   }
+  function colorCard(list, cur, none, pick) {
+    var box = el("div", "wsh-card wsh-colors");
+    list.forEach(function (x) {
+      var on = String(cur || "").toLowerCase() === x[0], b = btn("wsh-color" + (on ? " on" : ""), x[0] ? "" : none, function () { pick(x[0]); setTimeout(renderPage, 60); });
+      b.style.background = x[0] || (none ? "transparent" : x[1] === "灰色" ? "#55617a" : "#14161a");
+      b.setAttribute("aria-label", x[1]);
+      b.setAttribute("aria-pressed", String(on));
+      b.title = x[1];
+      box.appendChild(b);
+    });
+    return box;
+  }
+  // 外文颜色和字号：写成变量，desk.css 里用
+  function textLook() {
+    var st = html.style, z = { s: 15, m: 16.5, l: 19, xl: 22 }[S.textSize] || 16.5;
+    if (S.foreignColor) st.setProperty("--wsh-foreign", S.foreignColor); else st.removeProperty("--wsh-foreign");
+    st.setProperty("--wsh-fz", z + "px");
+    st.setProperty("--wsh-fz2", Math.round(z * 0.88 * 10) / 10 + "px");
+  }
   function renderTr(root) {
     pageHead(root, "翻译", null, function () { go("me"); });
     var a = A();
@@ -1416,6 +1436,22 @@
     function put(k, v) { a.setSetting(k, v); }
     function sw(label_, on, fn) { var x = switchBtn(on, fn); x.setAttribute("aria-label", label_); return x; }
     var langs = WAT_LANGS.map(function (l) { return [l[0], l[1].split(" ")[0]]; });
+    if (DESK) { // 字的样子放最上面，不用往下找
+      root.appendChild(label("中文字的颜色"));
+      root.appendChild(colorCard([["", "黑色"], ["#1a73e8", "蓝色"], ["#0b3d91", "深蓝"], ["#0e8a6a", "绿色"], ["#6d4ad6", "紫色"], ["#c2610c", "橙色"], ["#c62828", "红色"]],
+        set.transColor == null ? "" : set.transColor, "", function (v) { put("transColor", v); }));
+      root.appendChild(label("外文字的颜色"));
+      root.appendChild(colorCard([["", "灰色"], ["#14161a", "黑色"], ["#1a73e8", "蓝色"], ["#0b3d91", "深蓝"], ["#0e8a6a", "绿色"], ["#6d4ad6", "紫色"], ["#c2610c", "橙色"]],
+        S.foreignColor, "", function (v) { save("foreignColor", v); textLook(); }));
+      root.appendChild(label("聊天字的大小"));
+      var sizes = el("div", "wsh-card wsh-sizes");
+      [["s", "小"], ["m", "标准"], ["l", "大"], ["xl", "特大"]].forEach(function (x) {
+        var b = btn(S.textSize === x[0] ? "on" : "", x[1], function () { save("textSize", x[0]); textLook(); renderPage(); });
+        b.setAttribute("aria-pressed", String(S.textSize === x[0]));
+        sizes.appendChild(b);
+      });
+      root.append(sizes, label("翻译"));
+    }
     var card = el("div", "wsh-card wsh-rows");
     card.append(
       setRow("globe", "翻译总开关", "", sw("翻译总开关", set.autoTranslate !== false || set.enterTranslate !== false, function (v) {
@@ -1438,16 +1474,11 @@
       setRow("cash", "默认报价货币", "每个客户可以单独改", el("span", "wsh-row-v", curName(S.quoteCur)), function () { sheetCur(true); })
     );
     root.appendChild(card);
-    root.appendChild(label("译文展示颜色"));
-    var colors = el("div", "wsh-card wsh-colors");
-    [["#1a73e8", "蓝色"], ["#0b3d91", "深蓝"], ["#0e8a6a", "绿色"], ["#6d4ad6", "紫色"], ["#c2610c", "橙色"], ["", "跟原文一样"]].forEach(function (x) {
-      var cur = set.transColor == null ? "#1a73e8" : set.transColor;
-      var b = btn("wsh-color" + (cur === x[0] ? " on" : ""), x[0] ? "" : "原色", function () { put("transColor", x[0]); setTimeout(renderPage, 60); });
-      b.style.background = x[0] || "transparent";
-      b.setAttribute("aria-label", x[1]);
-      colors.appendChild(b);
-    });
-    root.appendChild(colors);
+    if (!DESK) {
+      root.appendChild(label("译文展示颜色"));
+      root.appendChild(colorCard([["#1a73e8", "蓝色"], ["#0b3d91", "深蓝"], ["#0e8a6a", "绿色"], ["#6d4ad6", "紫色"], ["#c2610c", "橙色"], ["", "跟原文一样"]],
+        set.transColor == null ? "#1a73e8" : set.transColor, "原色", function (v) { put("transColor", v); }));
+    }
   }
 
   // ---------- 聊天页：返回箭头 ----------
