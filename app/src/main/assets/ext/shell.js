@@ -97,7 +97,7 @@
     "请问您方便用什么方式付款？",
     "好的，我确认一下，稍后回复您。"
   ];
-  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, useLow: true, crm: {}, previewFirst: false, callRecs: [], callsSeen: 0 };
+  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, useLow: true, crm: {}, previewFirst: false, namesZh: true, callRecs: [], callsSeen: 0 };
   var S = JSON.parse(JSON.stringify(DEF));
   S.quickReplies = QR_DEFAULT.slice();
   store.get(DEF, function (s) {
@@ -112,6 +112,8 @@
     if (!DESK && S.priceConvert) setTimeout(function () { getRates(); getLow(); }, 15000); // 先把汇率备好，报价时不用等
   });
   function save(k, v) { S[k] = v; var o = {}; o[k] = v; store.set(o); }
+
+  if (DESK) window.__watNamesOff = function () { return !S.namesZh; };
 
   // ---------- 当前客户 ----------
   var cinfo = { key: "", pn: "", chat: "", title: "", lang: "", remembered: false, isGroup: false };
@@ -1332,6 +1334,7 @@
       setRow("plane", DESK ? "回车直接发出" : "点发送直接发出", DESK ? "关掉后先看译文，再按一次才发" : "关掉后先看译文再发",
         sw(DESK ? "回车直接发出" : "点发送直接发出", !S.previewFirst, function (v) { save("previewFirst", !v); put("previewFirst", !v); })),
       setRow("bolt", "自动翻译收到的消息", "", sw("自动翻译收到的消息", set.autoTranslate !== false, function (v) { put("autoTranslate", v); })),
+      DESK ? setRow("globe", "客户名字显示中文", "", sw("客户名字显示中文", S.namesZh, function (v) { save("namesZh", v); })) : "",
       setRow("plane", "新聊天默认翻译成", "自动 = 按客户号码选",
         valueSelect(set.outgoingLang || "auto", [["auto", "自动"]].concat(langs), function (v) { put("outgoingLang", v); })),
       setRow("bubble", "接收语言", "",
@@ -1623,7 +1626,9 @@
       var s = row.querySelector("span[title]") || row.querySelector('span[dir="auto"]');
       var holder = s && s.parentElement;
       if (!holder) return;
-      var pn = byName[normName(s.getAttribute("title") || s.textContent)];
+      var name = s.getAttribute("title") || s.textContent;
+      putNameZh(holder, s, name, S.namesZh && window.__watNameZh ? window.__watNameZh(name) : "");
+      var pn = byName[normName(name)];
       var cc = pn ? watTzCode(pn) : "", t = cc ? watLocalTime(cc) : null;
       var meta = holder.querySelector(":scope > .wat-row-meta");
       if (!t) { if (meta) meta.remove(); return; }
@@ -1634,11 +1639,29 @@
       meta.classList.toggle("wat-night", !!t.night);
     });
   }
+  // 中文名紧跟在原名后面；原名不动，搜索和点开聊天都靠它
+  function putNameZh(holder, s, name, zh) {
+    var z = holder.querySelector(":scope > .wat-row-zh");
+    if (!zh) { if (z) z.remove(); return; }
+    if (!z) z = el("span", "wat-row-zh");
+    if (s.nextSibling !== z) s.after(z);
+    if (z.textContent !== zh) z.textContent = zh;
+    z._for = s;
+    z._name = name;
+  }
+  // 列表滚动时同一行可能换成别的客户：名字对不上马上拿掉，别张冠李戴
+  function checkNameZh() {
+    document.querySelectorAll("#pane-side .wat-row-zh").forEach(function (z) {
+      var s = z._for;
+      if (!s || s.parentElement !== z.parentElement || (s.getAttribute("title") || s.textContent) !== z._name) z.remove();
+    });
+  }
   function deskTick() {
     if (!document.body) return;
     ensureRail();
     layoutDesk();
     composeBar(!!document.getElementById("main"));
+    checkNameZh();
     if (ticks++ % 4 === 0) { deskRows(); rowTags(); syncRail(); }
   }
   if (DESK) {

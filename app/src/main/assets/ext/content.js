@@ -590,11 +590,21 @@
   const nameAsking = new Set();
   function needsNameZh(name) {
     // 只翻译非拉丁字母的名字（阿拉伯文、俄文、泰文、印地文等）；已经有中文的不翻
-    return !!name && !/[\u4e00-\u9fff]/.test(name) && /[\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u0900-\u0DFF\u0E00-\u0E7F\u1000-\u109F\u1780-\u17FF\uAC00-\uD7AF\u3040-\u30FF]/.test(name);
+    if (!name || /[\u4e00-\u9fff]/.test(name)) return false;
+    if (window.__watDeskShell) {
+      if (window.__watNamesOff && window.__watNamesOff()) return false;
+      return (name.match(/\p{L}/gu) || []).length >= 2; // 电脑版：英文等也译；纯号码、表情不译
+    }
+    return /[\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u0900-\u0DFF\u0E00-\u0E7F\u1000-\u109F\u1780-\u17FF\uAC00-\uD7AF\u3040-\u30FF]/.test(name);
   }
   function askNameZh(name) {
     if (nameZh[name] || nameAsking.has(name) || !needsNameZh(name)) return;
     nameAsking.add(name);
+    if (window.__watDeskShell) { // 电脑版：攒几个一起译，英文名也译
+      nameQueue.push(name);
+      if (!nameTimer) nameTimer = setTimeout(sendNames, 400);
+      return;
+    }
     translate(name, "zh-CN").then((r) => {
       const zh = ((r && r.translated) || "").trim();
       if (zh && zh !== name) {
@@ -605,6 +615,29 @@
       }
     }).catch(() => {}).finally(() => { setTimeout(() => nameAsking.delete(name), 60000); });
   }
+
+  const nameQueue = [];
+  let nameTimer = 0;
+  function sendNames() {
+    nameTimer = 0;
+    const list = nameQueue.splice(0, 20);
+    if (!list.length) return;
+    if (nameQueue.length) nameTimer = setTimeout(sendNames, 1500);
+    // 没连上的一分钟后再试；译不出来的这次打开就不再问
+    const again = () => setTimeout(() => list.forEach((n) => nameAsking.delete(n)), 60000);
+    try {
+      chrome.runtime.sendMessage({ type: "names", list }, (r) => {
+        if (chrome.runtime.lastError || !r || !r.ok) return again();
+        list.forEach((n, i) => { if (r.list[i]) nameZh[n] = r.list[i]; });
+        const keys = Object.keys(nameZh);
+        keys.slice(0, Math.max(0, keys.length - 2000)).forEach((k) => delete nameZh[k]);
+        chrome.storage.local.set({ [NAME_ZH_KEY]: nameZh });
+      });
+    } catch (e) { again(); }
+  }
+  const nameKey = (s) => String(s || "").replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim();
+  // 聊天列表用：有译好的就给，没有就排队去译
+  window.__watNameZh = (name) => { const n = nameKey(name); askNameZh(n); return nameZh[n] || ""; };
 
   function textRect(node) {
     try { const r = document.createRange(); r.selectNodeContents(node); return r.getBoundingClientRect(); } catch (_) { return node.getBoundingClientRect(); }
@@ -676,7 +709,7 @@
     // 右边留给 WhatsApp 的通话、搜索按钮
     const maxRight = p.hr.right - 150;
     askNameZh(p.name);
-    const zh = nameZh[p.name];
+    const zh = window.__watNamesOff && window.__watNamesOff() ? "" : nameZh[p.name];
     placeHdr(nameBox, zh ? "（" + zh + "）" : "", p.nr.right + 6, p.nr.top + (p.nr.height - 18) / 2, maxRight);
     const t = curLocal;
     const tText = !t ? "" : window.__watHdrTime ? window.__watHdrTime(t, curCC)
