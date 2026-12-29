@@ -1814,21 +1814,68 @@
     if (x.need || x.now) custSum.appendChild(el("p", "", x.need || x.now));
     if (x.todo) custSum.appendChild(el("div", "wsh-cu-todo", "我要做：" + x.todo));
   }
-  // 聊天背景：WhatsApp 的米色花纹换成干净的浅灰（按大小找，不靠它的类名）。深色模式不动
+  // 聊天背景：WhatsApp 的米色花纹换成干净的浅灰（按大小和有没有底图找，不靠它的类名）。深色模式不动
+  function hasPic(e, pseudo) { var c = getComputedStyle(e, pseudo); return /url\(/.test(c.backgroundImage + " " + (c.maskImage || "")) && (!pseudo || c.content !== "none"); }
   function plainWall() {
     var main = document.getElementById("main");
     if (!main) return;
     var R = main.getBoundingClientRect();
+    function check(e) {
+      var v = (hasPic(e) ? "s" : "") + (hasPic(e, "::before") ? "b" : "") + (hasPic(e, "::after") ? "a" : "");
+      if (v) e.setAttribute("data-wsh-wall", (e.getAttribute("data-wsh-wall") || "") + v);
+    }
+    check(main);
+    if (main.parentElement) check(main.parentElement);
     (function walk(n, deep) {
       Array.prototype.forEach.call(n.children, function (e) {
-        if (/^(HEADER|FOOTER)$/.test(e.tagName) || e.classList.contains("wsh-compose") || e.hasAttribute("data-wsh-wall")) return;
+        if (/^(HEADER|FOOTER)$/.test(e.tagName) || e.classList.contains("wsh-compose") || e.closest('[data-testid="msg-container"]')) return;
         var r = e.getBoundingClientRect();
-        if (r.width < R.width * 0.9 || r.height < R.height * 0.5) return;
-        if (/url\(/.test(getComputedStyle(e).backgroundImage)) e.setAttribute("data-wsh-wall", "1");
+        if (r.width < R.width * 0.8 || r.height < R.height * 0.4) return;
+        check(e);
+        // 只画花纹、不放内容的整层图
+        if (/^(CANVAS|IMG|svg)$/.test(e.tagName)) e.setAttribute("data-wsh-wall", "x");
         else if (deep) walk(e, deep - 1);
       });
-    })(main, 4);
+    })(main, 8);
     main.setAttribute("data-wsh-plain", "1");
+  }
+  // WhatsApp 自己的填写页（新联系人、编辑资料…）：找到输入框、大按钮、确定按钮，打上记号，样子在 desk.css 里
+  function lines(c) { return parseFloat(c.borderBottomWidth) > 0 && c.borderBottomStyle !== "none" && !(parseFloat(c.borderTopWidth) > 0); }
+  function prettyForms() {
+    var main = document.getElementById("main"), side = document.getElementById("pane-side");
+    var roots = new Set();
+    document.querySelectorAll('#app input:not([type="checkbox"]):not([type="radio"]):not([type="file"])').forEach(function (i) {
+      if (ours(i) || (main && main.contains(i)) || !i.getBoundingClientRect().width) return;
+      // 往上找到装着这一页的那一栏：占满高度、又没有把聊天或列表包进去
+      for (var n = i.parentElement, best = null; n && n !== document.body && !(main && n.contains(main)) && !(side && n.contains(side)); n = n.parentElement) {
+        var r = n.getBoundingClientRect();
+        if (r.height > window.innerHeight * 0.8 && r.width >= 260 && r.width < 700) best = n;
+      }
+      if (best) roots.add(best);
+    });
+    document.querySelectorAll("[data-wsh-form]").forEach(function (x) { if (!roots.has(x)) x.removeAttribute("data-wsh-form"); });
+    roots.forEach(function (root) {
+      if (!root.hasAttribute("data-wsh-form")) root.setAttribute("data-wsh-form", "1");
+      var W = root.getBoundingClientRect().width;
+      root.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]), button, [role="button"], [role="combobox"]').forEach(function (e) {
+        if (e.dataset.wshSeen || ours(e)) return;
+        var r = e.getBoundingClientRect();
+        if (!r.width) return;
+        e.dataset.wshSeen = "1";
+        // 底下带一条线的那一层就是输入框
+        for (var n = e, k = 0; n && n !== root && k < 6; n = n.parentElement, k++) {
+          var h = n.getBoundingClientRect().height;
+          if (h > 90) break;
+          if (n.hasAttribute("data-wsh-field")) break;
+          if (h >= 22 && (lines(getComputedStyle(n)) || lines(getComputedStyle(n, "::after")) || lines(getComputedStyle(n, "::before")))) { n.setAttribute("data-wsh-field", "1"); break; }
+        }
+        if (e.tagName === "INPUT") return;
+        var c = getComputedStyle(e), round = parseFloat(c.borderTopLeftRadius) >= 16 || /%/.test(c.borderTopLeftRadius);
+        var rgb = (c.backgroundColor.match(/[\d.]+/g) || []).map(Number), solid = rgb.length === 3 || rgb[3] > 0.9;
+        if (round && r.width > W * 0.5 && r.height >= 36 && r.height < 70) e.setAttribute("data-wsh-pill", "1");
+        else if (round && solid && r.width >= 44 && r.width < 90 && Math.abs(r.width - r.height) < 6 && rgb[0] + rgb[1] + rgb[2] < 400) e.setAttribute("data-wsh-ok", "1");
+      });
+    });
   }
   // 聊天列表：名字后面显示国家和当地时间，跟进中的客户带阶段标签
   var rowsAsked = 0;
@@ -1886,6 +1933,7 @@
     layoutDesk();
     composeBar(!!document.getElementById("main"));
     checkNameZh();
+    prettyForms();
     if (!S.colorMoved && storeReady && A()) { // 译文原来默认是蓝字，现在大字深色更清楚；自己选过别的颜色的不动
       if (A().getSettings().transColor === "#1a73e8") A().setSetting("transColor", "");
       save("colorMoved", true);
