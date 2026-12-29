@@ -1665,7 +1665,7 @@
       stageChip = btn("wsh-cb wsh-cb-stage", "", openStage);
     }
     var tools = el("span", "wsh-comp-tools");
-    [["bolt", "快捷回复", "q", function () { sheetQuick(false); }], ["lines", "总结", "s", sheetSummary], ["doc", "单证", "d", openDocs]].filter(function (t) { return DESK || t[2] === "q"; }).forEach(function (t) {
+    [["bolt", "快捷回复", "q", function () { sheetQuick(false); }], ["lines", "总结", "s", sheetSummary], ["fx", "汇率", "f", function () { sheetFx(); }], ["doc", "单证", "d", openDocs]].filter(function (t) { return DESK || t[2] === "q"; }).forEach(function (t) {
       var b = btn("wsh-comp-tool " + t[2], "", t[3]);
       b.append(icon(t[0], 18), el("span", "", t[1]));
       b.title = t[1];
@@ -1766,32 +1766,24 @@
     });
   }
 
-  // ---------- 电脑版：翻译条一直在输入框上方，放在聊天里面，不盖住任何东西 ----------
-  // 聊天顶部、客户名字下面的一行：快捷回复、汇率、单证（右边客户资料开着时才有，收起时右边工具栏里有）
-  var topEl = null;
-  function deskTop(footer) {
-    var head = footer && html.classList.contains("wsh-cust-on") ? $("#main header") : null;
-    if (!head || !head.parentNode.contains(footer)) { if (topEl) topEl.remove(); return; }
-    if (!topEl) {
-      topEl = el("div", "wsh-top");
-      topEl.addEventListener("mousedown", function (e) { e.preventDefault(); });
-      [["bolt", "快捷回复", "q", function () { sheetQuick(false); }], ["fx", "汇率", "f", function () { sheetFx(); }], ["doc", "单证", "d", openDocs]].forEach(function (t) {
-        var b = btn("wsh-top-b " + t[2], "", t[3]);
-        b.append(icon(t[0], 18), el("span", "", t[1]));
-        topEl.appendChild(b);
-      });
-    }
-    if (head.nextSibling !== topEl) head.parentNode.insertBefore(topEl, head.nextSibling);
-  }
+  // ---------- 电脑版：翻译条一直在聊天顶部，放在聊天里面 ----------
+  var compTop = false;
   function deskCompose(box, footer) {
-    deskTop(box && footer);
     if (!box || !footer) {
       if (compEl) compEl.remove();
       return;
     }
     ensureCompose();
-    if (compEl.nextSibling !== footer) footer.parentNode.insertBefore(compEl, footer);
+    // 固定在聊天最上面、客户名字下面。放在 footer 前面时，现在的 WhatsApp 会把它排在顶部；要是排到了下面，就改放到顶栏后面
+    var head = $("#main header");
+    if (!compTop || !head || !head.parentNode.contains(footer)) {
+      if (compEl.nextSibling !== footer) footer.parentNode.insertBefore(compEl, footer);
+    } else if (head.nextSibling !== compEl) head.parentNode.insertBefore(compEl, head.nextSibling);
     compEl.hidden = false;
+    if (!compTop && head && head.parentNode.contains(footer) && compEl.offsetHeight && compEl.getBoundingClientRect().top > head.getBoundingClientRect().bottom + 40) {
+      compTop = true;
+      head.parentNode.insertBefore(compEl, head.nextSibling);
+    }
     refreshCinfo(false);
     paintBars();
   }
