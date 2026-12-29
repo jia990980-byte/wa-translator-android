@@ -1968,7 +1968,7 @@
       b.append(icon(t[2], 22), el("span", "", t[1]), el("i", "wsh-badge"));
       railEl.appendChild(b);
     });
-    if (N.net) railEl.append(el("span", "wsh-rail-end"), netLine(true));
+    if (NET) railEl.append(el("span", "wsh-rail-end"), netLine(true));
     document.body.appendChild(railEl);
     syncRail();
   }
@@ -1982,13 +1982,14 @@
     });
   }
   // ---------- 静态 IP / 网络：一个小圆点，掉线时弹出来说明原因 ----------
+  var NET = DESK && N.net && N.net.on ? N.net : null;
   var netSt = null, netEls = [], netBar = null, netHide = "";
   function netText(s) {
     if (!s || s.level === "wait") return "正在检查网络";
     return s.title + (s.ms ? "，" + (s.ms / 1000).toFixed(1) + " 秒" : "");
   }
   function netLine(small) {
-    if (!N.net) return el("span", "wsh-net-none");
+    if (!NET) return el("span", "wsh-net-none");
     var b = btn("wsh-net" + (small ? " small" : ""), "", sheetNet);
     b.append(el("i"), el("span"));
     netEls = netEls.filter(function (x) { return x.isConnected; }).concat([b]);
@@ -2021,7 +2022,7 @@
   }
   function testNet(b, done) {
     if (b) { b.disabled = true; b.textContent = "正在测…"; }
-    N.net.test().then(function (s) {
+    NET.test().then(function (s) {
       if (s) netSt = s;
       if (b) { b.disabled = false; b.textContent = "再测一次"; }
       drawNet();
@@ -2041,13 +2042,13 @@
     draw();
     s.body.append(card, again, btn("wsh-row wsh-link", "静态 IP 设置", function () { N.openSettings(); }), note("每分钟自动检查一次。掉线或者一直很慢时会提醒你。"));
   }
-  if (DESK && N.net) {
-    N.net.on(function (s) {
+  if (NET) {
+    NET.on(function (s) {
       if (s.level === "slow" && (!netSt || netSt.level !== "slow")) toast(s.title + "。" + s.detail, true); // 变慢只提示一次
       netSt = s;
       drawNet();
     });
-    N.net.get().then(function (s) { if (s && !netSt) { netSt = s; drawNet(); } }, function () {});
+    NET.get().then(function (s) { if (s && !netSt) { netSt = s; drawNet(); } }, function () {});
   }
   // 给工具栏和侧面板让出位置：网页整体变窄。窗口太窄时侧面板改成浮在上面
   function layoutDesk() {
