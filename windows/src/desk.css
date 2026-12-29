@@ -77,3 +77,89 @@ html.wsh-desk #pane-side .wat-row-meta.wat-night { color: #d9730d; }
 /* 翻译代码自带的弹出框（通话字幕、数字提醒）别被工具栏挡住 */
 html.wsh-desk .wat-widget { right: 16px !important; bottom: 130px !important; }
 html.wsh-desk .wat-numwarn { right: 0; bottom: 0; }
+
+
+/* ========== 客户台：右边固定的客户资料 ========== */
+html.wsh-desk .wsh-cust { display: none; }
+html.wsh-desk.wsh-cust-on .wsh-rail { display: none; }
+html.wsh-desk.wsh-cust-on .wsh-cust {
+  position: fixed; top: 0; bottom: 0; right: calc(0px - var(--wsh-side)); width: 312px; z-index: 2147483000; box-sizing: border-box; padding: 10px 10px 0;
+  display: flex; flex-direction: column; gap: 10px; overflow-y: auto; scrollbar-width: thin; background: #e6ecf5; font-family: var(--wsh-font); color: var(--wsh-ink); letter-spacing: 0;
+}
+html.wsh-desk .wsh-cust * { box-sizing: border-box; }
+html.wsh-desk .wsh-cust button { margin: 0; border: 0; background: transparent; font-family: inherit; color: inherit; cursor: pointer; }
+.wsh-cu { flex: none; padding: 14px 16px; border-radius: 14px; background: var(--wsh-card); font-size: 15.5px; line-height: 23px; }
+.wsh-cu[hidden] { display: none; }
+.wsh-cu-n { display: block; font-size: 19px; line-height: 27px; overflow-wrap: anywhere; }
+.wsh-cu-s { font-size: 14px; line-height: 21px; color: #55617a; }
+.wsh-cu-st { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 10px; }
+html.wsh-desk .wsh-cust .wsh-cu-st button { padding: 6px 0 4px; border-top: 4px solid #d8dfeb; font-size: 14px; line-height: 20px; text-align: left; color: #55617a; }
+html.wsh-desk .wsh-cust .wsh-cu-st button.done { border-color: var(--wsh-accent); }
+html.wsh-desk .wsh-cust .wsh-cu-st button.on { font-weight: 700; color: #1450c4; }
+.wsh-cu-next { margin-top: 8px; font-size: 14px; line-height: 21px; color: #55617a; }
+.wsh-cu-next.due { color: #a02418; font-weight: 700; }
+.wsh-cu-h { display: flex; justify-content: space-between; align-items: center; font-size: 16.5px; line-height: 24px; font-weight: 700; }
+html.wsh-desk .wsh-cust .wsh-textbtn { padding: 4px 0 4px 8px; font-size: 14px; line-height: 20px; font-weight: 600; color: #1450c4; }
+.wsh-cu-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+.wsh-cu-two span, .wsh-cu-two b { display: block; }
+.wsh-cu-two b { font-size: 21px; line-height: 29px; overflow-wrap: anywhere; }
+.wsh-cu-two b.long { font-size: 15.5px; line-height: 23px; }
+.wsh-cu p { margin: 8px 0 0; overflow-wrap: anywhere; }
+.wsh-cu-todo { margin: 12px -16px -14px; padding: 11px 16px 13px; border-radius: 0 0 14px 14px; background: #fff3dc; color: #3a2600; font-weight: 700; overflow-wrap: anywhere; }
+html.wsh-desk .wsh-cust .wsh-cu-go { width: 100%; height: 42px; margin-top: 10px; border-radius: 12px; background: var(--wsh-accent); color: #fff; font-size: 15.5px; font-weight: 700; }
+.wsh-cu-fx { display: flex; align-items: center; gap: 7px; margin: 8px 0 6px; }
+html.wsh-desk .wsh-cust input.wsh-cu-in { width: 82px; height: 40px; padding: 0 10px; border: 0; border-radius: 10px; background: #eef2f8; color: var(--wsh-ink); font: 700 17px var(--wsh-font); outline: none; appearance: textfield; }
+html.wsh-desk .wsh-cust input.wsh-cu-in:focus { box-shadow: 0 0 0 2px var(--wsh-accent); }
+.wsh-cu-in::-webkit-inner-spin-button { display: none; }
+.wsh-cu-fx > span { white-space: nowrap; }
+.wsh-cu-fx > b { flex: 1; min-width: 0; font-size: 21px; line-height: 28px; text-align: right; }
+html.wsh-desk .wsh-cu.wsh-cu-acts { padding: 4px 16px; }
+html.wsh-desk .wsh-cust .wsh-cu-act { width: 100%; height: 48px; display: flex; align-items: center; gap: 12px; padding: 0; font-size: 16px; text-align: left; }
+html.wsh-desk .wsh-cust .wsh-cu-act + .wsh-cu-act { border-top: 1px solid var(--wsh-line); }
+.wsh-cu-act .wsh-ic { display: flex; color: var(--wsh-accent); }
+.wsh-cu-foot { position: sticky; bottom: 0; flex: none; display: grid; grid-template-columns: repeat(5, 1fr); margin: auto -10px 0; padding: 4px 6px; background: #e6ecf5; }
+html.wsh-desk .wsh-cust .wsh-cu-foot button { position: relative; height: 44px; padding: 0; font-size: 14.5px; font-weight: 600; color: #3a4660; }
+html.wsh-desk .wsh-cust button:hover { filter: brightness(0.96); }
+html.wsh-desk .wsh-cu-foot button:hover { color: var(--wsh-accent); }
+html.wsh-desk .wsh-cust button:focus-visible { outline: 2px solid var(--wsh-accent); outline-offset: 1px; }
+.wsh-cu-foot .wsh-badge:empty { display: none; }
+.wsh-cu-foot .wsh-badge { top: 1px; left: auto; right: 0; }
+body.dark .wsh-cust, body.dark .wsh-cu-foot { background: #0b0e13 !important; }
+body.dark .wsh-cu-s, body.dark .wsh-cu-next, html.wsh-desk body.dark .wsh-cust .wsh-cu-st button, html.wsh-desk body.dark .wsh-cu-foot button { color: #a3adbd; }
+html.wsh-desk body.dark .wsh-cust .wsh-cu-st button { border-color: #333a46; }
+html.wsh-desk body.dark .wsh-cust .wsh-cu-st button.done { border-color: var(--wsh-accent); }
+html.wsh-desk body.dark .wsh-cust .wsh-cu-st button.on, html.wsh-desk body.dark .wsh-cust .wsh-textbtn { color: #8fb6ff; }
+html.wsh-desk body.dark .wsh-cust input.wsh-cu-in { background: #262a32; }
+body.dark .wsh-cu-todo { background: #3a2f17; color: #ffdf9e; }
+
+/* 右边已经有的，输入框上面就不重复放 */
+html.wsh-desk.wsh-cust-on .wsh-compose .wsh-cb, html.wsh-desk.wsh-cust-on .wsh-compose .wsh-comp-tool { display: none; }
+
+/* ========== 字大、排松、只用蓝白灰 ========== */
+html.wsh-desk .wsh-comp-row { height: 52px; }
+html.wsh-desk .wsh-compose .wsh-comp-lang { height: 36px; border-radius: 18px; }
+html.wsh-desk .wsh-comp-lang small, html.wsh-desk .wsh-comp-auto { font-size: 14.5px; }
+html.wsh-desk .wsh-comp-lang b { font-size: 15.5px; }
+html.wsh-desk .wsh-comp-hint { font-size: 15px; font-weight: 600; color: #1450c4; }
+html.wsh-desk body.dark .wsh-comp-hint { color: #8fb6ff; }
+html.wsh-desk #main footer [contenteditable="true"] { font-size: 16.5px !important; line-height: 25px !important; }
+/* 聊天：中文大字深色，外文小字灰色 */
+html.wsh-desk #main .selectable-text { font-size: 16.5px; line-height: 25px; }
+html.wsh.wsh-desk #main .wat-translation { color: var(--wat-trans-color, var(--wsh-ink)); padding-top: 2px; border-top: 0; font-size: 16.5px; line-height: 25px; opacity: 1; }
+html.wsh-desk #main [data-testid="msg-container"]:has(.wat-translation) .selectable-text { font-size: 14.5px; line-height: 22px; color: #55617a; }
+html.wsh-desk body.dark #main [data-testid="msg-container"]:has(.wat-translation) .selectable-text { color: #a3adbd; }
+html.wsh-desk #main [data-testid="msg-container"] { padding-top: 3px; padding-bottom: 3px; }
+html.wsh-desk body:not(.dark) [data-wsh-wall] { background-image: none !important; background-color: #f4f6fa !important; opacity: 1 !important; }
+html.wsh-desk body:not(.dark) #main[data-wsh-plain] { background-color: #f4f6fa !important; }
+html.wsh-desk body:not(.dark), html.wsh-desk body:not(.dark) #main { --outgoing-background: #d6e6ff !important; --outgoing-background-rgb: 214, 230, 255 !important; --WDS-systems-bubble-surface-outgoing: #d6e6ff !important; --conversation-panel-background: #f4f6fa !important; --WDS-systems-chat-background-wallpaper: #f4f6fa !important; }
+/* 列表：中文名在前，原名小字；国家和时间在右边客户资料里看，这里不再挤 */
+html.wsh-desk #pane-side .wat-row-name { display: flex; align-items: baseline; min-width: 0; }
+html.wsh-desk #pane-side .wat-row-name > span[title], html.wsh-desk #pane-side .wat-row-name > span[dir="auto"] { font-size: 16.5px; font-weight: 600; min-width: 0; flex: 0 1 auto; }
+html.wsh-desk #pane-side .wat-row-name > .wat-row-zh { order: -1; flex: none; min-width: 0; max-width: 78%; margin: 0 6px 0 0; font-size: 16.5px; line-height: 23px; font-weight: 700; color: inherit; }
+html.wsh-desk body.dark #pane-side .wat-row-name > .wat-row-zh { color: inherit; }
+html.wsh-desk #pane-side .wat-row-name:has(.wat-row-zh) > span[title], html.wsh-desk #pane-side .wat-row-name:has(.wat-row-zh) > span[dir="auto"] { min-width: 2.5em; font-size: 13.5px !important; font-weight: 400; color: #667085; }
+html.wsh-desk.wsh-cust-on #pane-side .wat-row-meta { font-size: 0; flex: none; min-width: 0; margin-left: 4px; }
+html.wsh-desk.wsh-cust-on #pane-side .wat-row-meta[data-stage]::after { font-size: 12px; line-height: 17px; }
+html.wsh-desk #main .wat-slot:not(.wat-voice) { margin: 0; }
+html.wsh-desk #main header .wat-hdr-line { font-size: 14px; line-height: 20px; }
+html.wsh-desk #main header .wat-hdr-zh { font-size: 15px; }
