@@ -61,6 +61,11 @@ if (here) {
       openNotifySettings: () => ipcRenderer.send('open-settings'),
       openCalls: () => ipcRenderer.send('open-calls'),
       openDocs: () => ipcRenderer.send('open-docs'),
+      net: {
+        get: () => ipcRenderer.invoke('net-get'),
+        test: () => ipcRenderer.invoke('net-test'),
+        on: (f) => { ipcRenderer.on('net-state', (_, s) => f(s)); }
+      },
       catalog: {
         list: () => ipcRenderer.invoke('cat-list'),
         thumb: (id) => ipcRenderer.invoke('cat-thumb', String(id)),

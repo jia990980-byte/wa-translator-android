@@ -10,6 +10,7 @@ const proxyCheck = require('./proxycheck');
 const bank = require('./bankrate');
 const makeDocs = require('./docs');
 const makeCatalog = require('./catalog');
+const makeNetWatch = require('./netwatch');
 
 const SMOKE = process.env.WAT_SMOKE || ''; // 云端试跑：结果写到这个文件夹
 if (SMOKE) app.setPath('userData', path.join(SMOKE, 'profile'));
@@ -25,7 +26,7 @@ const isWaUrl = (u) => { try { return new URL(u).origin === 'https://web.whatsap
 
 // 这些设置只能在设置页改，网页里的脚本改不了
 const APP_ONLY = new Set(['aliKey', 'aliWorkspace', 'aliRegion', 'mtModel', 'smartArabic', 'callVoice', 'aliVoice', 'numberCheck', 'callLog', 'deepgramKey',
-  'bgNotify', 'proxyOn', 'proxySocks', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass', 'docsUrl', 'catDir', 'usage', 'dueRemind', 'dueRemindedDay']);
+  'bgNotify', 'proxyOn', 'proxySocks', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass', 'docsUrl', 'catDir', 'netWatch', 'usage', 'dueRemind', 'dueRemindedDay']);
 const HIDE_FROM_WA = ['deepgramKey', 'catDir', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass'];
 
 let store, tray, bgWin, waWin, setWin, callsWin, bgReady, docs;
@@ -249,6 +250,24 @@ async function applyProxy() {
   await s.closeAllConnections();
   return !first;
 }
+// 每分钟看一次通不通、快不快
+let netNote = null;
+const watch = makeNetWatch({
+  config: proxyConfig, socks,
+  enabled: () => store.get('netWatch', true),
+  direct: (ms) => session.fromPartition('persist:whatsapp').fetch('https://web.whatsapp.com/favicon.ico?wat=' + Date.now(), { method: 'HEAD', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(ms) }),
+  emit: (s) => { if (waWin && !waWin.isDestroyed()) waWin.webContents.send('net-state', s); },
+  alert: (kind, s) => {
+    if (!Notification.isSupported()) return;
+    if (netNote) netNote.close();
+    netNote = new Notification(kind === 'up' ? { title: '网络恢复了', body: s.title + '，可以继续用 WhatsApp 了', icon: ICON } : { title: s.title, body: s.detail + ' 现在收不到新消息。', icon: ICON });
+    netNote.on('click', () => showWa());
+    netNote.show();
+  }
+});
+const oneWa = (e) => !!waWin && !waWin.isDestroyed() && e.sender === waWin.webContents;
+ipcMain.handle('net-get', (e) => (oneWa(e) ? watch.state() : null));
+ipcMain.handle('net-test', (e) => (oneWa(e) ? watch.test() : null));
 app.on('login', (event, wc, details, authInfo, callback) => {
   if (!authInfo.isProxy) return;
   event.preventDefault();
@@ -388,7 +407,7 @@ function openSettings() {
   setWin = uiWindow(path.join(__dirname, 'settings.html'), { width: 500, height: 800, title: '设置', parent: SMOKE ? undefined : waWin || undefined });
   setWin.on('closed', async () => {
     setWin = null;
-    if (!quitting && await applyProxy() && waWin) waWin.loadURL(WA_URL, { userAgent: UA }).catch(() => {});
+    if (!quitting && await applyProxy() && waWin) { waWin.loadURL(WA_URL, { userAgent: UA }).catch(() => {}); if (!SMOKE) watch.reset(); } else if (!quitting && !SMOKE && (watch.state().level === 'off') === !!store.get('netWatch', true)) watch.reset();
   });
 }
 function openCalls() {
@@ -401,12 +420,11 @@ ipcMain.on('open-settings', openSettings);
 ipcMain.on('open-docs', () => docs.open());
 // 款式图片：文件夹只能由用户自己在系统窗口里选
 const catalog = makeCatalog({ store: () => store, nativeImage });
-const fromWa = (e) => !!waWin && !waWin.isDestroyed() && e.sender === waWin.webContents;
-ipcMain.handle('cat-list', (e) => (fromWa(e) ? catalog.list() : null));
-ipcMain.handle('cat-thumb', (e, id) => (fromWa(e) ? catalog.thumb(id) : ''));
-ipcMain.handle('cat-read', (e, ids) => (fromWa(e) ? catalog.read(ids) : { files: [], bad: [] }));
+ipcMain.handle('cat-list', (e) => (oneWa(e) ? catalog.list() : null));
+ipcMain.handle('cat-thumb', (e, id) => (oneWa(e) ? catalog.thumb(id) : ''));
+ipcMain.handle('cat-read', (e, ids) => (oneWa(e) ? catalog.read(ids) : { files: [], bad: [] }));
 ipcMain.handle('cat-pick', async (e) => {
-  if (!fromWa(e)) return false;
+  if (!oneWa(e)) return false;
   const old = store.get('catDir', '');
   const r = await dialog.showOpenDialog(waWin, { title: '选放款式图片的文件夹', buttonLabel: '就用这个文件夹', defaultPath: old || app.getPath('desktop'), properties: ['openDirectory'] });
   if (r.canceled || !r.filePaths[0]) return false;
@@ -512,9 +530,13 @@ app.whenReady().then(async () => {
   setupWaSession();
   createBg();
   await createWa();
-  if (SMOKE) return require('./smoke')({ dir: SMOKE, app, store, waWin, bgWin, openSettings, openCalls, openDocs: () => docs.open(), windows: () => ({ setWin, callsWin }), askBg, waErrors, rates });
+  if (SMOKE) return require('./smoke')({ dir: SMOKE, app, store, waWin, bgWin, openSettings, openCalls, openDocs: () => docs.open(), windows: () => ({ setWin, callsWin }), askBg, waErrors, rates, watch });
   buildTray();
   setTimeout(remindDue, 20000);
+  setTimeout(() => watch.reset(), 15000); // 等 WhatsApp 先打开
+  const { powerMonitor } = require('electron');
+  powerMonitor.on('resume', () => watch.wake());
+  powerMonitor.on('unlock-screen', () => watch.wake());
   setTimeout(() => { ratesLow().catch(() => {}); }, 5000); // 先把 90 天汇率备好
   setInterval(remindDue, 60000);
   if (!store.get('aliKey', '') || !store.get('aliWorkspace', '')) openSettings();

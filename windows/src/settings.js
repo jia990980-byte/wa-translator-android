@@ -3,9 +3,9 @@
   const $ = (id) => document.getElementById(id);
   const DEF = { aliRegion: 'cn-beijing', aliKey: '', aliWorkspace: '', mtModel: 'qwen-mt-flash', smartArabic: true, callVoice: false, aliVoice: 'Tina',
     enterTranslate: true, autoTranslate: true, numberCheck: true, bgNotify: true, dueRemind: true, callLogs: [], usage: {},
-    proxyOn: false, proxySocks: true, proxyHost: '', proxyPort: '', proxyUser: '', proxyPass: '' };
+    proxyOn: false, netWatch: true, proxySocks: true, proxyHost: '', proxyPort: '', proxyUser: '', proxyPass: '' };
   const TEXT = ['aliKey', 'aliWorkspace', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass'];
-  const SWITCH = ['smartArabic', 'callVoice', 'enterTranslate', 'autoTranslate', 'numberCheck', 'bgNotify', 'dueRemind', 'proxyOn'];
+  const SWITCH = ['smartArabic', 'callVoice', 'enterTranslate', 'autoTranslate', 'numberCheck', 'bgNotify', 'dueRemind', 'proxyOn', 'netWatch'];
   const save = (o) => chrome.storage.local.set(o).then(refresh);
   const radio = (name, value) => { const r = document.querySelector('input[name="' + name + '"][value="' + value + '"]'); if (r) r.checked = true; };
 

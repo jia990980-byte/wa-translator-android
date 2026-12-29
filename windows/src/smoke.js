@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls, openDocs, windows, askBg, waErrors, rates }) => {
+module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls, openDocs, windows, askBg, waErrors, rates, watch }) => {
   const out = { ok: false, errors: waErrors, console: [] };
   const write = () => fs.writeFileSync(path.join(dir, 'status.json'), JSON.stringify(out, null, 1));
   fs.mkdirSync(dir, { recursive: true });
@@ -23,6 +23,10 @@ module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls
     // 银行牌价读没读到（只记录，不影响结果：云端可能连不上银行网站）
     const fx = await rates();
     out.fx = { ok: fx.ok, usd: fx.ok && 1 / fx.rates.USD, bank: fx.bank };
+    // 网络检查能不能跑出结果
+    const nw = await watch.reset();
+    out.net = { level: nw.level, ms: nw.ms, title: nw.title };
+    if (!/^(ok|slow|bad)$/.test(nw.level)) out.errors.push('网络检查没有结果 ' + JSON.stringify(out.net));
     // 款式图片：建一个小文件夹，看读不读得到、缩略图出不出得来
     const cdir = path.join(dir, 'cat');
     fs.mkdirSync(path.join(cdir, 'ABS'), { recursive: true });

@@ -239,3 +239,30 @@ html.wsh-desk .wsh-cat-foot button.wsh-primary:disabled { opacity: 0.4; cursor: 
 body.dark .wsh-cat-pic { background: #0f131a; }
 html.wsh-desk .wsh-wide .wsh-sh-btn { white-space: nowrap; }
 html.wsh-desk .wsh-cat-top .wsh-input, html.wsh-desk .wsh-cat-tabs button:not(.on) { background: var(--wsh-card); }
+
+/* ========== 静态 IP / 网络小圆点 ========== */
+.wsh-net-none { display: none; }
+html.wsh-desk button.wsh-net { flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; margin: auto 0 0; padding: 6px 4px; border: 0; background: transparent; font: 500 13.5px/20px var(--wsh-font); color: #55617a; cursor: pointer; }
+html.wsh-desk button.wsh-net[hidden] { display: none; }
+html.wsh-desk .wsh-cust button.wsh-net { margin-top: auto; }
+.wsh-net + .wsh-cu-foot { margin-top: -8px; }
+.wsh-net i, .wsh-net-card > i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #9aa5b5; }
+[data-lv="ok"] > i { background: #1ea860 !important; }
+[data-lv="slow"] > i { background: #e79a12 !important; }
+[data-lv="bad"] > i { background: #d8352a !important; }
+html.wsh-desk .wsh-net[data-lv="slow"] { color: #8a5a00; font-weight: 700; }
+html.wsh-desk .wsh-net[data-lv="bad"] { color: #b3261e; font-weight: 700; }
+.wsh-rail-end { flex: 1; }
+html.wsh-desk .wsh-rail button.wsh-net.small { flex-direction: column; gap: 4px; width: 100%; font-size: 12px; line-height: 16px; }
+.wsh-net-card { display: flex; gap: 12px; align-items: flex-start; padding: 16px; }
+.wsh-net-card > i { width: 14px; height: 14px; margin-top: 5px; }
+.wsh-net-card b { display: block; font-size: 17px; line-height: 24px; }
+.wsh-net-card span { display: block; margin-top: 4px; font-size: 14.5px; line-height: 22px; color: var(--wsh-sub); }
+html.wsh-desk .wsh-netbar { position: fixed; z-index: 2147483050; left: 50%; top: 12px; transform: translateX(-50%); box-sizing: border-box; width: min(640px, calc(100% - 32px)); display: flex; align-items: center; gap: 10px; padding: 12px 14px 12px 18px; border-radius: 14px; background: #b3261e; color: #fff; font-family: var(--wsh-font); box-shadow: 0 10px 30px rgba(60, 10, 8, 0.35); }
+.wsh-netbar > div { flex: 1; min-width: 0; }
+.wsh-netbar b { display: block; font-size: 16.5px; line-height: 24px; }
+.wsh-netbar span { display: block; font-size: 14px; line-height: 20px; }
+html.wsh-desk .wsh-netbar button { flex: none; height: 36px; margin: 0; padding: 0 14px; border: 0; border-radius: 18px; background: #fff; color: #8c1d18; font: 700 14px var(--wsh-font); cursor: pointer; }
+html.wsh-desk .wsh-netbar button.wsh-net-x { background: rgba(255, 255, 255, 0.18); color: #fff; }
+html.wsh-desk .wsh-netbar button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+body.dark .wsh-net { color: #a3adbd; }

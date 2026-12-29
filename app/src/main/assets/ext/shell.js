@@ -1968,6 +1968,7 @@
       b.append(icon(t[2], 22), el("span", "", t[1]), el("i", "wsh-badge"));
       railEl.appendChild(b);
     });
+    if (N.net) railEl.append(el("span", "wsh-rail-end"), netLine(true));
     document.body.appendChild(railEl);
     syncRail();
   }
@@ -1979,6 +1980,74 @@
       var i = b.querySelector(".wsh-badge"), n = b.dataset.p === "work" ? dueCount() : 0, t = n > 99 ? "99+" : n ? String(n) : "";
       if (i.textContent !== t) i.textContent = t;
     });
+  }
+  // ---------- 静态 IP / 网络：一个小圆点，掉线时弹出来说明原因 ----------
+  var netSt = null, netEls = [], netBar = null, netHide = "";
+  function netText(s) {
+    if (!s || s.level === "wait") return "正在检查网络";
+    return s.title + (s.ms ? "，" + (s.ms / 1000).toFixed(1) + " 秒" : "");
+  }
+  function netLine(small) {
+    if (!N.net) return el("span", "wsh-net-none");
+    var b = btn("wsh-net" + (small ? " small" : ""), "", sheetNet);
+    b.append(el("i"), el("span"));
+    netEls = netEls.filter(function (x) { return x.isConnected; }).concat([b]);
+    drawNet();
+    return b;
+  }
+  function drawNet() {
+    var s = netSt, lv = s ? s.level : "wait";
+    netEls.forEach(function (b) {
+      b.dataset.lv = lv;
+      b.hidden = lv === "off";
+      var t = b.classList.contains("small") ? { ok: "网络", slow: "很慢", bad: "掉线" }[lv] || "网络" : netText(s);
+      if (b.lastChild.textContent !== t) b.lastChild.textContent = t;
+      b.title = netText(s);
+      b.setAttribute("aria-label", netText(s));
+    });
+    var show = !!s && lv === "bad" && netHide !== s.title;
+    if (lv !== "bad") netHide = "";
+    if (!show) { if (netBar) { netBar.remove(); netBar = null; } return; }
+    if (!netBar) {
+      netBar = el("div", "wsh-netbar");
+      netBar.setAttribute("role", "alert");
+      var m = el("div");
+      m.append(el("b"), el("span"));
+      netBar.append(m, btn("wsh-net-again", "再测一次", function (e) { testNet(e.currentTarget || netBar.querySelector(".wsh-net-again")); }), btn("wsh-net-x", "知道了", function () { netHide = netSt.title; drawNet(); }));
+      document.body.appendChild(netBar);
+    }
+    netBar.querySelector("b").textContent = s.title;
+    netBar.querySelector("span").textContent = s.detail;
+  }
+  function testNet(b, done) {
+    if (b) { b.disabled = true; b.textContent = "正在测…"; }
+    N.net.test().then(function (s) {
+      if (s) netSt = s;
+      if (b) { b.disabled = false; b.textContent = "再测一次"; }
+      drawNet();
+      if (done) done(); else toast(netText(netSt), netSt.level === "bad");
+    }, function () { if (b) { b.disabled = false; b.textContent = "再测一次"; } });
+  }
+  function sheetNet() {
+    var s = openSheet({ title: "网络检查" }), card = el("div", "wsh-card wsh-net-card"), again = btn("wsh-primary", "再测一次", function () { testNet(again, draw); });
+    function draw() {
+      var x = netSt || { level: "wait" };
+      card.dataset.lv = x.level;
+      card.textContent = "";
+      var m = el("div");
+      m.append(el("b", "", netText(x)), el("span", "", x.detail || (x.level === "ok" ? "打开 WhatsApp 要的时间，4 秒以内都算正常。" : "")));
+      card.append(el("i"), m);
+    }
+    draw();
+    s.body.append(card, again, btn("wsh-row wsh-link", "静态 IP 设置", function () { N.openSettings(); }), note("每分钟自动检查一次。掉线或者一直很慢时会提醒你。"));
+  }
+  if (DESK && N.net) {
+    N.net.on(function (s) {
+      if (s.level === "slow" && (!netSt || netSt.level !== "slow")) toast(s.title + "。" + s.detail, true); // 变慢只提示一次
+      netSt = s;
+      drawNet();
+    });
+    N.net.get().then(function (s) { if (s && !netSt) { netSt = s; drawNet(); } }, function () {});
   }
   // 给工具栏和侧面板让出位置：网页整体变窄。窗口太窄时侧面板改成浮在上面
   function layoutDesk() {
@@ -2022,7 +2091,7 @@
       custFoot.appendChild(b);
     });
     custFoot.appendChild(btn("", "收起", function () { showCust(false); }));
-    custEl.append(custTop, custSum, acts, custFoot);
+    custEl.append(custTop, custSum, acts, netLine(false), custFoot);
     document.body.appendChild(custEl);
     custSig = sumSig = "";
   }
@@ -2260,7 +2329,7 @@
       var twice = e.timeStamp - lastHit.t < 500 && Math.abs(e.clientX - lastHit.x) < 8 && Math.abs(e.clientY - lastHit.y) < 8;
       lastHit = { t: e.timeStamp, x: e.clientX, y: e.clientY };
       var on = e.target && e.target.closest ? e.target : null;
-      if (!twice || !on || on.closest("[data-fast], input, textarea, select") || !on.closest(".wsh-compose, .wsh-cust, .wsh-rail, .wsh-page, .wsh-mask, .wat-slot")) return;
+      if (!twice || !on || on.closest("[data-fast], input, textarea, select") || !on.closest(".wsh-compose, .wsh-cust, .wsh-rail, .wsh-page, .wsh-mask, .wsh-netbar, .wat-slot")) return;
       e.preventDefault();
       e.stopImmediatePropagation();
     }, true);
