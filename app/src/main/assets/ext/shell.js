@@ -1521,6 +1521,7 @@
       sizes.classList.add("wsh-step3");
       var level = el("b"), less = btn("", "− 小一点", function () { step(-1); }), more = btn("", "大一点 ＋", function () { step(1); });
       level.setAttribute("aria-live", "polite");
+      less.dataset.fast = more.dataset.fast = "1"; // 这两个可以连着快点
       var step = function (d) {
         var v = Math.max(1, Math.min(10, textLevel() + d));
         if (d) { save("textLevel", v); textLook(); }
@@ -2098,6 +2099,17 @@
       e.stopImmediatePropagation();
     }, true);
     window.addEventListener("resize", function () { if (document.body) layoutDesk(); });
+    // 双击我们的按钮只算一下：不然第一下打开的窗口，第二下点在窗口外面又关掉了，看着像没反应；开关也会开了又关
+    var lastHit = { t: -1e9, x: 0, y: 0 };
+    window.addEventListener("click", function (e) {
+      if (!e.isTrusted || !e.detail) return; // 键盘按的不管
+      var twice = e.timeStamp - lastHit.t < 500 && Math.abs(e.clientX - lastHit.x) < 8 && Math.abs(e.clientY - lastHit.y) < 8;
+      lastHit = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+      var on = e.target && e.target.closest ? e.target : null;
+      if (!twice || !on || on.closest("[data-fast], input, textarea, select") || !on.closest(".wsh-compose, .wsh-cust, .wsh-rail, .wsh-page, .wsh-mask, .wat-slot")) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
     // 点开菜单后看几眼，有没有伸到右边被挡住。只看几次：每一帧都看会让换聊天变卡、点了没反应
     var fitTimers = [];
     ["contextmenu", "click"].forEach(function (t) {
