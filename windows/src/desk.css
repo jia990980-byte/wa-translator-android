@@ -266,3 +266,35 @@ html.wsh-desk .wsh-netbar button { flex: none; height: 36px; margin: 0; padding:
 html.wsh-desk .wsh-netbar button.wsh-net-x { background: rgba(255, 255, 255, 0.18); color: #fff; }
 html.wsh-desk .wsh-netbar button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 body.dark .wsh-net { color: #a3adbd; }
+
+/* 怎么回客户 */
+.wsh-cu.wsh-cu-tip { display: none; }
+.wsh-cust.tips .wsh-cu-tip { display: block; flex: 1 1 0; min-height: 300px; overflow-y: auto; scrollbar-width: thin; }
+.wsh-cust.tips .wsh-cu-sum, .wsh-cust.tips .wsh-cu-acts { display: none !important; }
+.wsh-tip { margin-top: 10px; padding: 11px 13px 12px; border-radius: 12px; background: #eef3fb; }
+.wsh-tip-h { display: flex; align-items: center; gap: 8px; }
+.wsh-tip-h b { font-size: 16.5px; line-height: 24px; }
+.wsh-tip-h i { font-style: normal; font-size: 13px; line-height: 20px; padding: 0 8px; border-radius: 10px; background: #dbe7ff; color: #1450c4; white-space: nowrap; }
+.wsh-tip p { margin: 6px 0 4px; font-size: 16px; line-height: 25px; overflow-wrap: anywhere; user-select: text; }
+html.wsh-desk .wsh-tip button.wsh-tip-use { flex: none; height: 32px; margin: 0 0 0 auto; padding: 0 13px; border: 0; border-radius: 16px; background: var(--wsh-accent); color: #fff; font-size: 14.5px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.wsh-tip-bad { margin: 6px 0; font-size: 14.5px; line-height: 21px; font-weight: 600; color: #a02418; }
+.wsh-tip-wait { padding: 34px 6px; text-align: center; color: #55617a; }
+.wsh-cu-tip .wsh-input, .wsh-sh-body > .wsh-tip ~ .wsh-input { margin-top: 12px; }
+html.wsh-desk .wsh-sheet button.wsh-cu-go { width: 100%; height: 44px; margin: 10px 0 0; border: 0; border-radius: 12px; background: var(--wsh-accent); color: #fff; font-size: 15.5px; font-weight: 700; cursor: pointer; }
+html.wsh-desk button.wsh-tip-rule { width: 100%; min-height: 40px; margin: 8px 0 6px; padding: 6px 10px; border: 0; border-radius: 12px; background: transparent; color: #1450c4; font-size: 15px; font-weight: 600; cursor: pointer; }
+html.wsh-desk .wsh-cust button.wsh-tip-rule.no, html.wsh-desk .wsh-sheet button.wsh-tip-rule.no { background: #fff3dc; color: #6b4300; }
+textarea.wsh-area.wsh-rule { min-height: 60px; }
+html.wsh-desk #main .wat-slot button.wsh-tip-chip { display: block; height: 30px; margin: 7px 0 16px; padding: 0 16px; border: 0; border-radius: 15px; background: var(--wsh-accent); color: #fff; font: 700 14px/30px var(--wsh-font); cursor: pointer; }
+.wsh-comp-tool.r .wsh-ic { color: var(--wsh-accent); }
+html.wsh-desk.wsh-cust-on .wsh-compose .wsh-comp-tool.r { display: none; }
+body.dark .wsh-tip { background: #22293a; }
+body.dark .wsh-tip-h i { background: #26406f; color: #cfe0ff; }
+body.dark .wsh-tip-bad { color: #ff9d92; }
+body.dark .wsh-tip-wait { color: #a3adbd; }
+html.wsh-desk body.dark button.wsh-tip-rule { color: #8fb6ff; }
+html.wsh-desk body.dark .wsh-cust button.wsh-tip-rule.no, html.wsh-desk body.dark .wsh-sheet button.wsh-tip-rule.no { background: #3a2f17; color: #ffdf9e; }
+.wsh-tip-goals { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0 4px; }
+html.wsh-desk .wsh-tip-goals button { height: 34px; margin: 0; padding: 0 13px; border: 0; border-radius: 17px; background: #e9eef6; color: #2c3850; font: 600 14.5px var(--wsh-font); cursor: pointer; }
+html.wsh-desk .wsh-tip-goals button.on { background: #1450c4; color: #fff; }
+html.wsh-desk body.dark .wsh-tip-goals button { background: #2a3140; color: #dfe5ef; }
+html.wsh-desk body.dark .wsh-tip-goals button.on { background: #3f7cff; color: #fff; }

@@ -98,7 +98,7 @@
     "请问您方便用什么方式付款？",
     "好的，我确认一下，稍后回复您。"
   ];
-  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, useLow: true, crm: {}, previewFirst: false, namesZh: true, chatSums: {}, custOpen: true, colorMoved: false, foreignColor: "", textSize: "m", textLevel: 0, wall: "", wallPic: "", zhTop: false, catRecent: [], callRecs: [], callsSeen: 0 };
+  var DEF = { quickReplies: null, priceConvert: true, markup: 0, quoteCur: "USD", custCur: {}, myRates: {}, useLow: true, crm: {}, previewFirst: false, namesZh: true, chatSums: {}, dealRules: {}, custOpen: true, colorMoved: false, foreignColor: "", textSize: "m", textLevel: 0, wall: "", wallPic: "", zhTop: false, catRecent: [], callRecs: [], callsSeen: 0 };
   var S = JSON.parse(JSON.stringify(DEF));
   S.quickReplies = QR_DEFAULT.slice();
   var storeReady = false;
@@ -107,6 +107,7 @@
     storeReady = true;
     if (DESK) { textLook(); zhPlace(); wallLook(); }
     if (!S.chatSums) S.chatSums = {};
+    if (!S.dealRules) S.dealRules = {};
     if (!S.quickReplies) S.quickReplies = QR_DEFAULT.slice();
     if (!S.crm) S.crm = {};
     if (!S.custCur) S.custCur = {};
@@ -439,6 +440,10 @@
   }
   // 发送前：有人民币价格就先让你确认换算结果。返回要翻译的文字；null = 取消
   window.__watPrice = function (text) {
+    if (/【[^】]*填[^】]*】/.test(text)) { // AI 建议里留的空还没填
+      setTimeout(function () { toast("【】里的还没填，填好再发", true); }, 80);
+      return Promise.resolve(null);
+    }
     var found = S.priceConvert ? findPrices(text) : [];
     if (!found.length) return Promise.resolve(text);
     return refreshCinfo(true).then(function (c) {
@@ -1050,6 +1055,144 @@
       }
       run(null, true);
     });
+  }
+
+  // ---------- 电脑版：怎么回客户（AI 只给建议，绝不自己发） ----------
+  var RULES = [["off", "最多能让多少", "例如：最多让 3%；300 套以上让 5%"], ["moq", "起订量", "例如：100 套起，可以混 3 个颜色"], ["pay", "付款", "例如：30% 定金，发货前付清"], ["lead", "交期", "例如：收到定金 25 天"], ["good", "我家货好在哪里", "例如：全新 PP 料、TSA 锁、静音轮，轮子保一年"], ["no", "不能答应的", "例如：不免费寄样，不赊账"]];
+  var tip = { key: "", busy: false, err: "", res: null, src: "", want: "", box: null };
+  // 常见的几种情况，点一下就按这个来写
+  var GOALS = [["嫌贵", "客户嫌贵、压价，怎么守住价，或者让一点但换回条件"], ["催他下单", "逼单：推客户尽快定下来、下单成交"], ["催付定金", "客户答应了但没付定金，催他付"], ["好久没回", "客户好几天没回，把他重新聊起来"], ["要样品", "客户要样品，怎么回才能往下单走"]];
+  function rulesText() { return RULES.filter(function (r) { return S.dealRules[r[0]]; }).map(function (r) { return r[1] + "：" + S.dealRules[r[0]]; }).join("\n"); }
+  function sheetRules() {
+    var s = openSheet({ title: "我的底线", left: "取消", tall: true, right: { text: "保存", fn: function () {
+      var m = {};
+      RULES.forEach(function (r, i) { var v = f[i].value.trim(); if (v) m[r[0]] = v; });
+      save("dealRules", m);
+      toast("已保存，再点「重新写」就会按这个来");
+      drawTip();
+    } } });
+    s.body.appendChild(note("只给 AI 看，不会告诉客户。没填的，AI 就不会替你答应。"));
+    var f = RULES.map(function (r) {
+      var t = el("textarea", "wsh-area wsh-rule");
+      t.rows = 2;
+      t.placeholder = r[2];
+      t.value = S.dealRules[r[0]] || "";
+      t.setAttribute("aria-label", r[1]);
+      s.body.append(label(r[1]), t);
+      return t;
+    });
+  }
+  // 建议里出现了聊天和底线里都没有的数字：多半是 AI 自己算的，提醒核对
+  function oddNums(text, src) {
+    var num = function (t) { return (String(t).replace(/(\d),(?=\d{3})/g, "$1").match(/\d+(?:\.\d+)?/g) || []).map(Number); }, have = new Set(num(src));
+    return num(text).filter(function (n, i, a) { return !have.has(n) && a.indexOf(n) === i; });
+  }
+  function closeTip() { tip = { key: "", busy: false, err: "", res: null, src: "", want: "", box: null }; if (custEl) custEl.classList.remove("tips"); if (custTip) custTip.textContent = ""; }
+  function openTip() {
+    refreshCinfo(true).then(function (who) {
+      if (!who.key) return toast("先打开一个客户的聊天", true);
+      if (who.isGroup) return toast("群聊用不了，打开单个客户的聊天再点", true);
+      if (tip.busy && tip.key === who.key) return;
+      askTip(who, "");
+    });
+  }
+  function askTip(who, want) {
+    var my = tip = { key: who.key, who: who, busy: true, err: "", res: null, src: "", want: want, box: tip.key === who.key ? tip.box : null };
+    showTip();
+    readLines().then(function (r) {
+      // 读的时候切到了别的客户，就不能拿那边的聊天来写
+      if (r.isGroup || (who.pn && r.pn ? r.pn !== who.pn : r.chat !== who.chat)) throw new Error("聊天换了，请打开这个客户的聊天再点");
+      if (!r.lines.length) throw new Error("这个聊天还没有文字");
+      var t = who.pn ? watLocalTime(watTzCode(who.pn)) : null, rules = rulesText();
+      my.src = r.lines.map(function (l) { return l.text; }).join("\n") + "\n" + rules + "\n" + want;
+      return new Promise(function (ok, no) {
+        rt.sendMessage({ type: "reply-tips", lines: r.lines, rules: rules, want: want, country: t ? t.country : "" }, function (x) {
+          if (rt.lastError || !x || !x.ok) return no(new Error((x && x.error) || "没连上，再试一次"));
+          ok(x.tips);
+        });
+      });
+    }).then(function (res) { my.res = res; }, function (e) { my.err = e.message; }).then(function () { my.busy = false; if (tip === my) drawTip(); });
+  }
+  function useTip(text) {
+    var k = tip.key;
+    refreshCinfo(true).then(function (who) {
+      if (who.key !== k) return toast("你换了客户，这条没有放进去", true);
+      var box = A() && A().getInput();
+      if (box && (box.innerText || "").trim()) { // 输入框里原来有字：换掉，不要接在后面
+        box.focus();
+        var r = document.createRange(), g = window.getSelection();
+        r.selectNodeContents(box);
+        g.removeAllRanges();
+        g.addRange(r);
+        document.execCommand("delete");
+      }
+      setTimeout(function () {
+        if (insertIntoInput(text) === false) return;
+        if (tip.sheet) tip.sheet.close();
+        toast(/【/.test(text) ? "已放进输入框，【】里的要你自己填" : "已放进输入框，看过、改好再按回车发");
+      }, 60);
+    });
+  }
+  // 右边开着客户资料就放在那里，没开就弹一个窗口
+  function showTip() {
+    if (html.classList.contains("wsh-cust-on")) { ensureCust(); custEl.classList.add("tips"); custEl.scrollTop = 0; tip.box = custTip; }
+    else if (!tip.box || !tip.box.isConnected) {
+      var my = tip, s = openSheet({ title: "怎么回", left: "关闭", tall: true, onClose: function () { if (tip === my) closeTip(); } });
+      tip.box = s.body;
+      tip.sheet = s;
+    }
+    drawTip();
+  }
+  function drawTip() {
+    var b = tip.box;
+    if (!b) return;
+    b.textContent = "";
+    if (b === custTip) {
+      var h = el("div", "wsh-cu-h");
+      h.append(el("span", "", "怎么回"), btn("wsh-textbtn", "关闭", closeTip));
+      b.appendChild(h);
+    }
+    var gs = el("div", "wsh-tip-goals");
+    GOALS.forEach(function (g) {
+      var x = btn(tip.want === g[1] ? "on" : "", g[0], function () { if (!tip.busy) askTip(tip.who, g[1]); });
+      x.setAttribute("aria-pressed", String(tip.want === g[1]));
+      gs.appendChild(x);
+    });
+    b.appendChild(gs);
+    if (tip.busy) return b.appendChild(el("div", "wsh-tip-wait", "正在看聊天，想怎么回…大约十秒"));
+    if (tip.err) return b.append(el("div", "wsh-tip-bad", tip.err), btn("wsh-cu-go", "再试一次", function () { askTip(tip.who, tip.want); }));
+    if (!tip.res) return;
+    if (tip.res.mind) {
+      var m = el("div", "wsh-cu-nx");
+      m.append(el("span", "", "客户在想什么"), el("b", "", tip.res.mind));
+      b.appendChild(m);
+    }
+    tip.res.tips.forEach(function (t, i) {
+      var c = el("div", "wsh-tip"), top = el("div", "wsh-tip-h"), odd = oddNums(t.text, tip.src);
+      top.append(el("b", "", t.name), i ? "" : el("i", "", "先试这个"), btn("wsh-tip-use", "用这条", function () { useTip(t.text); }));
+      c.append(top, el("p", "", t.text));
+      if (odd.length) c.appendChild(el("div", "wsh-tip-bad", "聊天里没说过 " + odd.join("、") + "，核对了再发"));
+      if (t.why) c.appendChild(el("div", "wsh-cu-s", t.why));
+      b.appendChild(c);
+    });
+    var w = input("wsh-input", "想怎么回？例如：不想免费寄样"), go = function () { var v = w.value.trim(); askTip(tip.who, v); };
+    w.value = GOALS.some(function (g) { return g[1] === tip.want; }) ? "" : tip.want;
+    w.maxLength = 200;
+    w.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); go(); } });
+    b.append(w, btn("wsh-cu-go", "重新写", go));
+    var has = !!rulesText(), r = btn("wsh-tip-rule" + (has ? "" : " no"), has ? "改我的底线" : "先填我的底线，AI 才知道能让多少", sheetRules);
+    b.append(r, el("div", "wsh-cu-s", "AI 只给建议，不会自己发。价格、交期请自己核对。"));
+  }
+  // 客户最后一条消息的译文下面，放一个「怎么回」
+  var tipChip = null;
+  function placeChip() {
+    var all = document.querySelectorAll("#main .message-in, #main .message-out"), last = all.length ? all[all.length - 1] : null;
+    var slot = last && last.classList.contains("message-in") && !cinfo.isGroup && cinfo.key ? last.querySelector(".wat-slot:not(.wat-hidden)") : null;
+    if (slot && !slot.querySelector(".wat-translation")) slot = null; // 等译文出来再放
+    if (!slot) { if (tipChip && tipChip.isConnected) tipChip.remove(); return; }
+    if (tipChip && tipChip.parentElement === slot && slot.lastChild === tipChip) return;
+    if (!tipChip) { tipChip = btn("wat-btn wsh-tip-chip", "怎么回", function (e) { if (e && e.stopPropagation) e.stopPropagation(); openTip(); }); }
+    slot.appendChild(tipChip);
   }
 
   // 电脑版：打开某个客户的聊天。先点列表里那一行，列表里没有再让网页自己打开
@@ -1819,7 +1962,7 @@
       stageChip = btn("wsh-cb wsh-cb-stage", "", openStage);
     }
     var tools = el("span", "wsh-comp-tools");
-    [["pics", "款式", "k", sheetCatalog], ["bolt", "快捷回复", "q", function () { sheetQuick(false); }], ["lines", "总结", "s", sheetSummary], ["fx", "汇率", "f", function () { sheetFx(); }], ["doc", "单证", "d", openDocs]].filter(function (t) { return t[2] === "k" ? DESK && !!N.catalog : DESK || t[2] === "q"; }).forEach(function (t) {
+    [["pics", "款式", "k", sheetCatalog], ["bolt", "快捷回复", "q", function () { sheetQuick(false); }], ["lines", "总结", "s", sheetSummary], ["bubble", "怎么回", "r", openTip], ["fx", "汇率", "f", function () { sheetFx(); }], ["doc", "单证", "d", openDocs]].filter(function (t) { return t[2] === "k" ? DESK && !!N.catalog : DESK || t[2] === "q"; }).filter(function (t) { return t[2] !== "r" || DESK; }).forEach(function (t) {
       var b = btn("wsh-comp-tool " + t[2], "", t[3]);
       b.append(icon(t[0], 18), el("span", "", t[1]));
       b.title = t[1];
@@ -2065,7 +2208,7 @@
     html.classList.toggle("wsh-panel-over", open && !push);
   }
   // ---------- 电脑版：右边一直显示的客户资料 ----------
-  var CUST_W = 312, custEl = null, custTop = null, custSum = null, custFoot = null, custSig = "", sumSig = "";
+  var CUST_W = 312, custEl = null, custTop = null, custSum = null, custTip = null, custFoot = null, custSig = "", sumSig = "";
   function showCust(on) {
     save("custOpen", on);
     if (on && page !== "chats") go("chats");
@@ -2080,11 +2223,12 @@
     custTop = el("div", "wsh-cu");
     custSum = el("div", "wsh-cu wsh-cu-sum");
     var acts = el("div", "wsh-cu wsh-cu-acts");
-    [["tag", "写跟进，设提醒", openStage]].forEach(function (x) {
+    [["bubble", "怎么回客户", openTip], ["tag", "写跟进，设提醒", openStage]].forEach(function (x) {
       var b = btn("wsh-cu-act", "", x[2]);
       b.append(icon(x[0], 19), el("span", "", x[1]));
       acts.appendChild(b);
     });
+    custTip = el("div", "wsh-cu wsh-cu-tip");
     custFoot = el("div", "wsh-cu-foot");
     [["work", "工作台"], ["calls", "通话"], ["tr", "翻译"], ["set", "设置"]].forEach(function (x) {
       var b = btn("", x[1], function () { railClick(x[0]); });
@@ -2092,12 +2236,13 @@
       custFoot.appendChild(b);
     });
     custFoot.appendChild(btn("", "收起", function () { showCust(false); }));
-    custEl.append(custTop, custSum, acts, netLine(false), custFoot);
+    custEl.append(custTop, custTip, custSum, acts, netLine(false), custFoot);
     document.body.appendChild(custEl);
     custSig = sumSig = "";
   }
   function paintCust() {
     ensureCust();
+    if (tip.key && tip.key !== cinfo.key) closeTip(); // 换了客户，上一个客户的建议就收起来
     var due = dueCount(), bd = custFoot.querySelector(".wsh-badge"), bt = due > 99 ? "99+" : due ? String(due) : "";
     if (bd.textContent !== bt) bd.textContent = bt;
     var open = !!document.getElementById("main") && !!cinfo.key, k = crmKey(cinfo), c = S.crm[k];
@@ -2305,6 +2450,7 @@
     layoutDesk();
     composeBar(!!document.getElementById("main"));
     checkNameZh();
+    placeChip();
     prettyForms();
     if (!S.colorMoved && storeReady && A()) { // 译文原来默认是蓝字，现在大字深色更清楚；自己选过别的颜色的不动
       if (A().getSettings().transColor === "#1a73e8") A().setSetting("transColor", "");
