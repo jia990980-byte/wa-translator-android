@@ -622,6 +622,33 @@
 
   // 采集用的音频线程模块：先试扩展自带的文件，再试 blob；都不行返回 null（改用旧方法）
   const WORKLET_SRC = 'class WatCapture extends AudioWorkletProcessor{constructor(){super();this.buf=new Float32Array(1024);this.n=0}process(i){const c=i[0]&&i[0][0];if(c){for(let k=0;k<c.length;k++){this.buf[this.n++]=c[k];if(this.n===1024){this.port.postMessage(this.buf.slice(0));this.n=0}}}return true}}registerProcessor("wat-capture",WatCapture);';
+  // 播放译音的音频线程模块：声音先存一小段再放，网络忽快忽慢时不断；卡过就多存一点，稳了再慢慢减少
+  const PLAY_SRC = `class WatPlay extends AudioWorkletProcessor{
+constructor(o){super();this.q=[];this.i=0;this.n=0;this.on=false;this.first=0;this.empty=-99;this.target=(o.processorOptions||{}).lead||0.5;this.under=0;this.last=currentTime;this.a=0;this.b=0;this.f=1;this.g=0;this.end=false;
+this.port.onmessage=e=>{if(e.data==="end"){this.end=true;return}
+if(!this.on&&!this.n){this.first=currentTime;if(currentTime-this.empty<0.8){this.target=Math.min(1.2,this.target+0.2);this.under++;this.last=currentTime;this.port.postMessage({under:this.under,lead:this.target})}}
+this.q.push(e.data);this.n+=e.data.length}}
+next(){const c=this.q[0];if(!c)return null;const v=c[this.i++];this.n--;if(this.i>=c.length){this.q.shift();this.i=0}return v}
+process(_,outs){const o=outs[0][0],step=24000/sampleRate,fade=1/(0.005*sampleRate);
+if(!this.on&&this.n&&(this.n/24000>=this.target||currentTime-this.first>=this.target)){this.on=true;this.f=1}
+if(this.on&&currentTime-this.last>30&&this.target>0.4){this.target-=0.05;this.last=currentTime;this.port.postMessage({under:this.under,lead:this.target})}
+for(let k=0;k<o.length;k++){
+if(this.on){while(this.f>=1){const v=this.next();if(v===null){this.on=false;this.empty=currentTime;break}this.a=this.b;this.b=v;this.f-=1}}
+if(this.on){this.g=Math.min(1,this.g+fade);o[k]=(this.a+(this.b-this.a)*this.f)*this.g;this.f+=step}
+else{this.g=Math.max(0,this.g-fade);o[k]=this.b*this.g}}
+return !(this.end&&!this.n&&!this.on)}}
+registerProcessor("wat-play",WatPlay);`;
+  const leads = { mine: 0.5, cust: 0.5 };
+  const playReady = new WeakMap(); // 音频环境 → 模块装好了没有
+  function loadPlayWorklet(ctx) {
+    if (!ctx.audioWorklet || typeof AudioWorkletNode === "undefined") return Promise.resolve(false);
+    if (!playReady.has(ctx)) {
+      const url = URL.createObjectURL(new Blob([PLAY_SRC], { type: "text/javascript" }));
+      playReady.set(ctx, ctx.audioWorklet.addModule(url).then(() => true, () => false));
+    }
+    return playReady.get(ctx);
+  }
+
   async function loadCaptureWorklet(ctx) {
     if (!ctx.audioWorklet || typeof AudioWorkletNode === "undefined") return null;
     const urls = [];
@@ -642,7 +669,7 @@
       this.kind = kind; this.lang = lang; this.voice = voice; this.onAudio = onAudio;
       this.input = inputTrack.clone();
       ownTracks.add(this.input);
-      this.live = false; this.closed = false;
+      this.live = false; this.closed = false; this.early = [];
       this.src = ""; this.trans = "";
       this.sid = "w" + (++wsSeq) + "_" + Date.now();
     }
@@ -662,42 +689,72 @@
       //   我这一路 → 和“替换后的麦克风”同一个音频环境，直接接进去
       //   客户那一路 → 单独的音频环境，直接放到耳机
       if (this.kind === "mine") { this.outCtx = getOutCtx(); this.ownOut = false; }
-      else { this.outCtx = new AudioContext(); ownContexts.add(this.outCtx); this.ownOut = true; }
+      else { this.outCtx = new AudioContext({ sampleRate: 24000 }); ownContexts.add(this.outCtx); this.ownOut = true; } // 和译音一样的采样率，不用一段一段转换
       this.bus = this.outCtx.createGain();
       if (this.kind === "cust") rawConnect.call(this.bus, this.outCtx.destination);
       this.playAt = 0;
-      this.lead = 0.12;       // 缓冲（秒）：网络好时小，卡顿后自动加大
+      this.lead = 0.3;        // 缓冲（秒）：网络好时小，卡顿后自动加大
       this.lastShrink = 0;
       wsSessions.set(this.sid, this);
       wsPost(this.sid, { t: "start", lang: this.lang, voice: this.voice, style: vctl.cfgStyle });
+      this.startCapture().catch(() => {}); // 边连边录：连上以前说的话先存着，不丢
+      if (await loadPlayWorklet(this.outCtx) && !this.closed) {
+        try {
+          const n = new AudioWorkletNode(this.outCtx, "wat-play", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { lead: leads[this.kind] } }); // 重连后沿用刚才摸出来的缓冲
+          n.port.onmessage = (e) => { this.under = e.data.under; diag.lead = leads[this.kind] = e.data.lead; diag["under_" + this.kind] = this.under; };
+          rawConnect.call(n, this.bus);
+          this.player = n;
+          diag.play = "音频线程";
+        } catch (_) {}
+      }
     }
 
     // 把输入声音（我的麦克风 / 客户的声音）转成 16kHz PCM 发给阿里云
     sendPcm(f) {
-      if (!this.live || this.closed) return;
+      if (this.closed) return;
       const i16 = new Int16Array(f.length);
       for (let i = 0; i < f.length; i++) { const x = Math.max(-1, Math.min(1, f[i])); i16[i] = x < 0 ? x * 32768 : x * 32767; }
-      wsPost(this.sid, { t: "audio", b64: b64FromInt16(i16) });
+      const b64 = b64FromInt16(i16);
+      if (this.live) return wsPost(this.sid, { t: "audio", b64 });
+      this.early.push(b64); // 最多存 5 秒
+      if (this.early.length * f.length > 5 * 16000) this.early.shift();
+    }
+    // 换一路声音来源，不用断开重连
+    setInput(track) {
+      const old = this.input, oldSrc = this.inSrc;
+      this.input = track.clone();
+      ownTracks.add(this.input);
+      if (this.inCtx && this.inNode) {
+        try {
+          if (this.inEl) this.inEl.srcObject = null;
+          this.inEl = makeHiddenPlayer(this.input, true);
+          this.inSrc = this.inCtx.createMediaStreamSource(new MediaStream([this.input]));
+          rawConnect.call(this.inSrc, this.inNode);
+          if (oldSrc) rawDisconnect.call(oldSrc);
+        } catch (_) {}
+      }
+      try { rawStop.call(old); } catch (_) {}
     }
     async startCapture() {
       const ctx = this.inCtx = new AudioContext({ sampleRate: 16000 });
       ownContexts.add(ctx);
       if (ctx.state === "suspended") ctx.resume().catch(() => {});
       this.inEl = makeHiddenPlayer(this.input, true);
-      const src = ctx.createMediaStreamSource(new MediaStream([this.input]));
       const mute = ctx.createGain();
       mute.gain.value = 0;
       rawConnect.call(mute, ctx.destination);
       // 优先用独立的音频线程采集（页面忙的时候也不会丢声音）；不行再用旧方法
       const node = await loadCaptureWorklet(ctx);
       if (this.closed) return;
+      const src = this.inSrc = ctx.createMediaStreamSource(new MediaStream([this.input]));
       if (node) {
+        this.inNode = node;
         node.port.onmessage = (e) => this.sendPcm(e.data);
         rawConnect.call(src, node);
         rawConnect.call(node, mute);
         diag.capture = "音频线程";
       } else {
-        const proc = ctx.createScriptProcessor(1024, 1, 1);
+        const proc = this.inNode = ctx.createScriptProcessor(4096, 1, 1); // 页面忙的时候 1024 会丢声音
         proc.onaudioprocess = (ev) => this.sendPcm(ev.inputBuffer.getChannelData(0));
         rawConnect.call(src, proc);
         rawConnect.call(proc, mute);
@@ -711,6 +768,12 @@
       if (ctx.state === "suspended") ctx.resume().catch(() => {});
       const i16 = int16FromB64(b64);
       if (!i16.length) return;
+      if (this.player) {
+        const f = new Float32Array(i16.length);
+        for (let i = 0; i < i16.length; i++) f[i] = i16[i] / 32768;
+        this.player.port.postMessage(f, [f.buffer]);
+        return;
+      }
       const buf = ctx.createBuffer(1, i16.length, 24000);
       const ch = buf.getChannelData(0);
       for (let i = 0; i < i16.length; i++) ch[i] = i16[i] / 32768;
@@ -720,7 +783,7 @@
       const now = ctx.currentTime;
       if (this.playAt < now + 0.02) {
         // 一句话说到一半断流了（上一段刚放完不久）= 缓冲不够，加大一点
-        if (this.playAt && now - this.playAt < 0.6) { this.lead = Math.min(0.45, this.lead + 0.06); this.lastShrink = now; diag.underruns = (diag.underruns || 0) + 1; }
+        if (this.playAt && now - this.playAt < 0.6) { this.lead = Math.min(1, this.lead + 0.12); this.lastShrink = now; diag.underruns = (diag.underruns || 0) + 1; }
         this.playAt = now + this.lead;
       } else if (now - this.lastShrink > 15 && this.lead > 0.1) {
         // 15 秒没卡过，慢慢把缓冲收回来，减少延迟
@@ -742,10 +805,11 @@
       else if (m.t === "live") {
         if (this.live) return;
         this.live = true;
+        this.liveAt = Date.now();
         clearTimeout(this.watchdog);
+        for (const b64 of this.early.splice(0)) wsPost(this.sid, { t: "audio", b64 });
         if (m.style) cvPost({ type: "cfgok", style: m.style });
         this.setStage("同传中");
-        this.startCapture();
         this.onAudio(this.bus);
         cvPost({ type: "session", kind: this.kind, state: "live" });
         applyOrigVolume();
@@ -773,7 +837,12 @@
 
     fail(msg) {
       if (this.closed) return;
-      cvPost({ type: "error", kind: this.kind, error: msg });
+      // 连稳过又断的，多半是这一方一分钟没说话，阿里云自己断开的：马上重连，不当成出错
+      if (this.liveAt && Date.now() - this.liveAt > 20000 && !/额度|quota|arrear|denied|unauthor/i.test(msg)) {
+        this.idle = true;
+        cvPost({ type: "session", kind: this.kind, state: "again" });
+        this.setStage("重新连接");
+      } else cvPost({ type: "error", kind: this.kind, error: msg });
       this.stop(true);
       onSessionFailed(this);
     }
@@ -787,7 +856,8 @@
       try { this.inCtx && this.inCtx.close(); } catch (_) {}
       try { if (this.inEl) this.inEl.srcObject = null; } catch (_) {}
       try { rawStop.call(this.input); } catch (_) {}
-      const oc = this.outCtx, bus = this.bus, own = this.ownOut;
+      const oc = this.outCtx, bus = this.bus, own = this.ownOut, pl = this.player;
+      if (pl) { try { pl.port.postMessage("end"); } catch (_) {} }
       setTimeout(() => {
         if (own) { try { oc && oc.close(); } catch (_) {} }
         else { try { bus && rawDisconnect.call(bus); } catch (_) {} }
@@ -905,9 +975,9 @@
   function scheduleRetry(kind) {
     if (!call.active || vctl.paused) return;
     call.retries = call.retries || { mine: 0, cust: 0 };
-    if (call.retries[kind] >= 6) return;
+    if (call.retries[kind] >= 8) return;
     call.retries[kind]++;
-    const delay = 4000 + call.retries[kind] * 2000;
+    const delay = [500, 2000, 4000][call.retries[kind] - 1] || 8000; // 第一次马上重连，客户几乎听不出来
     cvPost({ type: "stage", kind, text: "将在 " + Math.round(delay / 1000) + " 秒后重连（第 " + call.retries[kind] + " 次）" });
     setTimeout(() => {
       if (!call.active || vctl.paused) return;
@@ -917,6 +987,7 @@
   }
 
   function onSessionFailed(s) {
+    if (s.idle && call.retries) call.retries[s.kind] = 0; // 连稳过，重新算次数
     if (s === call.mineSession) setTimeout(() => scheduleRetry("mine"), 0);
     if (s === call.custSession) setTimeout(() => scheduleRetry("cust"), 0);
     if (s === call.mineSession) { call.mineSession = null; call.mineOut = null; routeAll(); custAfterMine(); }
@@ -1026,8 +1097,8 @@
         if (m && now - m.lastLoud < 3000) {
           call.lastSwitch = now;
           call.remoteTrack = rt;
-          if (call.custSession) { call.custSession.stop(true); call.custSession = null; }
-          if (!zhTarget(vctl.targetLang)) { cvPost({ type: "stage", kind: "cust", text: "换到有声音的那一路" }); startCust(); }
+          if (call.custSession) call.custSession.setInput(rt); // 只换来源，不断开重连
+          else if (!zhTarget(vctl.targetLang)) startCust();
         }
       }
     }
@@ -1040,7 +1111,7 @@
     const routed = liveSubs.filter((e) => e.transTrack && e.transTrack !== "hold").length;
     const text = "诊断：麦克风 " + liveSubs.length + " 路，已接译音 " + routed +
       " 路" + (diag.sentSub ? "｜通话连接已替换" : "") + (diag.sentRaw ? "（补换 " + diag.sentRaw + "）" : "") +
-      "｜译音：" + (diag.gotTrans ? "已收到" : "还没收到") + "｜采集：" + (diag.capture || "—") + "｜缓冲 " + Math.round((diag.lead || 0.12) * 1000) + "ms" + (diag.underruns ? "（卡过 " + diag.underruns + " 次）" : "") + "｜gum " + diag.gum + " rtc " + diag.rtc +
+      "｜译音：" + (diag.gotTrans ? "已收到" : "还没收到") + "｜采集：" + (diag.capture || "—") + "｜播放：" + (diag.play || "页面线程") + "｜缓冲 " + Math.round((diag.lead || 0.5) * 1000) + "ms" + "｜卡过：客户听 " + (diag.under_mine || 0) + " 次，我听 " + (diag.under_cust || 0) + " 次" + (diag.underruns ? "，旧方法 " + diag.underruns + " 次" : "") + "｜gum " + diag.gum + " rtc " + diag.rtc +
       "\n远端声音：" + candidates().map((c) => {
         const m = meters.get(c.t);
         return (c.t === call.remoteTrack ? "▶" : "") + c.src + "(" + (m ? Math.round(m.level * 1000) : "-") + ")";

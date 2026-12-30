@@ -173,20 +173,67 @@ async function ratesLow() {
 }
 ipcMain.on('msg-reply', (_, id, r) => { const f = pending.get(id); if (f) { pending.delete(id); f(r); } });
 
+// 阿里云在国内，走 VPN 绕到国外再回来会一卡一卡的：能直接连、而且不比 VPN 慢，就直接连；连不上还是走 VPN。
+// 只改阿里云这一家，WhatsApp 和别的都不变
+let aliRoute = { at: 0, text: '' };
+function tlsTime(connect) {
+  const tls = require('tls'), t0 = Date.now();
+  return new Promise((resolve) => {
+    const t = setTimeout(() => resolve(Infinity), 3000);
+    const end = (v) => { clearTimeout(t); resolve(v); };
+    connect().then((sock) => {
+      const host = 'dashscope.aliyuncs.com', s = tls.connect({ socket: sock, servername: host }, () => { s.destroy(); end(Date.now() - t0); });
+      s.on('error', () => end(Infinity));
+    }).catch(() => end(Infinity));
+  });
+}
+async function pickAliRoute() {
+  if (Date.now() - aliRoute.at < 600000 || !bgWin) return aliRoute;
+  aliRoute.at = Date.now();
+  try {
+    const via = await systemProxy(), s = bgWin.webContents.session;
+    if (!via) { await s.setProxy({ mode: 'system' }); aliRoute.text = '直接连'; return aliRoute; }
+    const net = require('net'), host = 'dashscope.aliyuncs.com';
+    const direct = () => new Promise((ok, no) => { const x = net.connect(443, host, () => ok(x)); x.once('error', no); });
+    const viaVpn = () => socks.open({ ...via, via: null }, host, 443, 3000);
+    const best = async (f) => Math.min(...await Promise.all([tlsTime(f), tlsTime(f)]));
+    const [d, v] = await Promise.all([best(direct), best(viaVpn)]);
+    const p = (via.socks ? 'SOCKS5 ' : 'PROXY ') + via.host + ':' + via.port;
+    if (d < Infinity && d <= v * 1.2) {
+      const pac = 'function FindProxyForURL(u,h){return dnsDomainIs(h,".aliyuncs.com")?"DIRECT; ' + p + '":"' + p + '; DIRECT"}';
+      await s.setProxy({ mode: 'pac_script', pacScript: 'data:application/x-ns-proxy-autoconfig;base64,' + Buffer.from(pac).toString('base64') });
+      aliRoute.text = '直接连 ' + d + ' 毫秒' + (v < Infinity ? '（走 VPN 要 ' + v + '）' : '');
+    } else { await s.setProxy({ mode: 'system' }); aliRoute.text = '走 VPN' + (v < Infinity ? ' ' + v + ' 毫秒' : ''); }
+  } catch (_) {}
+  return aliRoute;
+}
+
 // 长连接（通话同传用）：页面 ↔ 后台页
 const ports = new Map(); // id → 发起页面的 frame
+const opening = new Map(); // 还没开好的连接：后面的消息要等它，不能抢在前面
 ipcMain.on('port-open', async (e, id, name) => {
   ports.set(id, e.senderFrame);
+  let opened;
+  opening.set(id, new Promise((r) => { opened = r; }));
   await bgReady;
+  if (name === 'ali-ws') await Promise.race([pickAliRoute(), new Promise((r) => setTimeout(r, 2500))]);
   bgWin.webContents.send('port-open', id, name);
+  opening.delete(id);
+  opened();
+  if (name === 'ali-ws' && aliRoute.text) { const f = ports.get(id); try { if (f) f.send('port-msg', id, { t: 'stage', text: '连接阿里云，' + aliRoute.text }); } catch (_) {} }
 });
 ipcMain.on('port-post', async (e, id, m) => {
   if (bgWin && e.sender.id === bgWin.webContents.id) {
     const f = ports.get(id);
     try { if (f) f.send('port-msg', id, m); } catch (_) {}
-  } else { await bgReady; bgWin.webContents.send('port-msg', id, m); }
+  } else {
+    const wait = opening.get(id);
+    if (wait) await wait; else await bgReady;
+    bgWin.webContents.send('port-msg', id, m);
+  }
 });
-ipcMain.on('port-close', (e, id) => {
+ipcMain.on('port-close', async (e, id) => {
+  if (opening.has(id)) await opening.get(id);
   if (bgWin && e.sender.id === bgWin.webContents.id) {
     const f = ports.get(id);
     try { if (f) f.send('port-closed', id); } catch (_) {}
@@ -533,6 +580,7 @@ app.whenReady().then(async () => {
   if (SMOKE) return require('./smoke')({ dir: SMOKE, app, store, waWin, bgWin, openSettings, openCalls, openDocs: () => docs.open(), windows: () => ({ setWin, callsWin }), askBg, waErrors, rates, watch });
   buildTray();
   setTimeout(remindDue, 20000);
+  setTimeout(pickAliRoute, 10000); // 打电话前先选好走哪条路
   setTimeout(() => watch.reset(), 15000); // 等 WhatsApp 先打开
   const { powerMonitor } = require('electron');
   powerMonitor.on('resume', () => watch.wake());
