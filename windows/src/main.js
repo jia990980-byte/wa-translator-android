@@ -11,7 +11,7 @@ const bank = require('./bankrate');
 const makeDocs = require('./docs');
 const makeCatalog = require('./catalog');
 const makeNetWatch = require('./netwatch');
-const makeFb = require('./fbwin');
+const makeTabs = require('./tabs');
 
 const SMOKE = process.env.WAT_SMOKE || ''; // 云端试跑：结果写到这个文件夹
 if (SMOKE) app.setPath('userData', path.join(SMOKE, 'profile'));
@@ -22,18 +22,16 @@ app.userAgentFallback = UA;
 app.setAppUserModelId('com.wat.translator.desktop');
 
 const ICON = path.join(__dirname, '..', 'build', 'icon.png');
-const WA_URL = 'https://web.whatsapp.com/';
-const isWaUrl = (u) => { try { return new URL(u).origin === 'https://web.whatsapp.com'; } catch (_) { return false; } };
 
 // 这些设置只能在设置页改，网页里的脚本改不了
 const APP_ONLY = new Set(['aliKey', 'aliWorkspace', 'aliRegion', 'mtModel', 'smartArabic', 'callVoice', 'aliVoice', 'numberCheck', 'callLog', 'deepgramKey',
-  'bgNotify', 'proxyOn', 'proxySocks', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass', 'docsUrl', 'catDir', 'netWatch', 'usage', 'dueRemind', 'dueRemindedDay']);
-const HIDE_FROM_WA = ['deepgramKey', 'catDir', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass'];
+  'bgNotify', 'proxyOn', 'proxySocks', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass', 'docsUrl', 'catDir', 'netWatch', 'usage', 'dueRemind', 'dueRemindedDay', 'tabs']);
+const HIDE_FROM_WA = ['tabs', 'deepgramKey', 'catDir', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass'];
 
-let store, tray, bgWin, waWin, setWin, callsWin, bgReady, docs, fb;
+let store, tray, bgWin, T, setWin, callsWin, bgReady, docs;
 let quitting = false;
 const kinds = new Map(); // webContents id → 'bg' | 'wa' | 'fb' | 'ui'
-// Messenger 窗口只看得到翻译和报价要用的设置，看不到 WhatsApp 的客户资料；能改的更少
+// Messenger、飞机只看得到翻译和报价要用的设置，看不到 WhatsApp 的客户资料；能改的更少
 const FB_READ = new Set(['aliKey', 'mtModel', 'incomingLang', 'outgoingLang', 'autoTranslate', 'translateOwn', 'enterTranslate', 'previewFirst', 'numberCheck', 'transColor',
   'priceConvert', 'markup', 'quoteCur', 'myRates', 'useLow', 'fbLangs', 'fbCur', 'fbSent']);
 const FB_WRITE = new Set(['fbLangs', 'fbCur', 'fbSent', 'autoTranslate']);
@@ -41,7 +39,7 @@ const FB_ASK = new Set(['translate', 'detect', 'rates', 'rates-low']);
 const waErrors = [];
 
 if (!app.requestSingleInstanceLock()) app.quit();
-app.on('second-instance', () => showWa());
+app.on('second-instance', () => { if (T) T.show(); });
 
 // ---------------- 设置存取 ----------------
 function viewFor(kind, data) {
@@ -270,8 +268,14 @@ function setupBgSession(s) {
   });
 }
 
-// ---------------- 静态 IP（只影响 WhatsApp 和 Messenger 窗口） ----------------
-let proxySig = null;
+// ---------------- 静态 IP（所有账号都走，翻译不走） ----------------
+let proxySig = null, proxyRule = null;
+// 新开的账号，先设好代理才让它联网
+async function setProxy(s) {
+  if (!proxyRule) throw new Error('代理还没设好');
+  await s.setProxy(proxyRule);
+  await s.closeAllConnections();
+}
 // 电脑上的系统代理（VPN 的“系统代理”模式）。没有开就是 null
 async function systemProxy() {
   try {
@@ -297,15 +301,11 @@ async function applyProxy() {
   if (sig === proxySig) return false;
   const first = proxySig === null;
   proxySig = sig;
-  // Messenger 窗口走同样的路
-  const all = ['persist:whatsapp', makeFb.PART].map((p) => session.fromPartition(p));
+  proxyRule = { mode: 'system' };
   socks.stop();
-  if (c.on && c.host && c.port) {
-    // 开了代理就不直连：代理连不上时宁可打不开，也不露出本机 IP
-    const rule = { proxyRules: `http://127.0.0.1:${await socks.start(c)}` };
-    for (const s of all) await s.setProxy(rule);
-  } else for (const s of all) await s.setProxy({ mode: 'system' });
-  for (const s of all) await s.closeAllConnections();
+  // 开了代理就不直连：代理连不上时宁可打不开，也不露出本机 IP
+  if (c.on && c.host && c.port) proxyRule = { proxyRules: `http://127.0.0.1:${await socks.start(c)}` };
+  for (const p of T.parts()) await setProxy(session.fromPartition(p));
   return !first;
 }
 // 每分钟看一次通不通、快不快
@@ -314,16 +314,16 @@ const watch = makeNetWatch({
   config: proxyConfig, socks,
   enabled: () => store.get('netWatch', true),
   direct: (ms) => session.fromPartition('persist:whatsapp').fetch('https://web.whatsapp.com/favicon.ico?wat=' + Date.now(), { method: 'HEAD', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(ms) }),
-  emit: (s) => { if (waWin && !waWin.isDestroyed()) waWin.webContents.send('net-state', s); },
+  emit: (s) => T.eachWa((wc) => wc.send('net-state', s)),
   alert: (kind, s) => {
     if (!Notification.isSupported()) return;
     if (netNote) netNote.close();
     netNote = new Notification(kind === 'up' ? { title: '网络恢复了', body: s.title + '，可以继续用 WhatsApp 了', icon: ICON } : { title: s.title, body: s.detail + ' 现在收不到新消息。', icon: ICON });
-    netNote.on('click', () => showWa());
+    netNote.on('click', () => T.show());
     netNote.show();
   }
 });
-const oneWa = (e) => !!waWin && !waWin.isDestroyed() && e.sender === waWin.webContents;
+const oneWa = (e) => !!T && T.isWa(e.sender); // 只认聊天主页面，不认它弹出来的小窗口
 ipcMain.handle('net-get', (e) => (oneWa(e) ? watch.state() : null));
 ipcMain.handle('net-test', (e) => (oneWa(e) ? watch.test() : null));
 app.on('login', (event, wc, details, authInfo, callback) => {
@@ -338,27 +338,29 @@ const notes = new Map();
 const heard = new Map(); // 会话名 → 最近几条客户消息，给阿拉伯语翻译做前文
 ipcMain.on('notify', async (e, id, title, body) => {
   if (!store.get('bgNotify', true)) return;
-  if (waWin && waWin.isFocused()) return;
+  if (T.looking(e.sender)) return;
+  const from = T.of(e.sender), key = e.sender.id + ':' + id, chat = e.sender.id + ':' + title;
   // 群聊的提醒是「名字: 内容」，只翻内容：和聊天界面里的文字一致，不会翻两次
   const colon = String(body || '').indexOf(': ');
   const who = colon > 0 && colon < 40 ? body.slice(0, colon + 2) : '';
   const text = String(body || '').slice(who.length);
-  const lines = heard.get(title) || [];
+  const lines = heard.get(chat) || [];
   const context = { lines: lines.slice(), quote: '', me: false };
-  if (text) heard.set(title, [...lines, { me: false, text: text.slice(0, 200) }].slice(-6));
+  if (text) heard.set(chat, [...lines, { me: false, text: text.slice(0, 200) }].slice(-6));
   let zh = '';
   if (text && store.get('aliKey', '')) {
     const r = await Promise.race([askBg({ type: 'translate', text, target: store.get('incomingLang', 'zh-CN'), context }), new Promise((x) => setTimeout(x, 6000))]);
     if (r && r.ok && r.translated && r.translated !== text) zh = who + r.translated;
   }
-  const n = new Notification({ title, body: zh ? zh + '\n' + body : body, icon: ICON });
-  notes.set(id, n);
+  // 账号多了，标题后面写上是哪个账号收到的
+  const n = new Notification({ title: from && from.more ? title + ' · ' + from.name : title, body: zh ? zh + '\n' + body : body, icon: ICON });
+  notes.set(key, n);
   const frame = e.senderFrame;
-  n.on('click', () => { showWa(); try { frame.send('notif-click', id); } catch (_) {} });
-  n.on('close', () => notes.delete(id));
+  n.on('click', () => { T.show(from && from.id); try { frame.send('notif-click', id); } catch (_) {} });
+  n.on('close', () => notes.delete(key));
   n.show();
 });
-ipcMain.on('notify-cancel', (_, id) => { const n = notes.get(id); if (n) { n.close(); notes.delete(id); } });
+ipcMain.on('notify-cancel', (e, id) => { const key = e.sender.id + ':' + id, n = notes.get(key); if (n) { n.close(); notes.delete(key); } });
 ipcMain.on('wa-error', (_, s) => waErrors.push(s));
 
 // ---------------- 窗口 ----------------
@@ -378,12 +380,6 @@ function createBg() {
   bgWin.loadFile(path.join(__dirname, 'background.html'));
 }
 
-const waPrefs = () => ({
-  preload: path.join(__dirname, 'preload-wa.js'),
-  contextIsolation: true, sandbox: false, nodeIntegration: false, nodeIntegrationInSubFrames: true,
-  partition: 'persist:whatsapp', backgroundThrottling: false, spellcheck: false
-});
-
 function contextMenu(wc) {
   wc.on('context-menu', (_, p) => {
     const items = [];
@@ -394,59 +390,24 @@ function contextMenu(wc) {
   });
 }
 
-function wireWa(wc) {
-  kinds.set(wc.id, 'wa');
-  wc.once('destroyed', () => kinds.delete(wc.id));
-  contextMenu(wc);
-  // 通话可能开小窗口：WhatsApp 自己的放行，别的链接用系统浏览器打开
-  wc.setWindowOpenHandler(({ url }) => {
-    if (url === '' || url === 'about:blank' || isWaUrl(url)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon: ICON, webPreferences: waPrefs() } };
-    if (/^(https?|mailto|tel):/i.test(url)) shell.openExternal(url);
-    return { action: 'deny' };
-  });
-  wc.on('did-create-window', (win) => wireWa(win.webContents));
-  wc.on('will-navigate', (e, url) => { if (!isWaUrl(url)) { e.preventDefault(); if (/^https?:/i.test(url)) shell.openExternal(url); } });
-}
-
-function setupWaSession() {
-  const s = session.fromPartition('persist:whatsapp');
-  s.setUserAgent(UA, 'zh-CN,zh,en');
-  const ok = new Set(['media', 'notifications', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'speaker-selection', 'persistent-storage', 'mediaKeySystem']);
-  s.setPermissionRequestHandler((wc, permission, callback, details) => callback(ok.has(permission) && isWaUrl(details.requestingUrl || wc.getURL())));
-  s.setPermissionCheckHandler((wc, permission, origin) => ok.has(permission) && /^https:\/\/web\.whatsapp\.com/.test(origin || ''));
-}
-
-async function createWa() {
-  // 菜单栏收起来（按 Alt 才出现），常用的功能都在右边工具栏里
-  waWin = new BrowserWindow({ width: 1320, height: 860, minWidth: 820, minHeight: 560, icon: ICON, title: 'WA翻译助手', show: !SMOKE, autoHideMenuBar: true, backgroundColor: '#f2f3f6', webPreferences: waPrefs() });
-  waWin.setMenuBarVisibility(false);
-  wireWa(waWin.webContents);
-  waWin.on('page-title-updated', (e, t) => { e.preventDefault(); const m = t.match(/^\((\d+)\)/); waWin.setTitle(m ? `(${m[1]}) WA翻译助手` : 'WA翻译助手'); });
-  waWin.webContents.on('did-fail-load', (_, code, desc, url, isMain) => {
-    if (!isMain || code === -3 || SMOKE) return;
-    const why = proxyConfig().on ? '打不开 WhatsApp：代理可能连不上（到「设置 → 静态 IP」里测试一下）' : '打不开 WhatsApp：请检查网络或 VPN';
-    dialog.showMessageBox(waWin, { type: 'warning', message: why, detail: desc, buttons: ['重试', '打开设置'] }).then((r) => { if (r.response === 1) openSettings(); else waWin.loadURL(WA_URL, { userAgent: UA }); });
-  });
-  waWin.on('close', (e) => {
-    if (quitting || !store.get('bgNotify', true)) return;
-    e.preventDefault();
-    waWin.hide();
-    if (!store.get('trayTipShown', false)) {
-      store.set({ trayTipShown: true });
-      new Notification({ title: 'WA翻译助手还在运行', body: '关掉窗口后仍会提醒新消息。要彻底退出，右键点右下角的图标选「退出」。', icon: ICON }).show();
-    }
-  });
-  waWin.on('closed', () => { waWin = null; if (!quitting) app.quit(); });
+// 主窗口：所有账号都在这里面（见 tabs.js）
+async function createMain() {
+  T = makeTabs({ store, icon: ICON, ua: UA, hidden: !!SMOKE, kinds, waPreload: path.join(__dirname, 'preload-wa.js'), contextMenu, version: app.getVersion(), setProxy, proxyOn: () => proxyConfig().on, openSettings,
+    onHide: (e) => {
+      if (quitting || !store.get('bgNotify', true)) return;
+      e.preventDefault();
+      T.win().hide();
+      if (!store.get('trayTipShown', false)) {
+        store.set({ trayTipShown: true });
+        new Notification({ title: 'WA翻译助手还在运行', body: '关掉窗口后仍会提醒新消息。要彻底退出，右键点右下角的图标选「退出」。', icon: ICON }).show();
+      }
+    },
+    onClosed: () => { if (!quitting) app.quit(); } });
   await applyProxy();
-  waWin.loadURL(WA_URL, { userAgent: UA }).catch(() => {});
+  T.create();
 }
-
-function showWa() {
-  if (!waWin) return;
-  if (waWin.isMinimized()) waWin.restore();
-  waWin.show();
-  waWin.focus();
-}
+const showWa = () => T.showWa();
+const toWa = (n, v) => { const wc = T.wa(); if (wc) wc.send(n, v); };
 
 const uiPrefs = () => ({ preload: path.join(__dirname, 'preload-ui.js'), contextIsolation: false, sandbox: false, nodeIntegration: false });
 
@@ -462,10 +423,10 @@ function uiWindow(file, opts) {
 }
 function openSettings() {
   if (setWin) { setWin.show(); setWin.focus(); return; }
-  setWin = uiWindow(path.join(__dirname, 'settings.html'), { width: 500, height: 800, title: '设置', parent: SMOKE ? undefined : waWin || undefined });
+  setWin = uiWindow(path.join(__dirname, 'settings.html'), { width: 500, height: 800, title: '设置', parent: SMOKE ? undefined : T.win() || undefined });
   setWin.on('closed', async () => {
     setWin = null;
-    if (!quitting && await applyProxy() && waWin) { waWin.loadURL(WA_URL, { userAgent: UA }).catch(() => {}); if (!SMOKE) watch.reset(); } else if (!quitting && !SMOKE && (watch.state().level === 'off') === !!store.get('netWatch', true)) watch.reset();
+    if (!quitting && await applyProxy() && T.win()) { T.reloadAll(); if (!SMOKE) watch.reset(); } else if (!quitting && !SMOKE && (watch.state().level === 'off') === !!store.get('netWatch', true)) watch.reset();
   });
 }
 function openCalls() {
@@ -476,7 +437,6 @@ function openCalls() {
 ipcMain.on('open-calls', openCalls);
 ipcMain.on('open-settings', openSettings);
 ipcMain.on('open-docs', () => docs.open());
-ipcMain.on('open-fb', () => fb.open());
 // 款式图片：文件夹只能由用户自己在系统窗口里选
 const catalog = makeCatalog({ store: () => store, nativeImage });
 ipcMain.handle('cat-list', (e) => (oneWa(e) ? catalog.list() : null));
@@ -485,22 +445,22 @@ ipcMain.handle('cat-read', (e, ids) => (oneWa(e) ? catalog.read(ids) : { files: 
 ipcMain.handle('cat-pick', async (e) => {
   if (!oneWa(e)) return false;
   const old = store.get('catDir', '');
-  const r = await dialog.showOpenDialog(waWin, { title: '选放款式图片的文件夹', buttonLabel: '就用这个文件夹', defaultPath: old || app.getPath('desktop'), properties: ['openDirectory'] });
+  const r = await dialog.showOpenDialog(T.win(), { title: '选放款式图片的文件夹', buttonLabel: '就用这个文件夹', defaultPath: old || app.getPath('desktop'), properties: ['openDirectory'] });
   if (r.canceled || !r.filePaths[0]) return false;
   store.set({ catDir: r.filePaths[0] });
   return true;
 });
 ipcMain.on('save-backup', async (e, name, text) => {
-  if (!waWin || e.sender !== waWin.webContents || text.length > 5e6) return;
+  if (!oneWa(e) || text.length > 5e6) return;
   const file = String(name).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 80);
-  const r = await dialog.showSaveDialog(waWin, { defaultPath: path.join(app.getPath('documents'), file), filters: [{ name: '客户资料备份', extensions: ['json'] }] });
+  const r = await dialog.showSaveDialog(T.win(), { defaultPath: path.join(app.getPath('documents'), file), filters: [{ name: '客户资料备份', extensions: ['json'] }] });
   if (!r.canceled && r.filePath) {
-    try { fs.writeFileSync(r.filePath, text); } catch (err) { dialog.showMessageBox(waWin, { type: 'warning', message: '备份没存成功', detail: err.message, buttons: ['好'] }); }
+    try { fs.writeFileSync(r.filePath, text); } catch (err) { dialog.showMessageBox(T.win(), { type: 'warning', message: '备份没存成功', detail: err.message, buttons: ['好'] }); }
   }
 });
-ipcMain.on('open-backup', () => { if (setWin) setWin.close(); showWa(); if (waWin) waWin.webContents.send('open-backup'); });
+ipcMain.on('open-backup', () => { if (setWin) setWin.close(); showWa(); toWa('open-backup'); });
 ipcMain.on('open-update', () => shell.openExternal('https://github.com/jia990980-byte/wa-translator-android/releases/download/windows/WA-translator-Setup.exe'));
-ipcMain.on('settings-done', () => { if (setWin) setWin.close(); showWa(); });
+ipcMain.on('settings-done', () => { if (setWin) setWin.close(); T.show(); });
 ipcMain.handle('app-info', () => ({ version: app.getVersion(), autoStart: app.getLoginItemSettings().openAtLogin, chrome: process.versions.chrome }));
 ipcMain.handle('auto-start', (_, on) => { app.setLoginItemSettings({ openAtLogin: !!on }); });
 ipcMain.handle('save-text', async (e, text) => {
@@ -511,14 +471,12 @@ ipcMain.handle('save-text', async (e, text) => {
 });
 
 function buildMenu() {
-  const reload = () => { if (waWin) waWin.loadURL(WA_URL, { userAgent: UA }).catch(() => {}); };
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: '设置', click: openSettings, accelerator: 'Ctrl+,' },
     { label: '通话记录', click: openCalls },
     { label: '单证', click: () => docs.open() },
-    { label: 'Messenger', click: () => fb.open() },
     { label: '编辑', submenu: [{ label: '撤销', role: 'undo' }, { label: '重做', role: 'redo' }, { type: 'separator' }, { label: '剪切', role: 'cut' }, { label: '复制', role: 'copy' }, { label: '粘贴', role: 'paste' }, { label: '全选', role: 'selectAll' }] },
-    { label: '查看', submenu: [{ label: '重新载入 WhatsApp', accelerator: 'Ctrl+R', click: reload }, { label: '放大', role: 'zoomIn' }, { label: '缩小', role: 'zoomOut' }, { label: '实际大小', role: 'resetZoom' }, { label: '全屏', role: 'togglefullscreen' }] },
+    { label: '查看', submenu: [{ label: '重新载入', accelerator: 'Ctrl+R', click: () => T.reload() }, { label: '放大', role: 'zoomIn' }, { label: '缩小', role: 'zoomOut' }, { label: '实际大小', role: 'resetZoom' }, { label: '全屏', role: 'togglefullscreen' }] },
     { label: '退出', click: () => app.quit() }
   ]));
 }
@@ -536,13 +494,14 @@ function remindDue(now = new Date()) {
   if (!list.length) return;
   const names = list.slice(0, 3).map((x) => x.name || x.pn || '客户').join('、');
   dueNote = new Notification({ title: '今天该联系 ' + list.length + ' 位客户', body: names + (list.length > 3 ? ' 等' : '') + '。点这里打开工作台', icon: ICON });
-  dueNote.on('click', () => { showWa(); if (waWin) waWin.webContents.send('open-work'); });
+  dueNote.on('click', () => { showWa(); toWa('open-work'); });
   dueNote.show();
 }
 
 // 界面出问题时用：把网页的排版结构（标签、层级、大小，不含任何文字内容）复制出来
 function diagnose() {
-  if (!waWin) return;
+  T.show();
+  if (T.diag() || !T.wa()) return; // Messenger、飞机有自己的
   const probe = () => {
     const d = (e) => {
       const s = getComputedStyle(e), r = e.getBoundingClientRect();
@@ -562,21 +521,21 @@ function diagnose() {
     at('输入框', document.querySelector('#main footer [contenteditable="true"]'));
     return out.join('\n');
   };
-  waWin.webContents.executeJavaScript('(' + probe.toString() + ')()').then(async (text) => {
+  T.wa().executeJavaScript('(' + probe.toString() + ')()').then(async (text) => {
     await clipboard.writeText('WA翻译助手 ' + app.getVersion() + '\n' + text);
     showWa();
-    dialog.showMessageBox(waWin, { type: 'info', message: '界面信息已复制', detail: '只有排版信息，不含聊天内容。到聊天里按 Ctrl+V 粘贴发给开发者。', buttons: ['好'] });
-  }).catch((e) => dialog.showMessageBox(waWin, { type: 'warning', message: '没有读到界面信息', detail: String(e), buttons: ['好'] }));
+    dialog.showMessageBox(T.win(), { type: 'info', message: '界面信息已复制', detail: '只有排版信息，不含聊天内容。到聊天里按 Ctrl+V 粘贴发给开发者。', buttons: ['好'] });
+  }).catch((e) => dialog.showMessageBox(T.win(), { type: 'warning', message: '没有读到界面信息', detail: String(e), buttons: ['好'] }));
 }
 
 function buildTray() {
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
   tray.setToolTip('WA翻译助手');
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: '打开', click: showWa }, { label: 'Messenger', click: () => fb.open() }, { label: '单证', click: () => docs.open() }, { label: '通话记录', click: openCalls }, { label: '设置', click: openSettings }, { label: '界面诊断', click: diagnose },
+    { label: '打开', click: () => T.show() }, { label: '单证', click: () => docs.open() }, { label: '通话记录', click: openCalls }, { label: '设置', click: openSettings }, { label: '界面诊断', click: diagnose },
     { type: 'separator' }, { label: '退出', click: () => app.quit() }
   ]));
-  tray.on('click', showWa);
+  tray.on('click', () => T.show());
 }
 
 app.on('before-quit', () => { quitting = true; });
@@ -585,13 +544,11 @@ app.on('window-all-closed', () => app.quit());
 app.whenReady().then(async () => {
   store = new Store(path.join(app.getPath('userData'), 'data.json'));
   store.onChange(broadcast);
-  docs = makeDocs({ store: () => store, icon: ICON, hidden: !!SMOKE, sendToChat: (file) => { if (!waWin) return; showWa(); waWin.webContents.send('attach', file); } });
-  fb = makeFb({ icon: ICON, ua: UA, hidden: !!SMOKE, kinds, showWa, version: app.getVersion(), contextMenu });
+  docs = makeDocs({ store: () => store, icon: ICON, hidden: !!SMOKE, sendToChat: (file) => { showWa(); toWa('attach', file); } });
   buildMenu();
-  setupWaSession();
   createBg();
-  await createWa();
-  if (SMOKE) return require('./smoke')({ dir: SMOKE, app, store, waWin, bgWin, openSettings, openCalls, openDocs: () => docs.open(), fb, windows: () => ({ setWin, callsWin }), askBg, waErrors, rates, watch });
+  await createMain();
+  if (SMOKE) return require('./smoke')({ dir: SMOKE, app, store, T, bgWin, openSettings, openCalls, openDocs: () => docs.open(), windows: () => ({ setWin, callsWin }), askBg, waErrors, rates, watch });
   buildTray();
   setTimeout(remindDue, 20000);
   setTimeout(pickAliRoute, 10000); // 打电话前先选好走哪条路

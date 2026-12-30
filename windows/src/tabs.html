@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'">
+<title>WA翻译助手</title>
+<style>
+  :root { --bg:#f2f3f6; --card:#fff; --ink:#14161a; --sub:#566072; --line:#e6e8ed; --blue:#1b66f5; --soft:#e4eeff; --on:#1450c4; --field:#f1f3f7; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#101216; --card:#1b1e24; --ink:#e9ebf0; --sub:#a4acba; --line:#2a2e37; --blue:#4d8bff; --soft:#1c2f55; --on:#a9c7ff; --field:#262b34; } }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100vh; overflow: hidden; background: var(--bg); color: var(--ink); font: 14.5px/1.4 "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif; user-select: none; }
+  nav { height: 42px; padding: 0 150px 0 8px; padding-right: calc(100vw - env(titlebar-area-width, calc(100vw - 150px)) + 40px); display: flex; align-items: center; gap: 4px; background: var(--card); border-bottom: 1px solid var(--line); -webkit-app-region: drag; }
+  nav button { -webkit-app-region: no-drag; height: 32px; min-width: 44px; flex: 0 1 auto; display: flex; align-items: center; gap: 8px; padding: 0 13px; border: 0; border-radius: 9px; background: transparent; color: var(--sub); font: inherit; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  nav button:hover { background: var(--field); }
+  nav button.on { background: var(--soft); color: var(--on); }
+  nav .nm { overflow: hidden; text-overflow: ellipsis; }
+  nav i { flex: none; width: 9px; height: 9px; border-radius: 50%; }
+  nav i.wa { background: #22b455; } nav i.fb { background: #2f7bff; } nav i.tg { background: #22a7e0; }
+  nav em { flex: none; min-width: 19px; padding: 0 6px; border-radius: 10px; background: #d92d20; color: #fff; font: 700 12px/19px "Segoe UI", sans-serif; text-align: center; }
+  nav #plus { flex: none; min-width: 34px; padding: 0; justify-content: center; font-size: 21px; font-weight: 400; }
+  nav input { -webkit-app-region: no-drag; width: 130px; height: 30px; padding: 0 9px; border: 2px solid var(--blue); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; outline: 0; }
+  #tools { height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--card); border-bottom: 1px solid var(--line); white-space: nowrap; }
+  #tools button, #tools select, #bad button { height: 36px; border: 0; border-radius: 18px; padding: 0 15px; font: inherit; font-weight: 600; color: inherit; background: var(--field); cursor: pointer; }
+  #tools select { max-width: 210px; padding-right: 8px; background: var(--soft); color: var(--on); }
+  #tools select:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, select:focus-visible, input[type=checkbox]:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+  #tip { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--sub); }
+  #tip b { color: var(--ink); }
+  label { display: flex; align-items: center; gap: 8px; }
+  input[type=checkbox] { width: 19px; height: 19px; accent-color: var(--blue); }
+  #bad { padding: 15vh 24px 0; text-align: center; font-size: 17px; line-height: 1.7; }
+  #bad p { margin: 0 auto 18px; max-width: 620px; }
+  #bad #retry { background: var(--blue); color: #fff; }
+  @media (max-width: 900px) { label.w span { display: none; } }
+</style>
+</head>
+<body>
+<nav id="nav" role="tablist"><button id="plus" title="加一个账号" aria-label="加一个账号">+</button></nav>
+<div id="tools" hidden>
+  <button id="inbox">收件箱</button>
+  <button id="reload">刷新</button>
+  <span id="tip"></span>
+  <label class="w"><span>译成</span><select id="lang" aria-label="译成什么语言" disabled></select></label>
+  <label class="w"><span>报价</span><select id="cur" aria-label="报价货币" disabled></select></label>
+  <label><input type="checkbox" id="auto" checked>自动翻译</label>
+  <button id="diag" title="翻译不出来时点这个，把界面信息复制下来发给开发者">不对劲？</button>
+</div>
+<div id="bad" hidden><p></p><button id="retry">重试</button> <button id="settings">打开设置</button></div>
+<script src="../gen/languages.js"></script>
+<script src="tabs-page.js"></script>
+</body>
+</html>

@@ -1,16 +1,17 @@
-  // ========== Messenger（Facebook 公司主页收件箱）==========
+  // ========== Messenger（Facebook 公司主页收件箱）和飞机（Telegram 网页版 K）==========
   // 网页的类名经常变，所以按「长什么样、在哪里」来认：输入框在下面，消息是它上面带底色的圆角气泡，靠右的是自己发的。
   // 前面接了 shell.js 里的弹窗和报价换算（见 scripts/prepare.js），S / save / refreshCinfo 在那里用到
-  var ipc = env.ipc;
+  var ipc = env.ipc, TG = env.site === "tg"; // 飞机的网页是公开源码，类名固定，直接按名字找
+  var tgAt = function (q) { return document.querySelector(".chat.active " + q); };
   var L = Object.assign({}, WAT_DEFAULTS);
   var FB = { fbLangs: {}, fbCur: {}, fbSent: {} };
-  var ready = false, busy = false, lastTranslated = "", passUntil = 0, auto = { key: "", lang: "" };
+  var ready = false, busy = false, strayed = false, lastTranslated = "", passUntil = 0, auto = { key: "", lang: "" };
   var HAN = /[\u4e00-\u9fff]/;
   var langName = function (c) { return watLangLabel(c) || c; };
   var norm = function (t) { return String(t || "").replace(/[\s\u200b\ufeff]+/g, " ").trim().toLowerCase(); };
   var sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
   var ask = function (m) { return new Promise(function (ok) { rt.sendMessage(m, ok); }); };
-  var isInbox = function () { return /(^|\.)facebook\.com$/.test(location.hostname) && /\/(inbox|messages)(\/|$)/.test(location.pathname); };
+  var isInbox = function () { return TG ? !!document.querySelector(".chatlist-chat") : /(^|\.)facebook\.com$/.test(location.hostname) && /\/(inbox|messages)(\/|$)/.test(location.pathname); };
   var ours = function (e) { return !!(e.closest && e.closest(".wat-fb, .wsh-mask, .wat-toast")); };
 
   var toastTimer = 0;
@@ -53,6 +54,7 @@
   var seen = function (e) { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? r : null; };
   var labelOf = function (e) { return [e.getAttribute("aria-label"), e.getAttribute("placeholder"), e.getAttribute("aria-placeholder"), e.getAttribute("data-placeholder"), e.getAttribute("title")].filter(Boolean).join(" "); };
   function composer() {
+    if (TG) { var e0 = tgAt('.input-message-input[contenteditable="true"]:not(.input-field-input-fake)'); return e0 && seen(e0) ? e0 : null; }
     if (!isInbox()) return null;
     var best = null, top = 0;
     document.querySelectorAll('[contenteditable="true"], textarea').forEach(function (e) {
@@ -82,7 +84,28 @@
     var m = (s.backgroundColor.match(/[\d.]+/g) || []).map(Number);
     return m.length === 3 || m[3] > 0.04;
   };
+  function tgBubbles() {
+    return [].map.call(document.querySelectorAll(".chat.active .bubble[data-mid]:not(.service)"), function (b) {
+      var m = b.querySelector(".message"), r = m && seen(m);
+      return r && { el: m, r: r, mine: b.classList.contains("is-out") };
+    }).filter(Boolean);
+  }
+  // 飞机的一条消息里，文字在最前面，后面跟着时间、回应、文件、网页预览
+  function tgText(m) {
+    var t = m.querySelector(".translatable-message");
+    if (t) return t.innerText.trim();
+    var s = "";
+    for (var n = m.firstChild; n; n = n.nextSibling) {
+      if (n.nodeType === 3) s += n.nodeValue;
+      else if (n.nodeType === 1) {
+        if (n.matches(".time, .wat-fb, div, reactions-element, .clearfix")) break;
+        s += n.tagName === "BR" ? "\n" : n.tagName === "IMG" ? n.alt || "" : n.innerText;
+      }
+    }
+    return s.trim();
+  }
   function bubbles(c) {
+    if (TG) return tgBubbles();
     var lay = layout(c), out = [], done = new Set(), W = lay.right - lay.left;
     var walk = document.createTreeWalker(lay.col, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) {
@@ -116,6 +139,7 @@
   function rawText(b) { // 不含我们加的字
     var s = slotOf(b);
     if (s && s.dataset.sig === b.textContent.length - s.textContent.length + ":" + s.dataset.head) return s._src;
+    if (TG) return tgText(b);
     var t = textEl(b);
     if (s) s.hidden = true;
     var x = (t.innerText || t.textContent).trim();
@@ -125,10 +149,12 @@
 
   // ---------- 当前客户 ----------
   function chatId() {
+    if (TG) { var p = tgAt(".chat-info .peer-title[data-peer-id]"); return p ? "tg:" + p.dataset.peerId + (p.dataset.threadId ? "_" + p.dataset.threadId : "") : ""; }
     var q = new URLSearchParams(location.search), id = q.get("selected_item_id") || (/\/messages\/(?:e2ee\/)?t\/([^/]+)/.exec(location.pathname) || [])[1] || "";
     return id ? "fb:" + id : "";
   }
   function chatName(c) {
+    if (TG) { var p = tgAt(".chat-info .peer-title"); return p ? p.textContent.trim().slice(0, 60) : ""; }
     var lay = layout(c), top = lay.col.getBoundingClientRect().top, w = document.createTreeWalker(lay.col, NodeFilter.SHOW_TEXT);
     while (w.nextNode()) {
       var p = w.currentNode.parentElement, t = w.currentNode.nodeValue.trim();
@@ -143,7 +169,7 @@
     var c = composer();
     if (!c) return null;
     var name = chatName(c), id = chatId();
-    return { c: c, name: name, key: id || (name ? "fb-n:" + name : "") };
+    return { c: c, name: name, key: id || (name && !TG ? "fb-n:" + name : "") };
   }
   function refreshCinfo() { var x = now(); return Promise.resolve({ key: x ? x.key : "", pn: "", title: x ? x.name : "" }); }
 
@@ -215,7 +241,8 @@
       s = el("div", "wat-fb" + (b.mine ? " mine" : ""));
       s._b = b.el;
       s._src = text;
-      textEl(b.el).appendChild(s);
+      if (TG) b.el.insertBefore(s, [].find.call(b.el.children, function (n) { return n.matches(".time, reactions-element, .clearfix"); }) || null);
+      else textEl(b.el).appendChild(s);
       if (known) return show(s, known);
       var job = { slot: s, text: text, context: { lines: lines.slice(-7, -1), quote: "", me: b.mine } };
       if (!L.autoTranslate) { s.appendChild(btn("wat-fb-btn", "翻译", function () { s.textContent = "翻译中…"; jobs.push(job); pump(); })); return sign(s); }
@@ -269,6 +296,7 @@
     return false;
   }
   function sendButton(c) {
+    if (TG) { var q0 = tgAt(".btn-send.send"); return q0 && seen(q0) && q0.getAttribute("aria-disabled") !== "true" ? q0 : null; }
     var lay = layout(c), r = c.getBoundingClientRect();
     return [].filter.call(document.querySelectorAll('button, [role="button"]'), function (b) {
       var q = !ours(b) && seen(b);
@@ -299,9 +327,10 @@
     var text = getText(x.c);
     if (!text) return;
     busy = true;
+    strayed = false;
     toast("翻译中…");
     // 等翻译的时候要是切到了别的客户，绝不能写进去
-    var same = function () { var y = now(); return !!y && y.key === x.key && (x.key || y.c === x.c) && (chatId() || y.name === x.name) && y.c === x.c && x.c.isConnected; };
+    var same = function () { var y = now(); return !strayed && !!y && y.key === x.key && (x.key || y.c === x.c) && (chatId() || y.name === x.name) && y.c === x.c && x.c.isConnected; };
     try {
       var to = await target(x);
       if (!to) throw new Error("还不知道客户用什么语言，先在上面选「译成」");
@@ -332,6 +361,12 @@
       else toast("已翻译成" + langName(to) + "，还没发出去，请点一下发送", true);
     } catch (e) { toast(e.message + "（没有发送）", true); } finally { busy = false; setTimeout(scan, 400); }
   }
+  // 翻译的时候用户点了别处（比如左边另一个客户）：网页可能还没换过去，这条就不发了
+  window.addEventListener("mousedown", function (e) {
+    if (!busy || !e.isTrusted || !e.target.closest || e.target.closest(".wsh-mask, .wat-toast")) return;
+    var c = composer();
+    if (TG ? !e.target.closest(".chat.active") : !c || !layout(c).col.contains(e.target)) strayed = true;
+  }, true);
   // 按回车或点发送：输入框里是还没翻译的字，就先拦下来翻译
   function mustTranslate(x) {
     var t = getText(x.c);

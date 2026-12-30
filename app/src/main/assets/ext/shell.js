@@ -1943,7 +1943,7 @@
   }
 
   // ---------- 电脑版：右边的工具栏和侧面板 ----------
-  var RAIL = [["cust", "客户", "people"], ["work", "工作台", "work"], ["cat", "款式", "pics"], ["quick", "快捷回复", "bolt"], ["fx", "汇率", "fx"], ["doc", "单证", "doc"], ["fb", "Messenger", "bubble"], null,
+  var RAIL = [["cust", "客户", "people"], ["work", "工作台", "work"], ["cat", "款式", "pics"], ["quick", "快捷回复", "bolt"], ["fx", "汇率", "fx"], ["doc", "单证", "doc"], null,
     ["calls", "通话", "phone"], ["tr", "翻译", "globe"], ["set", "设置", "gear"]];
   var RAIL_W = 68, PANEL_W = 400, railEl = null;
   function railClick(k) {
@@ -1954,7 +1954,6 @@
     else if (k === "fx") sheetFx();
     else if (k === "doc") openDocs();
     else if (k === "cat") sheetCatalog();
-    else if (k === "fb") N.openFb();
     else if (k === "calls") N.openCalls();
     else if (k === "set") N.openSettings();
   }
@@ -1964,7 +1963,6 @@
     railEl.appendChild(el("span", "wsh-logo"));
     RAIL.forEach(function (t) {
       if (!t) return railEl.appendChild(el("span", "wsh-rail-gap"));
-      if (t[0] === "fb" && !N.openFb) return;
       var b = btn("wsh-rail-b", "", function () { railClick(t[0]); });
       b.dataset.p = t[0];
       b.append(icon(t[2], 22), el("span", "", t[1]), el("i", "wsh-badge"));
@@ -2082,7 +2080,7 @@
     custTop = el("div", "wsh-cu");
     custSum = el("div", "wsh-cu wsh-cu-sum");
     var acts = el("div", "wsh-cu wsh-cu-acts");
-    [["tag", "写跟进，设提醒", openStage]].concat(N.openFb ? [["bubble", "打开 Messenger", function () { N.openFb(); }]] : []).forEach(function (x) {
+    [["tag", "写跟进，设提醒", openStage]].forEach(function (x) {
       var b = btn("wsh-cu-act", "", x[2]);
       b.append(icon(x[0], 19), el("span", "", x[1]));
       acts.appendChild(b);
