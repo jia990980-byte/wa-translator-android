@@ -1452,7 +1452,7 @@
         if (m.final) {
           cv.lines.push({ kind: m.kind, src: c.src, trans: m.text });
           addCallLine({ kind: m.kind, src: c.src, trans: m.text });
-          if (cv.lines.length > 30) cv.lines.shift();
+          if (cv.lines.length > 60) cv.lines.shift();
           cv.cur[m.kind] = { src: "", trans: "" };
         }
       }
@@ -1603,23 +1603,45 @@
     const stageText = (stg.mine || stg.cust) ? "我这一路：" + (stg.mine || "—") + "｜客户那一路：" + (stg.cust || "—") : "";
     dg.textContent = [stageText, cv.diag || ""].filter(Boolean).join("\n");
 
-    const list = box.querySelector(".wat-cv-list");
-    const rows = cv.lines.slice(-8).map((l) => ({ ...l, done: true }));
+    // 窗口够宽：左边客户、右边我，两栏分开；手机上窄，就还是一列，客户靠左、我靠右
+    const list = box.querySelector(".wat-cv-list"), two = window.innerWidth >= 760;
+    box.classList.toggle("wat-cv-two", two);
+    const rows = (two ? cv.lines : cv.lines.slice(-8)).map((l) => ({ ...l, done: true }));
     for (const k of ["cust", "mine"]) {
       const c = cv.cur[k];
       if (c.src || c.trans) rows.push({ kind: k, src: c.src, trans: c.trans, done: false });
     }
-    list.replaceChildren(...rows.map((l) => {
+    // 你要看的是中文，所以中文用大字：客户那边是译文，我这边是原话
+    const line = (l) => {
       const row = el("div", "wat-cv-line wat-cv-" + l.kind + (l.done ? "" : " wat-cv-pending"));
-      const who = el("b", null, l.kind === "cust" ? "客户：" : "我：");
-      const src = el("div", "wat-cv-src");
-      src.append(who, document.createTextNode(l.src || "…"));
-      row.append(src);
-      if (l.trans) row.append(el("div", "wat-cv-trans", (l.kind === "cust" ? "中文：" : langName + "：") + l.trans));
+      const zh = el("div", "wat-cv-zh", l.kind === "cust" ? l.trans || "…" : l.src || "…");
+      const other = el("div", "wat-cv-other", l.kind === "cust" ? l.src : l.trans);
+      zh.dir = other.dir = "auto";
+      if (l.kind === "cust") row.append(other, zh); else row.append(zh, other);
       return row;
-    }));
-    list.hidden = rows.length === 0;
-    list.scrollTop = list.scrollHeight;
+    };
+    if (!two) {
+      list.replaceChildren(...rows.map(line));
+      list.hidden = rows.length === 0;
+      list.scrollTop = list.scrollHeight;
+      return;
+    }
+    list.hidden = false;
+    for (const k of ["cust", "mine"]) {
+      let col = list.querySelector(".wat-cv-col-" + k);
+      if (!col) {
+        if (k === "cust") list.replaceChildren();
+        col = el("div", "wat-cv-col wat-cv-col-" + k);
+        col.append(el("div", "wat-cv-who"), el("div", "wat-cv-rows"));
+        list.append(col);
+      }
+      const who = col.firstChild, body = col.lastChild, on = cv.live[k] && !callPaused;
+      who.replaceChildren(el("i", on ? "on" : ""), el("b", null, k === "cust" ? "客户" : "我"), el("span", null, k === "cust" ? langName + " → 中文" : "中文 → " + langName));
+      const mine = rows.filter((l) => l.kind === k);
+      const stick = body.scrollHeight - body.scrollTop - body.clientHeight < 40; // 往上翻看前面的时候，不要自己跳回来
+      body.replaceChildren(...(mine.length ? mine.map(line) : [el("div", "wat-cv-empty", k === "cust" ? "客户说的话会显示在这里" : "你说的话会显示在这里")]));
+      if (stick) body.scrollTop = body.scrollHeight;
+    }
   }
 
   // 语言代码不在列表里（例如 "en-US"）时，找最接近的选项
