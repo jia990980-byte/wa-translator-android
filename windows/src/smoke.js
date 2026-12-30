@@ -3,17 +3,16 @@ const fs = require('fs');
 const path = require('path');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-module.exports = async ({ dir, app, store, T, bgWin, openSettings, openCalls, openDocs, windows, askBg, waErrors, rates, watch }) => {
-  const wa = T.wa(), waWin = T.win();
+module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls, openDocs, windows, askBg, waErrors, rates, watch }) => {
   const out = { ok: false, errors: waErrors, console: [] };
   const write = () => fs.writeFileSync(path.join(dir, 'status.json'), JSON.stringify(out, null, 1));
   fs.mkdirSync(dir, { recursive: true });
-  for (const w of [wa, bgWin.webContents, waWin.webContents]) w.on('console-message', (e) => { if (/error|warning/.test(String(e.level)) && /wat|翻译|Uncaught|preload/i.test(e.message)) out.console.push(e.message.slice(0, 300)); });
-  wa.on('preload-error', (_, p, err) => out.errors.push('preload-error ' + p + ' ' + err.message));
+  for (const w of [waWin, bgWin]) w.webContents.on('console-message', (e) => { if (/error|warning/.test(String(e.level)) && /wat|翻译|Uncaught|preload/i.test(e.message)) out.console.push(e.message.slice(0, 300)); });
+  waWin.webContents.on('preload-error', (_, p, err) => out.errors.push('preload-error ' + p + ' ' + err.message));
   bgWin.webContents.on('preload-error', (_, p, err) => out.errors.push('preload-error ' + p + ' ' + err.message));
   try {
     await sleep(45000);
-    out.wa = await wa.executeJavaScript(`({
+    out.wa = await waWin.webContents.executeJavaScript(`({
       url: location.href, title: document.title, contentScript: document.documentElement.dataset.watContent || '',
       pageHook: !!window.__watPageHook, notifyHook: !!window.__watNotify, sharedArrayBuffer: typeof SharedArrayBuffer, rail: !!document.querySelector('.wsh-rail'),
       crossOriginIsolated: self.crossOriginIsolated, loginQr: !!document.querySelector('canvas'),
@@ -43,31 +42,8 @@ module.exports = async ({ dir, app, store, T, bgWin, openSettings, openCalls, op
       summary: { need: '20 寸行李箱', qty: '50 箱', price: '一箱（6 个）300 美元', todo: '确认交期' } }] });
     // 主窗口实拍（未登录，只有登录二维码）
     waWin.showInactive();
-    const snap = async (wc, name, must) => {
-      let err;
-      for (let i = 0; i < 4; i++) { await sleep(1500); try { fs.writeFileSync(path.join(dir, name + '.png'), (await wc.capturePage()).toPNG()); return true; } catch (e) { err = e; } }
-      if (must) throw err;
-      return String(err);
-    };
-    await snap(wa, 'wa', true);
-    await snap(waWin.webContents, 'tabs', true);
-    out.tabs = await waWin.webContents.executeJavaScript("[...document.querySelectorAll('nav [data-id]')].map((b) => b.innerText).join('|')");
-    if (out.tabs.split('|').length !== 2) out.errors.push('标签不对 ' + out.tabs);
-    // 第二个 WhatsApp：云端没有登录，只看打不打得开、我们的代码进没进去
-    out.more = {};
-    for (const id of ['wa2']) {
-      T.go(id);
-      const wc = T.view(id).webContents, fails = [];
-      wc.on('did-fail-load', (_, code, desc, url, isMain) => { if (isMain) fails.push(desc + ' ' + code + ' ' + url); });
-      wc.on('did-navigate', (_, url, code) => fails.push(code + ' ' + url.slice(0, 80)));
-      await sleep(30000);
-      if (/^chrome-error/.test(wc.getURL()) || fails.some((x) => /ERR_/.test(x))) { T.reload(); await sleep(15000); }
-      const r = out.more[id] = await wc.executeJavaScript("({ url: location.host + location.pathname, on: document.documentElement.dataset.watContent || '', notify: !!window.__watNotify, leak: typeof window.__watPrice + typeof window.WatNative })").catch((e) => ({ err: String(e) }));
-      r.shot = await snap(wc, id);
-      r.nav = fails;
-      if (r.on !== '1' || r.leak !== 'undefinedundefined') out.errors.push(id + ' 的翻译代码没有进到网页里');
-    }
-    T.go('wa1');
+    await sleep(1500);
+    fs.writeFileSync(path.join(dir, 'wa.png'), (await waWin.webContents.capturePage()).toPNG());
     openSettings();
     openCalls();
     const docsWin = openDocs();
