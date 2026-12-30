@@ -39,10 +39,10 @@
       if (k in FB) FB[k] = v || {};
       if (k in S) S[k] = v;
       if (k in L) L[k] = v;
-      if (/^(incomingLang|autoTranslate|translateOwn|aliKey|mtModel)$/.test(k)) again = true;
+      if (/^(incomingLang|autoTranslate|translateOwn|aliKey|aliWorkspace|mtModel)$/.test(k)) again = true;
     }
     look();
-    if (again) document.querySelectorAll(".wat-fb").forEach(function (x) { x.remove(); });
+    if (again) document.querySelectorAll(".wat-fb").forEach(function (x) { if (x._b) x.remove(); });
     scan();
   });
   function look() {

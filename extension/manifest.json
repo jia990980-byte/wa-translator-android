@@ -1,16 +1,89 @@
 {
   "manifest_version": 3,
-  "name": "WhatsApp 翻译助手",
-  "version": "3.0.0",
-  "description": "在网页版 WhatsApp 上自动翻译消息、语音转文字、通话同传（阿里云）。",
-  "permissions": ["storage", "unlimitedStorage", "declarativeNetRequestWithHostAccess", "offscreen"],
-  "host_permissions": ["https://web.whatsapp.com/*", "https://*.aliyuncs.com/*", "wss://*.aliyuncs.com/*"],
-  "background": { "service_worker": "background.js" },
-  "content_scripts": [
-    { "matches": ["https://web.whatsapp.com/*"], "js": ["page-hook.js"], "run_at": "document_start", "world": "MAIN" },
-    { "matches": ["https://web.whatsapp.com/*"], "js": ["languages.js", "content.js"], "css": ["content.css"], "run_at": "document_idle" }
+  "name": "WhatsApp 和 Messenger 翻译助手",
+  "version": "3.1.0",
+  "description": "在网页版 WhatsApp 和 Facebook 公司主页收件箱里自动翻译消息、换算报价；WhatsApp 还有语音转文字、通话同传（阿里云）。",
+  "permissions": [
+    "storage",
+    "unlimitedStorage",
+    "declarativeNetRequestWithHostAccess",
+    "offscreen"
   ],
-  "web_accessible_resources": [{ "resources": ["capture-worklet.js"], "matches": ["https://web.whatsapp.com/*"] }],
-  "action": { "default_popup": "popup.html", "default_title": "WhatsApp 翻译助手", "default_icon": { "16": "icon16.png", "32": "icon32.png" } },
-  "icons": { "16": "icon16.png", "32": "icon32.png", "48": "icon48.png", "128": "icon128.png" }
+  "host_permissions": [
+    "https://web.whatsapp.com/*",
+    "https://*.aliyuncs.com/*",
+    "wss://*.aliyuncs.com/*",
+    "https://business.facebook.com/*",
+    "https://open.er-api.com/*",
+    "https://www.boc.cn/*",
+    "https://cdn.jsdelivr.net/*",
+    "https://*.currency-api.pages.dev/*"
+  ],
+  "background": {
+    "service_worker": "sw.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ],
+      "js": [
+        "page-hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ],
+      "js": [
+        "languages.js",
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://business.facebook.com/*"
+      ],
+      "js": [
+        "languages.js",
+        "fb-core.js",
+        "fb-ext.js"
+      ],
+      "css": [
+        "fb.css",
+        "fb-bar.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "capture-worklet.js"
+      ],
+      "matches": [
+        "https://web.whatsapp.com/*"
+      ]
+    }
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "WhatsApp 和 Messenger 翻译助手",
+    "default_icon": {
+      "16": "icon16.png",
+      "32": "icon32.png"
+    }
+  },
+  "icons": {
+    "16": "icon16.png",
+    "32": "icon32.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  }
 }

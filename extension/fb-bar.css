@@ -1,0 +1,13 @@
+.wat-bar.wat-bar { position: fixed; z-index: 2147483000; top: 8px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; margin: 0; max-width: calc(100vw - 24px); height: 44px; padding: 0 8px 0 16px; border-radius: 22px; background: #fff; color: #14161a; box-shadow: 0 4px 20px rgba(15, 30, 60, 0.22); font: 14px/1.4 "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; white-space: nowrap; user-select: none; }
+.wat-bar.wat-bar[hidden] { display: none; }
+.wat-bar .wat-bar-name { color: #1b66f5; }
+.wat-bar .wat-bar-tip { max-width: 190px; overflow: hidden; text-overflow: ellipsis; color: #566072; }
+.wat-bar .wat-bar-tip.bad { max-width: none; color: #b3261e; font-weight: 700; }
+.wat-bar select, .wat-bar button { height: 32px; margin: 0; border: 0; border-radius: 16px; padding: 0 12px; background: #e8f0fe; color: #1450c4; font: inherit; font-weight: 600; cursor: pointer; }
+.wat-bar select { max-width: 190px; padding-right: 4px; }
+.wat-bar select:disabled { opacity: 0.5; }
+.wat-bar button { background: #f1f3f7; color: #14161a; }
+.wat-bar label { display: flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; cursor: pointer; }
+.wat-bar input { width: 17px; height: 17px; margin: 0; accent-color: #1b66f5; }
+.wat-bar :focus-visible { outline: 2px solid #1b66f5; outline-offset: 1px; }
+.wat-bar.folded > :not(.wat-bar-name):not(.wat-bar-fold) { display: none; }
