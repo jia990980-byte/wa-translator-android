@@ -266,3 +266,14 @@ html.wsh-desk .wsh-netbar button { flex: none; height: 36px; margin: 0; padding:
 html.wsh-desk .wsh-netbar button.wsh-net-x { background: rgba(255, 255, 255, 0.18); color: #fff; }
 html.wsh-desk .wsh-netbar button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 body.dark .wsh-net { color: #a3adbd; }
+
+/* 边栏按钮多了以后，矮屏幕（笔记本）收紧一点，最下面的“设置”和网络状态才不会被挤出去 */
+@media (max-height: 780px) {
+  .wsh-rail { gap: 0; }
+  .wsh-rail .wsh-logo { width: 30px; height: 30px; margin-bottom: 4px; }
+  .wsh-rail button.wsh-rail-b { min-height: 0; height: 47px; padding-top: 3px; padding-bottom: 3px; gap: 1px; }
+}
+@media (max-height: 620px) {
+  .wsh-rail button.wsh-rail-b { height: 40px; }
+  .wsh-rail .wsh-logo { display: none; }
+}
