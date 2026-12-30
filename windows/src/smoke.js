@@ -52,7 +52,13 @@ module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls
     await sleep(15000);
     // 云端没有登录，只看 Facebook 打不打得开、我们的代码进没进去
     out.fb = await fb.view().webContents.executeJavaScript("({ url: location.host + location.pathname, on: document.documentElement.dataset.watFb || '', leak: typeof window.__watPrice + typeof window.WatNative })").catch((e) => ({ err: String(e) }));
-    fs.writeFileSync(path.join(dir, 'fbpage.png'), (await fb.view().webContents.capturePage()).toPNG());
+    // 窗口没显示时拍不了照，先显示再拍；拍不出来只记下来，前面的检查才算数
+    fbWin.showInactive();
+    for (let i = 0; i < 4; i++) {
+      await sleep(1500);
+      try { fs.writeFileSync(path.join(dir, 'fbpage.png'), (await fb.view().webContents.capturePage()).toPNG()); out.fb.shot = true; break; } catch (e) { out.fb.shot = String(e); }
+    }
+    if (out.fb.on !== '1') out.errors.push('Messenger 的翻译代码没有进到网页里');
     const { setWin, callsWin } = windows();
     for (const [name, w] of [['settings', setWin], ['calls', callsWin], ['docs', docsWin], ['fb', fbWin]]) {
       w.showInactive();
