@@ -293,8 +293,8 @@ body.dark .wsh-tip-bad { color: #ff9d92; }
 body.dark .wsh-tip-wait { color: #a3adbd; }
 html.wsh-desk body.dark button.wsh-tip-rule { color: #8fb6ff; }
 html.wsh-desk body.dark .wsh-cust button.wsh-tip-rule.no, html.wsh-desk body.dark .wsh-sheet button.wsh-tip-rule.no { background: #3a2f17; color: #ffdf9e; }
-.wsh-cu-tabs { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: #e6ecf5; }
-html.wsh-desk .wsh-cust .wsh-cu-tabs button { height: 46px; padding: 0; border-radius: 11px; background: transparent; color: #3a4660; font-size: 18px; font-weight: 700; text-align: center; }
+.wsh-cu-tabs { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; border-radius: 12px; background: #e6ecf5; }
+html.wsh-desk .wsh-cust .wsh-cu-tabs button { height: 34px; padding: 0; border-radius: 9px; background: transparent; color: #3a4660; font-size: 15.5px; font-weight: 700; text-align: center; }
 html.wsh-desk .wsh-cust .wsh-cu-tabs button.on { background: var(--wsh-accent); color: #fff; }
 .wsh-cu:has(> .wsh-cu-h > .wsh-cu-tabs) { padding-top: 10px; }
 .wsh-cu-h:has(> .wsh-cu-tabs) { margin: 0 -6px 8px; }
