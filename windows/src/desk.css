@@ -306,3 +306,17 @@ html.wsh-desk body.dark .wsh-cust button.wsh-cu-more { color: #8fb6ff; }
 html.wsh-desk .wsh-sheet button.wsh-cat-all { flex: none; height: 42px; margin: 0; padding: 0 16px; border: 0; border-radius: 12px; background: #dbe7ff; color: #1450c4; font: 700 15.5px var(--wsh-font); cursor: pointer; }
 html.wsh-desk .wsh-sheet button.wsh-cat-all[hidden] { display: none; }
 html.wsh-desk body.dark .wsh-sheet button.wsh-cat-all { background: #26406f; color: #cfe0ff; }
+/* 款式看大图 */
+.wsh-mask.wsh-view .wsh-sheet { width: min(1100px, calc(100vw - 48px)); }
+.wsh-view .wsh-sh-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wsh-view .wsh-sh-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 0 16px 14px; overflow: hidden; }
+.wsh-view-box { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; border-radius: 14px; background: var(--wsh-card); overflow: hidden; font-size: 17px; }
+.wsh-view-box img { max-width: 100%; max-height: 100%; object-fit: contain; cursor: zoom-in; }
+.wsh-view-box.big { display: block; overflow: auto; }
+.wsh-view-box.big img { display: block; width: 220%; max-width: none; max-height: none; cursor: zoom-out; }
+.wsh-view-foot { flex: none; display: flex; gap: 12px; padding-top: 12px; }
+html.wsh-desk .wsh-view-foot button { height: 50px; margin: 0; }
+html.wsh-desk .wsh-view-foot button.wsh-primary { flex: 1; width: auto; }
+html.wsh-desk .wsh-view-foot button.wsh-primary.on { background: #dbe7ff; color: #1450c4; }
+html.wsh-desk .wsh-view-foot button.wsh-view-go { flex: none; width: 92px; border: 0; border-radius: 25px; background: var(--wsh-card); color: #1450c4; font: 700 30px/44px var(--wsh-font); cursor: pointer; }
+html.wsh-desk .wsh-view-foot button.wsh-view-go:disabled { opacity: 0.35; cursor: default; }

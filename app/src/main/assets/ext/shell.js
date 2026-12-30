@@ -785,16 +785,19 @@
     function more() {
       tail.remove();
       shown.slice(drawn, drawn + 60).forEach(function (x) {
-        var c = btn("wsh-cat-c", "", function () {
-          var i = picked.indexOf(x.id);
-          if (i >= 0) picked.splice(i, 1);
-          else if (picked.length >= 30) return toast("一次最多选 30 张", true);
-          else picked.push(x.id);
-          marks();
+        var c = btn("wsh-cat-c", "", function (e) {
+          if (e.detail < 2) c._was = picked.indexOf(x.id) >= 0;
+          toggle(x.id);
         });
         c._id = x.id;
         c.title = x.id;
         c.append(el("span", "wsh-cat-pic"), el("b", "", x.name), el("i"));
+        // 双击看大图：第一下已经算成选（或取消）了，还原回去
+        c.addEventListener("dblclick", function (e) {
+          e.preventDefault();
+          if (picked.indexOf(x.id) >= 0 !== c._was) toggle(x.id);
+          view(x);
+        });
         if (x.sub) c.insertBefore(el("small", "", x.sub), c.lastChild);
         grid.appendChild(c);
         eye.observe(c);
@@ -804,6 +807,70 @@
       else if (other && !cat && !find.value) grid.appendChild(el("div", "wsh-cat-tail", "共 " + all.length + " 张图。另外 " + other + " 个文件不是图片或格式不支持（比如视频、HEIC），没有显示。"));
       marks();
     }
+    function toggle(id) {
+      var i = picked.indexOf(id);
+      if (i >= 0) picked.splice(i, 1);
+      else if (picked.length >= 30) return toast("一次最多选 30 张", true);
+      else picked.push(id);
+      marks();
+    }
+    // 看大图：左右翻，点图片再放大，看好了直接选上
+    function view(x) {
+      var at = shown.indexOf(x), turn = 0, v = openSheet({ title: " ", left: "返回", full: true, wide: true, onClose: function () { window.removeEventListener("keydown", key, true); } });
+      v.mask.classList.add("wsh-view");
+      var box = el("div", "wsh-view-box"), title = v.mask.querySelector(".wsh-sh-title");
+      var prev = btn("wsh-view-go", "‹", function () { step(-1); }), next = btn("wsh-view-go", "›", function () { step(1); }), pickB = btn("wsh-primary", "", function () { toggle(shown[at].id); bar(); });
+      [prev, next].forEach(function (b) { b.dataset.fast = "1"; }); // 连着点也算数
+      prev.setAttribute("aria-label", "上一张");
+      next.setAttribute("aria-label", "下一张");
+      var foot2 = el("div", "wsh-view-foot");
+      foot2.append(prev, pickB, next);
+      v.body.append(box, foot2);
+      function bar() {
+        var on = picked.indexOf(shown[at].id) >= 0;
+        title.textContent = shown[at].name + "（" + (at + 1) + " / " + shown.length + "）";
+        pickB.textContent = on ? "已选上，点一下取消" : "选这张";
+        pickB.classList.toggle("on", on);
+        prev.disabled = !at;
+        next.disabled = at === shown.length - 1;
+      }
+      function step(d) { if (shown[at + d]) { at += d; show(); } }
+      function key(e) {
+        if (sheets[sheets.length - 1] !== v || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        step(e.key === "ArrowLeft" ? -1 : 1);
+      }
+      function show() {
+        var my = ++turn, id = shown[at].id;
+        bar();
+        box.classList.remove("big");
+        box.textContent = "正在打开…";
+        // 翻得快的时候，只读最后停下来的那张
+        setTimeout(function () {
+          if (my !== turn || !v.mask.isConnected) return;
+          N.catalog.read([id]).then(function (r) {
+            if (my !== turn || !v.mask.isConnected) return;
+            var f = r && r.files && r.files[0];
+            if (!f) { box.textContent = "这张图打不开，可能太大或者被移走了"; return; }
+            var im = el("img");
+            im.alt = shown[at].name;
+            im.draggable = false;
+            im.title = "点一下放大，再点一下缩回来";
+            im.addEventListener("click", function (e) {
+              var b = im.getBoundingClientRect(), px = (e.clientX - b.left) / b.width, py = (e.clientY - b.top) / b.height;
+              if (box.classList.toggle("big")) { box.scrollLeft = im.offsetWidth * px - box.clientWidth / 2; box.scrollTop = im.offsetHeight * py - box.clientHeight / 2; }
+            });
+            im.onerror = function () { if (my === turn) box.textContent = "这张图打不开"; };
+            im.src = "data:" + f.mime + ";base64," + f.b64;
+            box.textContent = "";
+            box.appendChild(im);
+          }, function () { if (my === turn) box.textContent = "这张图没读出来，再试一次"; });
+        }, 90);
+      }
+      window.addEventListener("keydown", key, true);
+      show();
+    }
     function marks() {
       Array.prototype.forEach.call(grid.querySelectorAll(".wsh-cat-c"), function (c) {
         var i = picked.indexOf(c._id);
@@ -811,7 +878,7 @@
         c.setAttribute("aria-pressed", String(i >= 0));
         c.lastChild.textContent = i >= 0 ? i + 1 : "";
       });
-      count.textContent = picked.length ? "已选 " + picked.length + " 张" : "点图片选，可以选多张";
+      count.textContent = picked.length ? "已选 " + picked.length + " 张" : "点一下选，双击看大图";
       clear.hidden = !picked.length;
       whole.hidden = !shown.length || !(cat.charAt(0) === "/" || find.value.trim());
       whole.textContent = shown.every(function (x) { return picked.indexOf(x.id) >= 0; }) ? "取消全选" : (cat.charAt(0) === "/" && !find.value.trim() ? "全选这一款（" : "全选搜到的（") + shown.length + " 张）";
