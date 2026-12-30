@@ -1,0 +1,28 @@
+/* Messenger 窗口里我们加的东西：译文、弹窗、提示 */
+.wat-fb { display: block; flex-basis: 100%; margin-top: 3px; font: 600 15.5px/1.5 "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif; color: var(--fb-zh, inherit); white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; direction: ltr; user-select: text; }
+.wat-fb.mine { color: inherit; }
+.wat-fb.none { display: none; }
+.wat-fb-err { font-size: 13px; font-weight: 400; }
+button.wat-fb-btn { height: 28px; padding: 0 12px; border: 0; border-radius: 14px; background: #e8f0fe; color: #1450c4; font: 600 13px "Microsoft YaHei", sans-serif; cursor: pointer; }
+.wat-toast { position: fixed; z-index: 2147483600; left: 50%; bottom: 110px; transform: translateX(-50%); max-width: 80vw; padding: 11px 20px; border-radius: 22px; background: #14161a; color: #fff; font: 15px/1.5 "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; opacity: 0; pointer-events: none; transition: opacity 0.15s; }
+.wat-toast.wat-show { opacity: 1; }
+.wat-toast-error { background: #b3261e; }
+.wsh-mask, .wsh-mask * { box-sizing: border-box; font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif; letter-spacing: 0; }
+.wsh-mask { position: fixed; z-index: 2147483500; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(15, 20, 30, 0.42); }
+.wsh-sheet { width: min(460px, calc(100vw - 32px)); max-height: 86vh; display: flex; flex-direction: column; border-radius: 20px; background: #f2f3f6; color: #14161a; overflow: hidden; }
+.wsh-sh-head { display: grid; grid-template-columns: 90px 1fr 90px; align-items: center; height: 56px; padding: 0 8px; }
+.wsh-sh-title { text-align: center; font-size: 18px; font-weight: 700; }
+.wsh-mask button { margin: 0; border: 0; background: transparent; color: #1b66f5; font-size: 16px; cursor: pointer; }
+.wsh-mask button:focus-visible { outline: 2px solid #1b66f5; outline-offset: 2px; }
+.wsh-sh-btn { height: 40px; }
+.wsh-sh-body { padding: 4px 18px 20px; overflow-y: auto; }
+.wsh-card { padding: 6px 16px; border-radius: 14px; background: #fff; }
+.wsh-conv { display: flex; align-items: center; gap: 10px; padding: 12px 0; font-size: 18px; }
+.wsh-conv + .wsh-conv { border-top: 1px solid #e6e8ed; }
+.wsh-conv b { margin-left: auto; }
+.wsh-note { margin: 10px 4px; font-size: 13.5px; line-height: 1.6; color: #667085; }
+.wsh-mask button.wsh-primary, .wsh-mask button.wsh-ghost { display: block; width: 100%; height: 50px; margin-top: 12px; border-radius: 14px; background: #1b66f5; color: #fff; font-size: 17px; font-weight: 700; }
+.wsh-mask button.wsh-ghost { background: #fff; color: #14161a; }
+.wsh-credit { display: block; margin-top: 12px; text-align: center; font-size: 12.5px; color: #667085; }
+.wat-fb-cmp { padding: 10px 0; font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
+.wat-fb-cmp + .wat-fb-cmp { border-top: 1px solid #e6e8ed; }

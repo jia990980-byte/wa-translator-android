@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls, openDocs, windows, askBg, waErrors, rates, watch }) => {
+module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls, openDocs, fb, windows, askBg, waErrors, rates, watch }) => {
   const out = { ok: false, errors: waErrors, console: [] };
   const write = () => fs.writeFileSync(path.join(dir, 'status.json'), JSON.stringify(out, null, 1));
   fs.mkdirSync(dir, { recursive: true });
@@ -47,9 +47,14 @@ module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls
     openSettings();
     openCalls();
     const docsWin = openDocs();
-    await sleep(6000);
+    const fbWin = fb.open();
+    fb.view().webContents.on('preload-error', (_, p, err) => out.errors.push('preload-error ' + p + ' ' + err.message));
+    await sleep(15000);
+    // 云端没有登录，只看 Facebook 打不打得开、我们的代码进没进去
+    out.fb = await fb.view().webContents.executeJavaScript("({ url: location.host + location.pathname, on: document.documentElement.dataset.watFb || '', leak: typeof window.__watPrice + typeof window.WatNative })").catch((e) => ({ err: String(e) }));
+    fs.writeFileSync(path.join(dir, 'fbpage.png'), (await fb.view().webContents.capturePage()).toPNG());
     const { setWin, callsWin } = windows();
-    for (const [name, w] of [['settings', setWin], ['calls', callsWin], ['docs', docsWin]]) {
+    for (const [name, w] of [['settings', setWin], ['calls', callsWin], ['docs', docsWin], ['fb', fbWin]]) {
       w.showInactive();
       await sleep(1500);
       fs.writeFileSync(path.join(dir, name + '.png'), (await w.webContents.capturePage()).toPNG());

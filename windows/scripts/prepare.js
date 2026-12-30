@@ -18,6 +18,22 @@ for (const [from, to] of [['扩展已更新，请刷新 WhatsApp 页面', '软�
   ['扩展没有响应', '软件没有响应'], ['（扩展设置 → 通话记录）', '（菜单「通话记录」）']]) content = must(content, from, to);
 // 外壳（和手机版同一份）接在翻译代码后面，共用语言和时区表；没有 WatNative 时它自己不启动
 write('content.js', 'module.exports = function (chrome) {\n' + read('languages.js') + '\n;\n' + content + '\n;\n' + read('shell.js') + '\n};\n');
+// Messenger 窗口：借用外壳里的弹窗和报价换算，两边算法永远一样
+const shell = read('shell.js');
+const slice = (from, to) => {
+  const i = shell.indexOf(from), j = shell.indexOf(to, i);
+  if (i < 0 || j < 0) throw new Error('shell.js 里找不到：' + from + ' … ' + to);
+  return shell.slice(i, j);
+};
+write('fb.js', 'module.exports = function (chrome, env) {\n' + read('languages.js') + '\n;(function () {\n"use strict";\n'
+  + 'var store = chrome.storage.local, rt = chrome.runtime, html = document.documentElement, DESK = true;\n'
+  + 'var S = { priceConvert: true, markup: 0, quoteCur: "USD", fbCur: {}, myRates: {}, useLow: true, previewFirst: false };\n'
+  + 'Object.defineProperty(S, "custCur", { enumerable: false, get: function () { return S.fbCur || {}; } });\n'
+  + 'function save(k, v) { S[k] = v; var o = {}; o[k] = v; store.set(o); }\n'
+  + slice('  function $(s, root)', '  // ---------- 设置和数据')
+  + slice('  // ---------- 弹出面板 ----------', '  function rows(items) {')
+  + slice('  // ---------- 汇率和价格换算 ----------', '  function sheetCur(forDefault, after) {')
+  + fs.readFileSync(path.join(__dirname, '..', 'src', 'fb.js'), 'utf8') + '\n})();\n};\n');
 // 页面钩子：原样放进 WhatsApp 网页自己的环境
 write('page-hook.js', 'module.exports = function watPageHookMain() {\n' + read('page-hook.js') + '\n};\n');
 write('content.css', read('content.css'));

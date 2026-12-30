@@ -61,6 +61,7 @@ if (here) {
       openNotifySettings: () => ipcRenderer.send('open-settings'),
       openCalls: () => ipcRenderer.send('open-calls'),
       openDocs: () => ipcRenderer.send('open-docs'),
+      openFb: () => ipcRenderer.send('open-fb'),
       net: {
         get: () => ipcRenderer.invoke('net-get'),
         test: () => ipcRenderer.invoke('net-test'),

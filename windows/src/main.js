@@ -11,6 +11,7 @@ const bank = require('./bankrate');
 const makeDocs = require('./docs');
 const makeCatalog = require('./catalog');
 const makeNetWatch = require('./netwatch');
+const makeFb = require('./fbwin');
 
 const SMOKE = process.env.WAT_SMOKE || ''; // 云端试跑：结果写到这个文件夹
 if (SMOKE) app.setPath('userData', path.join(SMOKE, 'profile'));
@@ -29,9 +30,14 @@ const APP_ONLY = new Set(['aliKey', 'aliWorkspace', 'aliRegion', 'mtModel', 'sma
   'bgNotify', 'proxyOn', 'proxySocks', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass', 'docsUrl', 'catDir', 'netWatch', 'usage', 'dueRemind', 'dueRemindedDay']);
 const HIDE_FROM_WA = ['deepgramKey', 'catDir', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass'];
 
-let store, tray, bgWin, waWin, setWin, callsWin, bgReady, docs;
+let store, tray, bgWin, waWin, setWin, callsWin, bgReady, docs, fb;
 let quitting = false;
-const kinds = new Map(); // webContents id → 'bg' | 'wa' | 'ui'
+const kinds = new Map(); // webContents id → 'bg' | 'wa' | 'fb' | 'ui'
+// Messenger 窗口只看得到翻译和报价要用的设置，看不到 WhatsApp 的客户资料；能改的更少
+const FB_READ = new Set(['aliKey', 'mtModel', 'incomingLang', 'outgoingLang', 'autoTranslate', 'translateOwn', 'enterTranslate', 'previewFirst', 'numberCheck', 'transColor',
+  'priceConvert', 'markup', 'quoteCur', 'myRates', 'useLow', 'fbLangs', 'fbCur', 'fbSent']);
+const FB_WRITE = new Set(['fbLangs', 'fbCur', 'fbSent', 'autoTranslate']);
+const FB_ASK = new Set(['translate', 'detect', 'rates', 'rates-low']);
 const waErrors = [];
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -39,8 +45,9 @@ app.on('second-instance', () => showWa());
 
 // ---------------- 设置存取 ----------------
 function viewFor(kind, data) {
-  if (kind !== 'wa') return data;
-  const out = { ...data };
+  if (kind !== 'wa' && kind !== 'fb') return data;
+  const out = kind === 'fb' ? Object.fromEntries(Object.entries(data).filter(([k]) => FB_READ.has(k))) : { ...data };
+  if (kind === 'wa') { delete out.fbSent; delete out.fbLangs; delete out.fbCur; }
   if (out.aliKey) out.aliKey = '（已在设置里填写）';
   for (const k of HIDE_FROM_WA) delete out[k];
   return out;
@@ -49,7 +56,9 @@ function kindOf(e) { return kinds.get(e.sender.id) || 'wa'; }
 
 ipcMain.handle('store-get', (e) => viewFor(kindOf(e), store.all()));
 ipcMain.handle('store-set', (e, obj) => {
-  if (kindOf(e) === 'wa') obj = Object.fromEntries(Object.entries(obj || {}).filter(([k]) => !APP_ONLY.has(k)));
+  const kind = kindOf(e);
+  if (kind === 'wa') obj = Object.fromEntries(Object.entries(obj || {}).filter(([k]) => !APP_ONLY.has(k)));
+  if (kind === 'fb') obj = Object.fromEntries(Object.entries(obj || {}).filter(([k]) => FB_WRITE.has(k)));
   store.set(obj);
 });
 ipcMain.on('app-version', (e) => { e.returnValue = app.getVersion(); });
@@ -60,10 +69,10 @@ function broadcast(changes) {
     const kind = kinds.get(wc.id);
     if (!kind) continue;
     let ch = changes;
-    if (kind === 'wa') {
+    if (kind === 'wa' || kind === 'fb') {
       ch = {};
       for (const [k, v] of Object.entries(changes)) {
-        if (HIDE_FROM_WA.includes(k)) continue;
+        if (kind === 'fb' ? !FB_READ.has(k) : HIDE_FROM_WA.includes(k) || /^fb(Sent|Langs|Cur)$/.test(k)) continue;
         ch[k] = k === 'aliKey' ? { newValue: v.newValue ? '（已在设置里填写）' : '' } : v;
       }
     }
@@ -83,7 +92,7 @@ async function askBg(msg) {
     bgWin.webContents.send('msg', id, msg);
   });
 }
-ipcMain.handle('msg', (_, msg) => (msg && msg.type === 'rates' ? rates() : msg && msg.type === 'rates-low' ? ratesLow() : askBg(msg)));
+ipcMain.handle('msg', (e, msg) => (kindOf(e) === 'fb' && !FB_ASK.has(msg && msg.type) ? undefined : msg && msg.type === 'rates' ? rates() : msg && msg.type === 'rates-low' ? ratesLow() : askBg(msg)));
 
 // ---------------- 汇率（报价换算用） ----------------
 // 市场价来自 er-api；中国银行有牌价的货币，换成银行的现汇买入价（结汇价）
@@ -261,7 +270,7 @@ function setupBgSession(s) {
   });
 }
 
-// ---------------- 静态 IP（只影响 WhatsApp 这个窗口） ----------------
+// ---------------- 静态 IP（只影响 WhatsApp 和 Messenger 窗口） ----------------
 let proxySig = null;
 // 电脑上的系统代理（VPN 的“系统代理”模式）。没有开就是 null
 async function systemProxy() {
@@ -288,13 +297,15 @@ async function applyProxy() {
   if (sig === proxySig) return false;
   const first = proxySig === null;
   proxySig = sig;
-  const s = session.fromPartition('persist:whatsapp');
+  // Messenger 窗口走同样的路
+  const all = ['persist:whatsapp', makeFb.PART].map((p) => session.fromPartition(p));
   socks.stop();
   if (c.on && c.host && c.port) {
     // 开了代理就不直连：代理连不上时宁可打不开，也不露出本机 IP
-    await s.setProxy({ proxyRules: `http://127.0.0.1:${await socks.start(c)}` });
-  } else await s.setProxy({ mode: 'system' });
-  await s.closeAllConnections();
+    const rule = { proxyRules: `http://127.0.0.1:${await socks.start(c)}` };
+    for (const s of all) await s.setProxy(rule);
+  } else for (const s of all) await s.setProxy({ mode: 'system' });
+  for (const s of all) await s.closeAllConnections();
   return !first;
 }
 // 每分钟看一次通不通、快不快
@@ -465,6 +476,7 @@ function openCalls() {
 ipcMain.on('open-calls', openCalls);
 ipcMain.on('open-settings', openSettings);
 ipcMain.on('open-docs', () => docs.open());
+ipcMain.on('open-fb', () => fb.open());
 // 款式图片：文件夹只能由用户自己在系统窗口里选
 const catalog = makeCatalog({ store: () => store, nativeImage });
 ipcMain.handle('cat-list', (e) => (oneWa(e) ? catalog.list() : null));
@@ -504,6 +516,7 @@ function buildMenu() {
     { label: '设置', click: openSettings, accelerator: 'Ctrl+,' },
     { label: '通话记录', click: openCalls },
     { label: '单证', click: () => docs.open() },
+    { label: 'Messenger', click: () => fb.open() },
     { label: '编辑', submenu: [{ label: '撤销', role: 'undo' }, { label: '重做', role: 'redo' }, { type: 'separator' }, { label: '剪切', role: 'cut' }, { label: '复制', role: 'copy' }, { label: '粘贴', role: 'paste' }, { label: '全选', role: 'selectAll' }] },
     { label: '查看', submenu: [{ label: '重新载入 WhatsApp', accelerator: 'Ctrl+R', click: reload }, { label: '放大', role: 'zoomIn' }, { label: '缩小', role: 'zoomOut' }, { label: '实际大小', role: 'resetZoom' }, { label: '全屏', role: 'togglefullscreen' }] },
     { label: '退出', click: () => app.quit() }
@@ -560,7 +573,7 @@ function buildTray() {
   tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 }));
   tray.setToolTip('WA翻译助手');
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: '打开', click: showWa }, { label: '单证', click: () => docs.open() }, { label: '通话记录', click: openCalls }, { label: '设置', click: openSettings }, { label: '界面诊断', click: diagnose },
+    { label: '打开', click: showWa }, { label: 'Messenger', click: () => fb.open() }, { label: '单证', click: () => docs.open() }, { label: '通话记录', click: openCalls }, { label: '设置', click: openSettings }, { label: '界面诊断', click: diagnose },
     { type: 'separator' }, { label: '退出', click: () => app.quit() }
   ]));
   tray.on('click', showWa);
@@ -573,11 +586,12 @@ app.whenReady().then(async () => {
   store = new Store(path.join(app.getPath('userData'), 'data.json'));
   store.onChange(broadcast);
   docs = makeDocs({ store: () => store, icon: ICON, hidden: !!SMOKE, sendToChat: (file) => { if (!waWin) return; showWa(); waWin.webContents.send('attach', file); } });
+  fb = makeFb({ icon: ICON, ua: UA, hidden: !!SMOKE, kinds, showWa, version: app.getVersion(), contextMenu });
   buildMenu();
   setupWaSession();
   createBg();
   await createWa();
-  if (SMOKE) return require('./smoke')({ dir: SMOKE, app, store, waWin, bgWin, openSettings, openCalls, openDocs: () => docs.open(), windows: () => ({ setWin, callsWin }), askBg, waErrors, rates, watch });
+  if (SMOKE) return require('./smoke')({ dir: SMOKE, app, store, waWin, bgWin, openSettings, openCalls, openDocs: () => docs.open(), fb, windows: () => ({ setWin, callsWin }), askBg, waErrors, rates, watch });
   buildTray();
   setTimeout(remindDue, 20000);
   setTimeout(pickAliRoute, 10000); // 打电话前先选好走哪条路
