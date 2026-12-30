@@ -694,9 +694,20 @@
     var top = el("div", "wsh-cat-top"), find = input("wsh-input", "搜货号或名字，例如 A101"), tabs = el("div", "wsh-cat-tabs");
     var grid = el("div", "wsh-cat-grid"), foot = el("div", "wsh-cat-foot"), count = el("span"), clear = btn("wsh-textbtn", "清空", function () { picked = []; marks(); });
     var go = btn("wsh-primary", "放进聊天，看一眼再发", put);
+    // 选了某一款（或者搜到一小批）时，可以一次全选
+    var whole = btn("wsh-cat-all", "", function () {
+      var ids = shown.map(function (x) { return x.id; }), left = ids.filter(function (id) { return picked.indexOf(id) < 0; });
+      if (!left.length) picked = picked.filter(function (id) { return ids.indexOf(id) < 0; });
+      else {
+        var room = 30 - picked.length;
+        picked = picked.concat(left.slice(0, Math.max(0, room)));
+        if (left.length > room) toast("一次最多 30 张，先选了前面的，发完再选剩下的", true);
+      }
+      marks();
+    });
     var all = [], shown = [], picked = [], cat = "", drawn = 0, eye = null, queue = [], busy = 0, other = 0;
     top.append(find, tabs);
-    foot.append(count, clear, go);
+    foot.append(count, whole, clear, go);
     s.body.classList.add("wsh-cat");
     s.body.append(top, grid, foot);
     find.addEventListener("input", filter);
@@ -753,7 +764,7 @@
       tabs.textContent = "";
       var cats = [], recent = S.catRecent.filter(function (id) { return all.some(function (x) { return x.id === id; }); });
       all.forEach(function (x) { if (x.cat && cats.indexOf(x.cat) < 0) cats.push(x.cat); });
-      [["", "全部"]].concat(recent.length ? [["*", "最近发过"]] : [], cats.map(function (c) { return ["/" + c, c]; })).forEach(function (t) {
+      [["", "全部"]].concat(recent.length ? [["*", "最近发过"]] : [], cats.map(function (c) { return ["/" + c, c + " " + all.filter(function (x) { return x.cat === c; }).length + " 张"]; })).forEach(function (t) {
         var b = btn(cat === t[0] ? "on" : "", t[1], function () { cat = t[0]; drawTabs(); filter(); });
         b.setAttribute("aria-pressed", String(cat === t[0]));
         tabs.appendChild(b);
@@ -802,6 +813,8 @@
       });
       count.textContent = picked.length ? "已选 " + picked.length + " 张" : "点图片选，可以选多张";
       clear.hidden = !picked.length;
+      whole.hidden = !shown.length || !(cat.charAt(0) === "/" || find.value.trim());
+      whole.textContent = shown.every(function (x) { return picked.indexOf(x.id) >= 0; }) ? "取消全选" : (cat.charAt(0) === "/" && !find.value.trim() ? "全选这一款（" : "全选搜到的（") + shown.length + " 张）";
       go.disabled = !picked.length;
     }
     function put() {
