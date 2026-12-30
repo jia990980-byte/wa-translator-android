@@ -1556,9 +1556,10 @@
       const r = box.getBoundingClientRect();
       const dx = e.clientX - r.left, dy = e.clientY - r.top;
       const move = (ev) => {
-        box.style.left = Math.max(0, Math.min(window.innerWidth - 120, ev.clientX - dx)) + "px";
+        box.style.left = ev.clientX - dx + "px";
         box.style.top = Math.max(0, Math.min(window.innerHeight - 40, ev.clientY - dy)) + "px";
         box.style.transform = "none";
+        keepCallPanelIn();
       };
       const up = () => { document.removeEventListener("mousemove", move); document.removeEventListener("mouseup", up); };
       document.addEventListener("mousemove", move);
@@ -1568,6 +1569,15 @@
     updateCallPanel();
     return box;
   }
+
+  // 通话窗口能用的宽度：电脑版右边那一条（客户资料、工具栏）不算，不然会被挡住
+  const callRoom = () => Math.min(window.innerWidth, document.documentElement.getBoundingClientRect().width || window.innerWidth);
+  function keepCallPanelIn() {
+    const box = cv.box;
+    if (!box || box.style.transform !== "none") return; // 没拖过的，自己就在正中间
+    box.style.left = Math.max(8, Math.min(window.innerWidth - box.offsetWidth - 8, parseFloat(box.style.left) || 0)) + "px";
+  }
+  window.addEventListener("resize", () => { if (cv.box) updateCallPanel(); });
 
   function removeCallPanel() {
     if (cv.box) cv.box.remove();
@@ -1598,14 +1608,22 @@
     err.textContent = cv.err;
     err.hidden = !cv.err;
     let dg = box.querySelector(".wat-cv-diag");
-    if (!dg) { dg = el("div", "wat-cv-diag", ""); box.appendChild(dg); }
+    if (!dg) {
+      // 排查用的信息平时收起来，点「诊断」才看
+      const more = document.createElement("details");
+      more.className = "wat-cv-more";
+      dg = el("div", "wat-cv-diag", "");
+      more.append(el("summary", null, "诊断"), dg);
+      box.appendChild(more);
+    }
     const stg = cv.stage || {};
     const stageText = (stg.mine || stg.cust) ? "我这一路：" + (stg.mine || "—") + "｜客户那一路：" + (stg.cust || "—") : "";
     dg.textContent = [stageText, cv.diag || ""].filter(Boolean).join("\n");
 
     // 窗口够宽：左边客户、右边我，两栏分开；手机上窄，就还是一列，客户靠左、我靠右
-    const list = box.querySelector(".wat-cv-list"), two = window.innerWidth >= 760;
+    const list = box.querySelector(".wat-cv-list"), two = callRoom() >= 640;
     box.classList.toggle("wat-cv-two", two);
+    keepCallPanelIn();
     const rows = (two ? cv.lines : cv.lines.slice(-8)).map((l) => ({ ...l, done: true }));
     for (const k of ["cust", "mine"]) {
       const c = cv.cur[k];

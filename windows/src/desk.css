@@ -320,3 +320,6 @@ html.wsh-desk .wsh-view-foot button.wsh-primary { flex: 1; width: auto; }
 html.wsh-desk .wsh-view-foot button.wsh-primary.on { background: #dbe7ff; color: #1450c4; }
 html.wsh-desk .wsh-view-foot button.wsh-view-go { flex: none; width: 92px; border: 0; border-radius: 25px; background: var(--wsh-card); color: #1450c4; font: 700 30px/44px var(--wsh-font); cursor: pointer; }
 html.wsh-desk .wsh-view-foot button.wsh-view-go:disabled { opacity: 0.35; cursor: default; }
+/* 通话同传的窗口永远在最前面，右边的客户资料、工具栏都不能盖住它（只比弹窗低） */
+html.wsh-desk .wat-cv { z-index: 2147483100; background: #fff; }
+html.wsh-desk body.dark .wat-cv { background: #202c33; }
