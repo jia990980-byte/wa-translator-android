@@ -16,38 +16,20 @@
   nav button.on { background: var(--soft); color: var(--on); }
   nav .nm { overflow: hidden; text-overflow: ellipsis; }
   nav i { flex: none; width: 9px; height: 9px; border-radius: 50%; }
-  nav i.wa { background: #22b455; } nav i.fb { background: #2f7bff; } nav i.tg { background: #22a7e0; }
+  nav i.wa { background: #22b455; }
   nav em { flex: none; min-width: 19px; padding: 0 6px; border-radius: 10px; background: #d92d20; color: #fff; font: 700 12px/19px "Segoe UI", sans-serif; text-align: center; }
   nav #plus { flex: none; min-width: 34px; padding: 0; justify-content: center; font-size: 21px; font-weight: 400; }
   nav input { -webkit-app-region: no-drag; width: 130px; height: 30px; padding: 0 9px; border: 2px solid var(--blue); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; outline: 0; }
-  #tools { height: 52px; display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--card); border-bottom: 1px solid var(--line); white-space: nowrap; }
-  #tools button, #tools select, #bad button { height: 36px; border: 0; border-radius: 18px; padding: 0 15px; font: inherit; font-weight: 600; color: inherit; background: var(--field); cursor: pointer; }
-  #tools select { max-width: 210px; padding-right: 8px; background: var(--soft); color: var(--on); }
-  #tools select:disabled { opacity: .5; cursor: default; }
-  button:focus-visible, select:focus-visible, input[type=checkbox]:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
-  #tip { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--sub); }
-  #tip b { color: var(--ink); }
-  label { display: flex; align-items: center; gap: 8px; }
-  input[type=checkbox] { width: 19px; height: 19px; accent-color: var(--blue); }
+  #bad button { height: 36px; border: 0; border-radius: 18px; padding: 0 15px; font: inherit; font-weight: 600; color: inherit; background: var(--field); cursor: pointer; }
+  button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
   #bad { padding: 15vh 24px 0; text-align: center; font-size: 17px; line-height: 1.7; }
   #bad p { margin: 0 auto 18px; max-width: 620px; }
   #bad #retry { background: var(--blue); color: #fff; }
-  @media (max-width: 900px) { label.w span { display: none; } }
 </style>
 </head>
 <body>
-<nav id="nav" role="tablist"><button id="plus" title="加一个账号" aria-label="加一个账号">+</button></nav>
-<div id="tools" hidden>
-  <button id="inbox">收件箱</button>
-  <button id="reload">刷新</button>
-  <span id="tip"></span>
-  <label class="w"><span>译成</span><select id="lang" aria-label="译成什么语言" disabled></select></label>
-  <label class="w"><span>报价</span><select id="cur" aria-label="报价货币" disabled></select></label>
-  <label><input type="checkbox" id="auto" checked>自动翻译</label>
-  <button id="diag" title="翻译不出来时点这个，把界面信息复制下来发给开发者">不对劲？</button>
-</div>
+<nav id="nav" role="tablist"><button id="plus" title="再加一个 WhatsApp" aria-label="再加一个 WhatsApp">+</button></nav>
 <div id="bad" hidden><p></p><button id="retry">重试</button> <button id="settings">打开设置</button></div>
-<script src="../gen/languages.js"></script>
 <script src="tabs-page.js"></script>
 </body>
 </html>

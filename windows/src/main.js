@@ -25,17 +25,12 @@ const ICON = path.join(__dirname, '..', 'build', 'icon.png');
 
 // 这些设置只能在设置页改，网页里的脚本改不了
 const APP_ONLY = new Set(['aliKey', 'aliWorkspace', 'aliRegion', 'mtModel', 'smartArabic', 'callVoice', 'aliVoice', 'numberCheck', 'callLog', 'deepgramKey',
-  'bgNotify', 'proxyOn', 'proxySocks', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass', 'docsUrl', 'catDir', 'netWatch', 'usage', 'dueRemind', 'dueRemindedDay', 'tabs']);
+  'bgNotify', 'proxyOn', 'proxySocks', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass', 'docsUrl', 'catDir', 'netWatch', 'usage', 'dueRemind', 'dueRemindedDay', 'tabs', 'webGone']);
 const HIDE_FROM_WA = ['tabs', 'deepgramKey', 'catDir', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass'];
 
 let store, tray, bgWin, T, setWin, callsWin, bgReady, docs;
 let quitting = false;
-const kinds = new Map(); // webContents id → 'bg' | 'wa' | 'fb' | 'ui'
-// Messenger、飞机只看得到翻译和报价要用的设置，看不到 WhatsApp 的客户资料；能改的更少
-const FB_READ = new Set(['aliKey', 'mtModel', 'incomingLang', 'outgoingLang', 'autoTranslate', 'translateOwn', 'enterTranslate', 'previewFirst', 'numberCheck', 'transColor',
-  'priceConvert', 'markup', 'quoteCur', 'myRates', 'useLow', 'fbLangs', 'fbCur', 'fbSent']);
-const FB_WRITE = new Set(['fbLangs', 'fbCur', 'fbSent', 'autoTranslate']);
-const FB_ASK = new Set(['translate', 'detect', 'rates', 'rates-low']);
+const kinds = new Map(); // webContents id → 'bg' | 'wa' | 'ui'
 const waErrors = [];
 
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -43,9 +38,8 @@ app.on('second-instance', () => { if (T) T.show(); });
 
 // ---------------- 设置存取 ----------------
 function viewFor(kind, data) {
-  if (kind !== 'wa' && kind !== 'fb') return data;
-  const out = kind === 'fb' ? Object.fromEntries(Object.entries(data).filter(([k]) => FB_READ.has(k))) : { ...data };
-  if (kind === 'wa') { delete out.fbSent; delete out.fbLangs; delete out.fbCur; }
+  if (kind !== 'wa') return data;
+  const out = { ...data };
   if (out.aliKey) out.aliKey = '（已在设置里填写）';
   for (const k of HIDE_FROM_WA) delete out[k];
   return out;
@@ -56,7 +50,6 @@ ipcMain.handle('store-get', (e) => viewFor(kindOf(e), store.all()));
 ipcMain.handle('store-set', (e, obj) => {
   const kind = kindOf(e);
   if (kind === 'wa') obj = Object.fromEntries(Object.entries(obj || {}).filter(([k]) => !APP_ONLY.has(k)));
-  if (kind === 'fb') obj = Object.fromEntries(Object.entries(obj || {}).filter(([k]) => FB_WRITE.has(k)));
   store.set(obj);
 });
 ipcMain.on('app-version', (e) => { e.returnValue = app.getVersion(); });
@@ -67,10 +60,10 @@ function broadcast(changes) {
     const kind = kinds.get(wc.id);
     if (!kind) continue;
     let ch = changes;
-    if (kind === 'wa' || kind === 'fb') {
+    if (kind === 'wa') {
       ch = {};
       for (const [k, v] of Object.entries(changes)) {
-        if (kind === 'fb' ? !FB_READ.has(k) : HIDE_FROM_WA.includes(k) || /^fb(Sent|Langs|Cur)$/.test(k)) continue;
+        if (HIDE_FROM_WA.includes(k)) continue;
         ch[k] = k === 'aliKey' ? { newValue: v.newValue ? '（已在设置里填写）' : '' } : v;
       }
     }
@@ -90,7 +83,7 @@ async function askBg(msg) {
     bgWin.webContents.send('msg', id, msg);
   });
 }
-ipcMain.handle('msg', (e, msg) => (kindOf(e) === 'fb' && !FB_ASK.has(msg && msg.type) ? undefined : msg && msg.type === 'rates' ? rates() : msg && msg.type === 'rates-low' ? ratesLow() : askBg(msg)));
+ipcMain.handle('msg', (e, msg) => (msg && msg.type === 'rates' ? rates() : msg && msg.type === 'rates-low' ? ratesLow() : askBg(msg)));
 
 // ---------------- 汇率（报价换算用） ----------------
 // 市场价来自 er-api；中国银行有牌价的货币，换成银行的现汇买入价（结汇价）
@@ -500,8 +493,7 @@ function remindDue(now = new Date()) {
 
 // 界面出问题时用：把网页的排版结构（标签、层级、大小，不含任何文字内容）复制出来
 function diagnose() {
-  T.show();
-  if (T.diag() || !T.wa()) return; // Messenger、飞机有自己的
+  if (!T.wa()) return;
   const probe = () => {
     const d = (e) => {
       const s = getComputedStyle(e), r = e.getBoundingClientRect();
@@ -545,6 +537,12 @@ app.whenReady().then(async () => {
   store = new Store(path.join(app.getPath('userData'), 'data.json'));
   store.onChange(broadcast);
   docs = makeDocs({ store: () => store, icon: ICON, hidden: !!SMOKE, sendToChat: (file) => { showWa(); toWa('attach', file); } });
+  // 2.0.25～2.0.27 加过 Messenger 和飞机，后来撤掉了：把留在电脑上的登录信息清干净
+  if (!store.get('webGone', false)) {
+    const old = (Array.isArray(store.get('tabs', null)) ? store.get('tabs') : []).filter((t) => t && /^(fb|tg)[a-z0-9]+$/.test(t.id)).map((t) => (t.id.startsWith('fb') ? 'persist:facebook' : 'persist:telegram') + (/^(fb1|tg1)$/.test(t.id) ? '' : '-' + t.id));
+    for (const p of new Set(['persist:facebook', 'persist:telegram', ...old])) session.fromPartition(p).clearStorageData().catch(() => {});
+    store.set({ webGone: true, fbLangs: undefined, fbCur: undefined, fbSent: undefined });
+  }
   buildMenu();
   createBg();
   await createMain();

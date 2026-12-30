@@ -1,4 +1,4 @@
-// 网页的新消息提醒改由主程序弹出（带中文翻译）
+// WhatsApp 的新消息提醒改由主程序弹出（带中文翻译）
 module.exports = (ipcRenderer, contextBridge) => {
   contextBridge.exposeInMainWorld('__watDesk', {
     notify: (id, title, body) => ipcRenderer.send('notify', Number(id), String(title).slice(0, 200), String(body).slice(0, 2000)),

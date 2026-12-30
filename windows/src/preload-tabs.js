@@ -2,5 +2,5 @@
 const { ipcRenderer } = require('electron');
 window.watTabs = {
   send: (what, v, v2) => ipcRenderer.send('tabs', what, v, v2),
-  on: (f) => { for (const n of ['tabs', 'rename', 'fb-curs']) ipcRenderer.on(n, (_, v) => f(n, v)); }
+  on: (f) => { for (const n of ['tabs', 'rename']) ipcRenderer.on(n, (_, v) => f(n, v)); }
 };

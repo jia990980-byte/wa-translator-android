@@ -1,10 +1,7 @@
-// 主窗口最上面那排标签，和 Messenger、飞机用的翻译栏
+// 主窗口最上面那排标签
 (() => {
   const $ = (id) => document.getElementById(id), W = window.watTabs, nav = $('nav');
-  const opt = (sel, v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o); return o; };
-  const auto = opt($('lang'), '', '自动');
-  for (const l of WAT_LANGS) opt($('lang'), l[0], l[1]);
-  let cur = 'USD', last = null, renaming = '';
+  let last = null, renaming = '';
 
   function draw(v) {
     last = v;
@@ -35,11 +32,8 @@
       const ids = new Set(v.list.map((t) => t.id));
       nav.querySelectorAll('[data-id]').forEach((b) => { if (!ids.has(b.dataset.id)) b.remove(); });
     }
-    $('tools').hidden = v.type === 'wa';
-    $('inbox').hidden = v.type !== 'fb';
     $('bad').hidden = !v.error;
     $('bad').firstElementChild.textContent = v.error || '';
-    if (v.type !== 'wa') state(v.state || {}, v.type);
   }
   function rename(id) {
     const b = nav.querySelector(`[data-id="${id}"]`), t = last && last.list.find((x) => x.id === id);
@@ -63,29 +57,10 @@
     i.addEventListener('keydown', (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter') end(true); else if (e.key === 'Escape') end(false); });
     i.addEventListener('blur', () => end(true));
   }
-  function state(s, type) {
-    const tip = $('tip');
-    tip.textContent = '';
-    if (s.noKey) tip.textContent = '还没填阿里云 Key，先到 WhatsApp 的「设置」里填';
-    else if (s.chat) { tip.append('正在和 '); const b = document.createElement('b'); b.textContent = s.name || '这位客户'; tip.append(b, ' 聊天'); }
-    else tip.textContent = s.inbox ? '点左边一个客户，开始聊天' : type === 'tg' ? '先扫码登录飞机，再点左边一个客户' : '先登录 Facebook，再点「收件箱」';
-    $('lang').disabled = $('cur').disabled = !s.chat;
-    auto.textContent = '自动' + (s.fixed ? '：' + watLangLabel(s.fixed) : s.auto ? '：' + watLangLabel(s.auto) : '');
-    $('lang').value = s.lang || '';
-    cur = s.cur || 'USD';
-    $('cur').value = cur;
-    if ('on' in s) $('auto').checked = s.on;
-  }
   W.on((n, v) => {
     if (n === 'tabs') return draw(v);
-    if (n === 'rename') return rename(v);
-    $('cur').textContent = '';
-    for (const [c, t] of v) opt($('cur'), c, t);
-    $('cur').value = cur;
+    rename(v);
   });
-  $('plus').addEventListener('click', () => { const r = $('plus').getBoundingClientRect(); W.send('plus', { x: r.left, y: r.bottom + 4 }); });
-  for (const id of ['inbox', 'reload', 'diag', 'retry', 'settings']) $(id).addEventListener('click', () => W.send(id));
-  $('lang').addEventListener('change', () => W.send('lang', $('lang').value));
-  $('cur').addEventListener('change', () => W.send('cur', $('cur').value));
-  $('auto').addEventListener('change', () => W.send('auto', $('auto').checked));
+  $('plus').addEventListener('click', () => W.send('plus'));
+  for (const id of ['retry', 'settings']) $(id).addEventListener('click', () => W.send(id));
 })();
