@@ -293,9 +293,13 @@ body.dark .wsh-tip-bad { color: #ff9d92; }
 body.dark .wsh-tip-wait { color: #a3adbd; }
 html.wsh-desk body.dark button.wsh-tip-rule { color: #8fb6ff; }
 html.wsh-desk body.dark .wsh-cust button.wsh-tip-rule.no, html.wsh-desk body.dark .wsh-sheet button.wsh-tip-rule.no { background: #3a2f17; color: #ffdf9e; }
-.wsh-cu-tabs { display: flex; gap: 6px; }
-html.wsh-desk .wsh-cust .wsh-cu-tabs button { height: 34px; padding: 0 13px; border-radius: 17px; background: transparent; color: #55617a; font-size: 16px; font-weight: 700; }
-html.wsh-desk .wsh-cust .wsh-cu-tabs button.on { background: #dbe7ff; color: #1450c4; }
-.wsh-cu-h .wsh-cu-tabs { margin-left: -6px; }
-html.wsh-desk body.dark .wsh-cust .wsh-cu-tabs button { color: #a3adbd; }
-html.wsh-desk body.dark .wsh-cust .wsh-cu-tabs button.on { background: #26406f; color: #cfe0ff; }
+.wsh-cu-tabs { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: #e6ecf5; }
+html.wsh-desk .wsh-cust .wsh-cu-tabs button { height: 46px; padding: 0; border-radius: 11px; background: transparent; color: #3a4660; font-size: 18px; font-weight: 700; text-align: center; }
+html.wsh-desk .wsh-cust .wsh-cu-tabs button.on { background: var(--wsh-accent); color: #fff; }
+.wsh-cu:has(> .wsh-cu-h > .wsh-cu-tabs) { padding-top: 10px; }
+.wsh-cu-h:has(> .wsh-cu-tabs) { margin: 0 -6px 8px; }
+html.wsh-desk .wsh-cust button.wsh-cu-more { height: 42px; margin: 4px 0; color: #1450c4; font-size: 15px; font-weight: 600; }
+body.dark .wsh-cu-tabs { background: #0f131a; }
+html.wsh-desk body.dark .wsh-cust .wsh-cu-tabs button { color: #cfd6e2; }
+html.wsh-desk body.dark .wsh-cust .wsh-cu-tabs button.on { color: #fff; }
+html.wsh-desk body.dark .wsh-cust button.wsh-cu-more { color: #8fb6ff; }

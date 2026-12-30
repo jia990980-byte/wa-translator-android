@@ -1088,7 +1088,7 @@
   // 右边这一块：聊天总结和 AI话术 两个标签，点哪个看哪个
   function cuTabs(onTip) {
     var t = el("div", "wsh-cu-tabs");
-    [["聊天总结", !onTip, function () { custEl.classList.remove("tips"); }], ["AI话术", onTip, function () { if (!onTip) openTip(); }]].forEach(function (x) {
+    [["AI话术", onTip, function () { if (!onTip) openTip(); }], ["聊天总结", !onTip, function () { custEl.classList.remove("tips"); }]].forEach(function (x) {
       var b = btn(x[1] ? "on" : "", x[0], x[2]);
       b.setAttribute("aria-pressed", String(x[1]));
       t.appendChild(b);
@@ -2279,7 +2279,7 @@
     custSum.hidden = !open || cinfo.isGroup;
     custSum.classList.toggle("full", !!rec);
     var h = el("div", "wsh-cu-h");
-    h.append(cuTabs(false), btn("wsh-textbtn", rec ? "更多" : "", sheetSummary));
+    h.append(cuTabs(false));
     custSum.appendChild(h);
     if (!rec) return custSum.append(el("div", "wsh-cu-s", "不用翻聊天，看谈到哪了。"), btn("wsh-cu-go", "总结一下", sheetSummary));
     // 总结全部往下排，一直排到最底；太长就在里面往下滚
@@ -2296,6 +2296,7 @@
       d.append(el("span", "wsh-cu-s", r[1]), el("b", "", x[r[0]]));
       box.appendChild(d);
     });
+    box.appendChild(btn("wsh-cu-more", "存到跟进、复制、重新总结", sheetSummary));
     custSum.appendChild(box);
   }
   // 聊天背景：WhatsApp 的米色花纹换成自己选的背景（按大小和有没有底图找，不靠它的类名）。深色模式不动
