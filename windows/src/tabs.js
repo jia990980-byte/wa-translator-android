@@ -13,7 +13,7 @@ const START = [{ id: 'wa1', type: 'wa', name: 'WhatsApp 1', used: true }, { id: 
 const BASE = new Set(['wa1']); // 第一个用原来的位置：以前登录过的不用重新登录
 const partOf = (t) => TYPES[t.type].part + (BASE.has(t.id) ? '' : '-' + t.id);
 
-module.exports = ({ store, icon, ua, hidden, kinds, waPreload, contextMenu, version, setProxy, proxyOn, openSettings, onHide, onClosed }) => {
+module.exports = ({ store, icon, ua, hidden, kinds, waPreload, contextMenu, version, setProxy, proxyOn, openSettings, onHide, onClosed, onRemove }) => {
   let win = null, tabs = [], active = 'wa1', lastWa = 'wa1', full = false, seq = 0, asking = false;
   const saved = store.get('tabs', null);
   tabs = (Array.isArray(saved) && saved.length ? saved : START).filter((t) => t && TYPES[t.type] && /^[a-z0-9]{2,24}$/.test(t.id)).slice(0, MAX).map((t) => ({ id: t.id, type: t.type, name: String(t.name || TYPES[t.type].name).slice(0, 20), used: !!t.used, n: 0, view: null, error: '' }));
@@ -48,6 +48,7 @@ module.exports = ({ store, icon, ua, hidden, kinds, waPreload, contextMenu, vers
   const focusPage = () => { const t = now(); if (live(t) && !t.error) t.view.webContents.focus(); };
 
   // ---------- 账号 ----------
+  const owner = new Map(); // 网页（连同它弹出来的小窗口）是哪个号的
   const ready = new Set();
   function setup(t) {
     const p = partOf(t), T = TYPES[t.type], s = session.fromPartition(p);
@@ -67,7 +68,8 @@ module.exports = ({ store, icon, ua, hidden, kinds, waPreload, contextMenu, vers
   function wire(t, wc) {
     const T = TYPES[t.type], id = wc.id;
     kinds.set(id, 'wa');
-    wc.once('destroyed', () => kinds.delete(id));
+    owner.set(id, t.id);
+    wc.once('destroyed', () => { kinds.delete(id); owner.delete(id); });
     contextMenu(wc);
     wc.setWindowOpenHandler(({ url }) => {
       if (url === '' || url === 'about:blank' || T.inside(url)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon, webPreferences: prefs(t) } };
@@ -136,7 +138,7 @@ module.exports = ({ store, icon, ua, hidden, kinds, waPreload, contextMenu, vers
   async function remove(t) {
     if (t.id === 'wa1' || asking) return;
     asking = true;
-    const r = await dialog.showMessageBox(win, { type: 'question', message: '删掉「' + t.name + '」？', detail: '会在这台电脑上退出这个账号，以后要用得重新登录。手机上的聊天和你存的客户资料都还在。', buttons: ['删掉', '不删'], defaultId: 1, cancelId: 1 });
+    const r = await dialog.showMessageBox(win, { type: 'question', message: '删掉「' + t.name + '」？', detail: '会在这台电脑上退出这个号，它的客户资料、跟进、总结、快捷回复也会一起删掉，找不回来。想留着就先点「不删」，到「设置」里备份客户资料。手机上的聊天和别的号不受影响。', buttons: ['删掉', '不删'], defaultId: 1, cancelId: 1 });
     asking = false;
     if (r.response !== 0 || !by(t.id)) return;
     tabs = tabs.filter((x) => x !== t);
@@ -145,6 +147,7 @@ module.exports = ({ store, icon, ua, hidden, kinds, waPreload, contextMenu, vers
     if (lastWa === t.id) lastWa = 'wa1';
     if (active === t.id) go('wa1'); else push();
     if (t.used) session.fromPartition(partOf(t)).clearStorageData().catch(() => {});
+    onRemove(t.id);
   }
 
   // ---------- 窗口 ----------
@@ -198,6 +201,8 @@ module.exports = ({ store, icon, ua, hidden, kinds, waPreload, contextMenu, vers
   return {
     create, show, go, reload,
     win: () => (alive() ? win : null),
+    ids: () => tabs.map((t) => t.id),
+    accOf: (wc) => owner.get(wc.id) || '',
     parts: () => tabs.map(partOf),
     // 现在用的（或最近用过的）那个 WhatsApp
     wa: () => { const t = by(lastWa); return live(t) ? t.view.webContents : live(by('wa1')) ? by('wa1').view.webContents : null; },

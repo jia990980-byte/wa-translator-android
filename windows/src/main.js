@@ -28,6 +28,11 @@ const APP_ONLY = new Set(['aliKey', 'aliWorkspace', 'aliRegion', 'mtModel', 'sma
   'bgNotify', 'proxyOn', 'proxySocks', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass', 'docsUrl', 'catDir', 'netWatch', 'usage', 'dueRemind', 'dueRemindedDay', 'tabs', 'webGone']);
 const HIDE_FROM_WA = ['tabs', 'deepgramKey', 'catDir', 'proxyHost', 'proxyPort', 'proxyUser', 'proxyPass'];
 
+// 每个 WhatsApp 卖的东西不一样，这些各存各的；别的设置（阿里云、静态 IP、颜色字号）大家共用。
+// 第一个号用原来的名字存（crm），别的号后面带上编号（crm@wa2），网页里看到的都叫 crm，只看得到自己的
+const PER = new Set(['crm', 'chatSums', 'custCur', 'customerLangs', 'quickReplies', 'catDir', 'catRecent', 'quoteCur', 'markup', 'callRecs', 'callsSeen']);
+const perKey = (acc, k) => (acc !== 'wa1' && PER.has(k) ? k + '@' + acc : k);
+
 let store, tray, bgWin, T, setWin, callsWin, bgReady, docs;
 let quitting = false;
 const kinds = new Map(); // webContents id → 'bg' | 'wa' | 'ui'
@@ -37,19 +42,22 @@ if (!app.requestSingleInstanceLock()) app.quit();
 app.on('second-instance', () => { if (T) T.show(); });
 
 // ---------------- 设置存取 ----------------
-function viewFor(kind, data) {
+function viewFor(kind, data, acc) {
   if (kind !== 'wa') return data;
-  const out = { ...data };
+  const out = {};
+  for (const [k, v] of Object.entries(data)) if (!k.includes('@') && (acc === 'wa1' || !PER.has(k))) out[k] = v;
+  if (acc !== 'wa1') for (const k of PER) if (perKey(acc, k) in data) out[k] = data[perKey(acc, k)];
   if (out.aliKey) out.aliKey = '（已在设置里填写）';
   for (const k of HIDE_FROM_WA) delete out[k];
   return out;
 }
 function kindOf(e) { return kinds.get(e.sender.id) || 'wa'; }
+const accOf = (wc) => (T && T.accOf(wc)) || 'none'; // 不知道是哪个号的，就什么客户资料都不给
 
-ipcMain.handle('store-get', (e) => viewFor(kindOf(e), store.all()));
+ipcMain.handle('store-get', (e) => viewFor(kindOf(e), store.all(), accOf(e.sender)));
 ipcMain.handle('store-set', (e, obj) => {
   const kind = kindOf(e);
-  if (kind === 'wa') obj = Object.fromEntries(Object.entries(obj || {}).filter(([k]) => !APP_ONLY.has(k)));
+  if (kind === 'wa') obj = Object.fromEntries(Object.entries(obj || {}).filter(([k]) => !APP_ONLY.has(k) && !k.includes('@')).map(([k, v]) => [perKey(accOf(e.sender), k), v]));
   store.set(obj);
 });
 ipcMain.on('app-version', (e) => { e.returnValue = app.getVersion(); });
@@ -62,8 +70,10 @@ function broadcast(changes) {
     let ch = changes;
     if (kind === 'wa') {
       ch = {};
-      for (const [k, v] of Object.entries(changes)) {
-        if (HIDE_FROM_WA.includes(k)) continue;
+      const acc = accOf(wc);
+      for (const [full, v] of Object.entries(changes)) {
+        const [k, of = 'wa1'] = full.split('@');
+        if (HIDE_FROM_WA.includes(k) || (PER.has(k) && of !== acc)) continue;
         ch[k] = k === 'aliKey' ? { newValue: v.newValue ? '（已在设置里填写）' : '' } : v;
       }
     }
@@ -386,6 +396,7 @@ function contextMenu(wc) {
 // 主窗口：所有账号都在这里面（见 tabs.js）
 async function createMain() {
   T = makeTabs({ store, icon: ICON, ua: UA, hidden: !!SMOKE, kinds, waPreload: path.join(__dirname, 'preload-wa.js'), contextMenu, version: app.getVersion(), setProxy, proxyOn: () => proxyConfig().on, openSettings,
+    onRemove: (acc) => { catalogs.delete(acc); store.set(Object.fromEntries([...PER].map((k) => [perKey(acc, k), undefined]))); },
     onHide: (e) => {
       if (quitting || !store.get('bgNotify', true)) return;
       e.preventDefault();
@@ -431,21 +442,26 @@ ipcMain.on('open-calls', openCalls);
 ipcMain.on('open-settings', openSettings);
 ipcMain.on('open-docs', () => docs.open());
 // 款式图片：文件夹只能由用户自己在系统窗口里选
-const catalog = makeCatalog({ store: () => store, nativeImage });
-ipcMain.handle('cat-list', (e) => (oneWa(e) ? catalog.list() : null));
-ipcMain.handle('cat-thumb', (e, id) => (oneWa(e) ? catalog.thumb(id) : ''));
-ipcMain.handle('cat-read', (e, ids) => (oneWa(e) ? catalog.read(ids) : { files: [], bad: [] }));
+const catalogs = new Map(); // 每个号一个文件夹
+const catalog = (e) => {
+  const acc = accOf(e.sender);
+  if (!catalogs.has(acc)) catalogs.set(acc, makeCatalog({ store: () => ({ get: (k, d) => store.get(perKey(acc, k), d) }), nativeImage }));
+  return catalogs.get(acc);
+};
+ipcMain.handle('cat-list', (e) => (oneWa(e) ? catalog(e).list() : null));
+ipcMain.handle('cat-thumb', (e, id) => (oneWa(e) ? catalog(e).thumb(id) : ''));
+ipcMain.handle('cat-read', (e, ids) => (oneWa(e) ? catalog(e).read(ids) : { files: [], bad: [] }));
 ipcMain.handle('cat-pick', async (e) => {
   if (!oneWa(e)) return false;
-  const old = store.get('catDir', '');
+  const key = perKey(accOf(e.sender), 'catDir'), old = store.get(key, '');
   const r = await dialog.showOpenDialog(T.win(), { title: '选放款式图片的文件夹', buttonLabel: '就用这个文件夹', defaultPath: old || app.getPath('desktop'), properties: ['openDirectory'] });
   if (r.canceled || !r.filePaths[0]) return false;
-  store.set({ catDir: r.filePaths[0] });
+  store.set({ [key]: r.filePaths[0] });
   return true;
 });
 ipcMain.on('save-backup', async (e, name, text) => {
   if (!oneWa(e) || text.length > 5e6) return;
-  const file = String(name).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 80);
+  const from = T.of(e.sender), file = ((from && from.more ? from.name + ' ' : '') + String(name)).replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').slice(0, 80);
   const r = await dialog.showSaveDialog(T.win(), { defaultPath: path.join(app.getPath('documents'), file), filters: [{ name: '客户资料备份', extensions: ['json'] }] });
   if (!r.canceled && r.filePath) {
     try { fs.writeFileSync(r.filePath, text); } catch (err) { dialog.showMessageBox(T.win(), { type: 'warning', message: '备份没存成功', detail: err.message, buttons: ['好'] }); }
@@ -482,12 +498,12 @@ function remindDue(now = new Date()) {
   const day = ymd(now);
   if (store.get('dueRemindedDay', '') === day) return;
   store.set({ dueRemindedDay: day });
-  const list = Object.values(store.get('crm', {}) || {}).filter((x) => x && x.next && x.next <= day && x.stage !== '已流失')
+  const list = T.ids().flatMap((acc) => Object.values(store.get(perKey(acc, 'crm'), {}) || {}).map((x) => x && { ...x, acc })).filter((x) => x && x.next && x.next <= day && x.stage !== '已流失')
     .sort((a, b) => (a.next < b.next ? 1 : -1));
   if (!list.length) return;
   const names = list.slice(0, 3).map((x) => x.name || x.pn || '客户').join('、');
   dueNote = new Notification({ title: '今天该联系 ' + list.length + ' 位客户', body: names + (list.length > 3 ? ' 等' : '') + '。点这里打开工作台', icon: ICON });
-  dueNote.on('click', () => { showWa(); toWa('open-work'); });
+  dueNote.on('click', () => { T.show(list[0].acc); toWa('open-work'); });
   dueNote.show();
 }
 
