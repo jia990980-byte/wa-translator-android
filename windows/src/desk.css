@@ -293,8 +293,3 @@ body.dark .wsh-tip-bad { color: #ff9d92; }
 body.dark .wsh-tip-wait { color: #a3adbd; }
 html.wsh-desk body.dark button.wsh-tip-rule { color: #8fb6ff; }
 html.wsh-desk body.dark .wsh-cust button.wsh-tip-rule.no, html.wsh-desk body.dark .wsh-sheet button.wsh-tip-rule.no { background: #3a2f17; color: #ffdf9e; }
-.wsh-tip-goals { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0 4px; }
-html.wsh-desk .wsh-tip-goals button { height: 34px; margin: 0; padding: 0 13px; border: 0; border-radius: 17px; background: #e9eef6; color: #2c3850; font: 600 14.5px var(--wsh-font); cursor: pointer; }
-html.wsh-desk .wsh-tip-goals button.on { background: #1450c4; color: #fff; }
-html.wsh-desk body.dark .wsh-tip-goals button { background: #2a3140; color: #dfe5ef; }
-html.wsh-desk body.dark .wsh-tip-goals button.on { background: #3f7cff; color: #fff; }

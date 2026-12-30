@@ -1060,15 +1060,13 @@
   // ---------- 电脑版：怎么回客户（AI 只给建议，绝不自己发） ----------
   var RULES = [["off", "最多能让多少", "例如：最多让 3%；300 套以上让 5%"], ["moq", "起订量", "例如：100 套起，可以混 3 个颜色"], ["pay", "付款", "例如：30% 定金，发货前付清"], ["lead", "交期", "例如：收到定金 25 天"], ["good", "我家货好在哪里", "例如：全新 PP 料、TSA 锁、静音轮，轮子保一年"], ["no", "不能答应的", "例如：不免费寄样，不赊账"]];
   var tip = { key: "", busy: false, err: "", res: null, src: "", want: "", box: null };
-  // 常见的几种情况，点一下就按这个来写
-  var GOALS = [["嫌贵", "客户嫌贵、压价，怎么守住价，或者让一点但换回条件"], ["催他下单", "逼单：推客户尽快定下来、下单成交"], ["催付定金", "客户答应了但没付定金，催他付"], ["好久没回", "客户好几天没回，把他重新聊起来"], ["要样品", "客户要样品，怎么回才能往下单走"]];
   function rulesText() { return RULES.filter(function (r) { return S.dealRules[r[0]]; }).map(function (r) { return r[1] + "：" + S.dealRules[r[0]]; }).join("\n"); }
   function sheetRules() {
     var s = openSheet({ title: "我的底线", left: "取消", tall: true, right: { text: "保存", fn: function () {
       var m = {};
       RULES.forEach(function (r, i) { var v = f[i].value.trim(); if (v) m[r[0]] = v; });
       save("dealRules", m);
-      toast("已保存，再点「重新写」就会按这个来");
+      toast("已保存，再点「换几句」就会按这个来");
       drawTip();
     } } });
     s.body.appendChild(note("只给 AI 看，不会告诉客户。没填的，AI 就不会替你答应。"));
@@ -1104,9 +1102,9 @@
       if (r.isGroup || (who.pn && r.pn ? r.pn !== who.pn : r.chat !== who.chat)) throw new Error("聊天换了，请打开这个客户的聊天再点");
       if (!r.lines.length) throw new Error("这个聊天还没有文字");
       var t = who.pn ? watLocalTime(watTzCode(who.pn)) : null, rules = rulesText();
-      my.src = r.lines.map(function (l) { return l.text; }).join("\n") + "\n" + rules + "\n" + want;
+      my.src = r.lines.map(function (l) { return l.text; }).join("\n") + "\n" + rules;
       return new Promise(function (ok, no) {
-        rt.sendMessage({ type: "reply-tips", lines: r.lines, rules: rules, want: want, country: t ? t.country : "" }, function (x) {
+        rt.sendMessage({ type: "reply-tips", lines: r.lines, rules: rules, old: want, country: t ? t.country : "" }, function (x) {
           if (rt.lastError || !x || !x.ok) return no(new Error((x && x.error) || "没连上，再试一次"));
           ok(x.tips);
         });
@@ -1137,7 +1135,7 @@
   function showTip() {
     if (html.classList.contains("wsh-cust-on")) { ensureCust(); custEl.classList.add("tips"); custEl.scrollTop = 0; tip.box = custTip; }
     else if (!tip.box || !tip.box.isConnected) {
-      var my = tip, s = openSheet({ title: "怎么回", left: "关闭", tall: true, onClose: function () { if (tip === my) closeTip(); } });
+      var my = tip, s = openSheet({ title: "AI话术", left: "关闭", tall: true, onClose: function () { if (tip === my) closeTip(); } });
       tip.box = s.body;
       tip.sheet = s;
     }
@@ -1149,17 +1147,10 @@
     b.textContent = "";
     if (b === custTip) {
       var h = el("div", "wsh-cu-h");
-      h.append(el("span", "", "怎么回"), btn("wsh-textbtn", "关闭", closeTip));
+      h.append(el("span", "", "AI话术"), btn("wsh-textbtn", "关闭", closeTip));
       b.appendChild(h);
     }
-    var gs = el("div", "wsh-tip-goals");
-    GOALS.forEach(function (g) {
-      var x = btn(tip.want === g[1] ? "on" : "", g[0], function () { if (!tip.busy) askTip(tip.who, g[1]); });
-      x.setAttribute("aria-pressed", String(tip.want === g[1]));
-      gs.appendChild(x);
-    });
-    b.appendChild(gs);
-    if (tip.busy) return b.appendChild(el("div", "wsh-tip-wait", "正在看聊天，想怎么回…大约十秒"));
+    if (tip.busy) return b.appendChild(el("div", "wsh-tip-wait", "正在看聊天，写话术…大约十秒"));
     if (tip.err) return b.append(el("div", "wsh-tip-bad", tip.err), btn("wsh-cu-go", "再试一次", function () { askTip(tip.who, tip.want); }));
     if (!tip.res) return;
     if (tip.res.mind) {
@@ -1175,11 +1166,7 @@
       if (t.why) c.appendChild(el("div", "wsh-cu-s", t.why));
       b.appendChild(c);
     });
-    var w = input("wsh-input", "想怎么回？例如：不想免费寄样"), go = function () { var v = w.value.trim(); askTip(tip.who, v); };
-    w.value = GOALS.some(function (g) { return g[1] === tip.want; }) ? "" : tip.want;
-    w.maxLength = 200;
-    w.addEventListener("keydown", function (e) { if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); go(); } });
-    b.append(w, btn("wsh-cu-go", "重新写", go));
+    b.append(btn("wsh-cu-go", "换几句", function () { askTip(tip.who, tip.res.tips.map(function (t) { return t.text; }).join("\n")); }));
     var has = !!rulesText(), r = btn("wsh-tip-rule" + (has ? "" : " no"), has ? "改我的底线" : "先填我的底线，AI 才知道能让多少", sheetRules);
     b.append(r, el("div", "wsh-cu-s", "AI 只给建议，不会自己发。价格、交期请自己核对。"));
   }
@@ -1191,7 +1178,7 @@
     if (slot && !slot.querySelector(".wat-translation")) slot = null; // 等译文出来再放
     if (!slot) { if (tipChip && tipChip.isConnected) tipChip.remove(); return; }
     if (tipChip && tipChip.parentElement === slot && slot.lastChild === tipChip) return;
-    if (!tipChip) { tipChip = btn("wat-btn wsh-tip-chip", "怎么回", function (e) { if (e && e.stopPropagation) e.stopPropagation(); openTip(); }); }
+    if (!tipChip) { tipChip = btn("wat-btn wsh-tip-chip", "AI话术", function (e) { if (e && e.stopPropagation) e.stopPropagation(); openTip(); }); }
     slot.appendChild(tipChip);
   }
 
@@ -1962,7 +1949,7 @@
       stageChip = btn("wsh-cb wsh-cb-stage", "", openStage);
     }
     var tools = el("span", "wsh-comp-tools");
-    [["pics", "款式", "k", sheetCatalog], ["bolt", "快捷回复", "q", function () { sheetQuick(false); }], ["lines", "总结", "s", sheetSummary], ["bubble", "怎么回", "r", openTip], ["fx", "汇率", "f", function () { sheetFx(); }], ["doc", "单证", "d", openDocs]].filter(function (t) { return t[2] === "k" ? DESK && !!N.catalog : DESK || t[2] === "q"; }).filter(function (t) { return t[2] !== "r" || DESK; }).forEach(function (t) {
+    [["pics", "款式", "k", sheetCatalog], ["bolt", "快捷回复", "q", function () { sheetQuick(false); }], ["lines", "总结", "s", sheetSummary], ["bubble", "AI话术", "r", openTip], ["fx", "汇率", "f", function () { sheetFx(); }], ["doc", "单证", "d", openDocs]].filter(function (t) { return t[2] === "k" ? DESK && !!N.catalog : DESK || t[2] === "q"; }).filter(function (t) { return t[2] !== "r" || DESK; }).forEach(function (t) {
       var b = btn("wsh-comp-tool " + t[2], "", t[3]);
       b.append(icon(t[0], 18), el("span", "", t[1]));
       b.title = t[1];
@@ -2223,7 +2210,7 @@
     custTop = el("div", "wsh-cu");
     custSum = el("div", "wsh-cu wsh-cu-sum");
     var acts = el("div", "wsh-cu wsh-cu-acts");
-    [["bubble", "怎么回客户", openTip], ["tag", "写跟进，设提醒", openStage]].forEach(function (x) {
+    [["bubble", "AI话术", openTip], ["tag", "写跟进，设提醒", openStage]].forEach(function (x) {
       var b = btn("wsh-cu-act", "", x[2]);
       b.append(icon(x[0], 19), el("span", "", x[1]));
       acts.appendChild(b);
