@@ -1085,22 +1085,34 @@
     var num = function (t) { return (String(t).replace(/(\d),(?=\d{3})/g, "$1").match(/\d+(?:\.\d+)?/g) || []).map(Number); }, have = new Set(num(src));
     return num(text).filter(function (n, i, a) { return !have.has(n) && a.indexOf(n) === i; });
   }
+  // 右边这一块：聊天总结和 AI话术 两个标签，点哪个看哪个
+  function cuTabs(onTip) {
+    var t = el("div", "wsh-cu-tabs");
+    [["聊天总结", !onTip, function () { custEl.classList.remove("tips"); }], ["AI话术", onTip, function () { if (!onTip) openTip(); }]].forEach(function (x) {
+      var b = btn(x[1] ? "on" : "", x[0], x[2]);
+      b.setAttribute("aria-pressed", String(x[1]));
+      t.appendChild(b);
+    });
+    return t;
+  }
   function closeTip() { tip = { key: "", busy: false, err: "", res: null, src: "", want: "", box: null }; if (custEl) custEl.classList.remove("tips"); if (custTip) custTip.textContent = ""; }
   function openTip() {
     refreshCinfo(true).then(function (who) {
       if (!who.key) return toast("先打开一个客户的聊天", true);
       if (who.isGroup) return toast("群聊用不了，打开单个客户的聊天再点", true);
-      if (tip.busy && tip.key === who.key) return;
-      askTip(who, "");
+      if (tip.busy && tip.key === who.key) return showTip();
+      askTip(who, "", tip.key === who.key && tip.res ? tip : null);
     });
   }
-  function askTip(who, want) {
+  function askTip(who, want, had) {
     var my = tip = { key: who.key, who: who, busy: true, err: "", res: null, src: "", want: want, box: tip.key === who.key ? tip.box : null };
     showTip();
     readLines().then(function (r) {
       // 读的时候切到了别的客户，就不能拿那边的聊天来写
       if (r.isGroup || (who.pn && r.pn ? r.pn !== who.pn : r.chat !== who.chat)) throw new Error("聊天换了，请打开这个客户的聊天再点");
       if (!r.lines.length) throw new Error("这个聊天还没有文字");
+      my.last = r.lines[r.lines.length - 1].t;
+      if (had && had.last === my.last) { my.src = had.src; return had.res; } // 没有新消息，用上次写好的，不花钱
       var t = who.pn ? watLocalTime(watTzCode(who.pn)) : null, rules = rulesText();
       my.src = r.lines.map(function (l) { return l.text; }).join("\n") + "\n" + rules;
       return new Promise(function (ok, no) {
@@ -1147,7 +1159,7 @@
     b.textContent = "";
     if (b === custTip) {
       var h = el("div", "wsh-cu-h");
-      h.append(el("span", "", "AI话术"), btn("wsh-textbtn", "关闭", closeTip));
+      h.append(cuTabs(true));
       b.appendChild(h);
     }
     if (tip.busy) return b.appendChild(el("div", "wsh-tip-wait", "正在看聊天，写话术…大约十秒"));
@@ -2210,7 +2222,7 @@
     custTop = el("div", "wsh-cu");
     custSum = el("div", "wsh-cu wsh-cu-sum");
     var acts = el("div", "wsh-cu wsh-cu-acts");
-    [["bubble", "AI话术", openTip], ["tag", "写跟进，设提醒", openStage]].forEach(function (x) {
+    [["tag", "写跟进，设提醒", openStage]].forEach(function (x) {
       var b = btn("wsh-cu-act", "", x[2]);
       b.append(icon(x[0], 19), el("span", "", x[1]));
       acts.appendChild(b);
@@ -2267,7 +2279,7 @@
     custSum.hidden = !open || cinfo.isGroup;
     custSum.classList.toggle("full", !!rec);
     var h = el("div", "wsh-cu-h");
-    h.append(el("span", "", "聊天总结"), btn("wsh-textbtn", rec ? "更多" : "", sheetSummary));
+    h.append(cuTabs(false), btn("wsh-textbtn", rec ? "更多" : "", sheetSummary));
     custSum.appendChild(h);
     if (!rec) return custSum.append(el("div", "wsh-cu-s", "不用翻聊天，看谈到哪了。"), btn("wsh-cu-go", "总结一下", sheetSummary));
     // 总结全部往下排，一直排到最底；太长就在里面往下滚

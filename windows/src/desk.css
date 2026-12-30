@@ -270,7 +270,7 @@ body.dark .wsh-net { color: #a3adbd; }
 /* 怎么回客户 */
 .wsh-cu.wsh-cu-tip { display: none; }
 .wsh-cust.tips .wsh-cu-tip { display: block; flex: 1 1 0; min-height: 300px; overflow-y: auto; scrollbar-width: thin; }
-.wsh-cust.tips .wsh-cu-sum, .wsh-cust.tips .wsh-cu-acts { display: none !important; }
+.wsh-cust.tips .wsh-cu-sum { display: none !important; }
 .wsh-tip { margin-top: 10px; padding: 11px 13px 12px; border-radius: 12px; background: #eef3fb; }
 .wsh-tip-h { display: flex; align-items: center; gap: 8px; }
 .wsh-tip-h b { font-size: 16.5px; line-height: 24px; }
@@ -293,3 +293,9 @@ body.dark .wsh-tip-bad { color: #ff9d92; }
 body.dark .wsh-tip-wait { color: #a3adbd; }
 html.wsh-desk body.dark button.wsh-tip-rule { color: #8fb6ff; }
 html.wsh-desk body.dark .wsh-cust button.wsh-tip-rule.no, html.wsh-desk body.dark .wsh-sheet button.wsh-tip-rule.no { background: #3a2f17; color: #ffdf9e; }
+.wsh-cu-tabs { display: flex; gap: 6px; }
+html.wsh-desk .wsh-cust .wsh-cu-tabs button { height: 34px; padding: 0 13px; border-radius: 17px; background: transparent; color: #55617a; font-size: 16px; font-weight: 700; }
+html.wsh-desk .wsh-cust .wsh-cu-tabs button.on { background: #dbe7ff; color: #1450c4; }
+.wsh-cu-h .wsh-cu-tabs { margin-left: -6px; }
+html.wsh-desk body.dark .wsh-cust .wsh-cu-tabs button { color: #a3adbd; }
+html.wsh-desk body.dark .wsh-cust .wsh-cu-tabs button.on { background: #26406f; color: #cfe0ff; }
