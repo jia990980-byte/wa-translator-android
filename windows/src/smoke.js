@@ -57,10 +57,17 @@ module.exports = async ({ dir, app, store, T, bgWin, openSettings, openCalls, op
     out.more = {};
     for (const id of ['wa2', 'fb1', 'tg1']) {
       T.go(id);
+      const wc = T.view(id).webContents, fails = [];
+      wc.on('did-fail-load', (_, code, desc, url, isMain) => { if (isMain) fails.push(desc + ' ' + code + ' ' + url); });
+      wc.on('did-navigate', (_, url, code) => fails.push(code + ' ' + url.slice(0, 80)));
       await sleep(id === 'wa2' ? 30000 : 15000);
-      const wc = T.view(id).webContents;
+      if (/^chrome-error/.test(wc.getURL()) || fails.some((x) => /ERR_/.test(x))) { T.reload(); await sleep(15000); }
       const r = out.more[id] = await wc.executeJavaScript("({ url: location.host + location.pathname, on: document.documentElement.dataset.watFb || document.documentElement.dataset.watContent || '', notify: !!window.__watNotify, leak: typeof window.__watPrice + typeof window.WatNative })").catch((e) => ({ err: String(e) }));
       r.shot = await snap(wc, id);
+      r.nav = fails;
+      // 网页没打开时，用不带任何设置的连接再试一次：也连不上就是云端电脑的网络问题，不算软件的错
+      if (r.on !== '1') r.plain = await require('electron').net.fetch(id === 'tg1' ? 'https://web.telegram.org/k/' : 'https://example.com/', { signal: AbortSignal.timeout(15000) }).then((x) => x.status + ' ' + x.url, (e) => String(e));
+      if (id === 'tg1' && /Error/.test(r.plain || '')) { out.console.push('云端连不上飞机：' + r.plain); continue; }
       if (r.on !== '1' || r.leak !== 'undefinedundefined') out.errors.push(id + ' 的翻译代码没有进到网页里');
     }
     T.go('wa1');
