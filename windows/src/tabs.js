@@ -57,6 +57,7 @@ module.exports = ({ store, icon, ua, hidden, kinds, waPreload, contextMenu, vers
     const p = partOf(t), T = TYPES[t.type], s = session.fromPartition(p);
     if (ready.has(p)) return s;
     ready.add(p);
+    if (t.type === 'fb') watchLogin(t, s);
     s.setUserAgent(ua, 'zh-CN,zh,en');
     const ok = new Set(['media', 'notifications', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'speaker-selection', 'persistent-storage', 'mediaKeySystem']);
     s.setPermissionRequestHandler((wc, perm, cb, d) => cb(ok.has(perm) && T.inside(d.requestingUrl || wc.getURL())));
@@ -71,16 +72,43 @@ module.exports = ({ store, icon, ua, hidden, kinds, waPreload, contextMenu, vers
   // WhatsApp 的通话小窗口要带翻译代码；别的网站弹出来的（比如登录窗口）不带
   const popPrefs = (t) => (t.type === 'wa' ? prefs(t) : { partition: partOf(t), preload: undefined, contextIsolation: true, sandbox: true, nodeIntegration: false });
   function wire(t, wc) {
-    const T = TYPES[t.type], id = wc.id;
+    const T = TYPES[t.type], id = wc.id, pop = !t.view || wc !== t.view.webContents;
+    // Facebook 登录时可能要用 Google 账号验证：这一步留在软件里，验证完才接得回来
+    const stay = (u, w) => T.inside(u) || (t.type === 'fb' && w && /^accounts\.(google\.[a-z.]+|youtube\.com)$/.test(host(u)));
     if (t.type === 'wa' || wc === t.view.webContents) { kinds.set(id, t.type === 'wa' ? 'wa' : 'fb'); wc.once('destroyed', () => kinds.delete(id)); }
+    const logging = () => pop || !/\/(inbox|messages)(\/|\?|$)/.test(wc.getURL().split('?')[0]); // 收件箱里客户发来的链接不算
     contextMenu(wc);
     wc.setWindowOpenHandler(({ url }) => {
-      if (url === '' || url === 'about:blank' || T.inside(url)) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon, webPreferences: popPrefs(t) } };
+      if (url === '' || url === 'about:blank' || stay(url, logging())) return { action: 'allow', overrideBrowserWindowOptions: { autoHideMenuBar: true, icon, webPreferences: popPrefs(t) } };
       out(url);
       return { action: 'deny' };
     });
-    wc.on('did-create-window', (w) => wire(t, w.webContents));
-    wc.on('will-navigate', (e, url) => { if (!T.inside(url)) { e.preventDefault(); out(url); } });
+    wc.on('did-create-window', (w) => {
+      wire(t, w.webContents);
+      if (t.type !== 'fb') return;
+      pops.add(w);
+      w.on('closed', () => { pops.delete(w); setTimeout(() => signedIn(t), 1500); });
+    });
+    wc.on('will-navigate', (e, url) => { if (!stay(url, logging())) { e.preventDefault(); out(url); } });
+  }
+  // Facebook 在小窗口里登录：换到 Google 验证再回来，网页自己常常不知道已经登上了。
+  // 软件看「有没有登录」这个标记（只看有没有，不看内容），登上了就打开收件箱、关掉小窗口
+  const pops = new Set();
+  const atInbox = (t) => /\/latest\/inbox/.test(t.view.webContents.getURL());
+  async function signedIn(t) {
+    if (!live(t) || atInbox(t)) return;
+    const c = await session.fromPartition(partOf(t)).cookies.get({ domain: 'facebook.com', name: 'c_user' }).catch(() => []);
+    if (!c.length || !live(t) || atInbox(t)) return;
+    t.view.webContents.once('did-finish-load', () => { if (live(t) && atInbox(t)) for (const w of pops) if (!w.isDestroyed()) w.close(); });
+    load(t);
+  }
+  function watchLogin(t, s) {
+    let timer = 0;
+    s.cookies.on('changed', (_, c, cause, removed) => {
+      if (removed || c.name !== 'c_user' || !/(^|\.)facebook\.com$/.test(c.domain)) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => signedIn(t), 3000);
+    });
   }
   function load(t) { t.error = ''; layout(); push(); t.view.webContents.loadURL(TYPES[t.type].home, { userAgent: ua }).catch(() => {}); }
   async function start(t) {

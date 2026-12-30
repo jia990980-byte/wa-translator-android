@@ -53,6 +53,17 @@
   // ---------- 认页面 ----------
   var seen = function (e) { var r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? r : null; };
   var labelOf = function (e) { return [e.getAttribute("aria-label"), e.getAttribute("placeholder"), e.getAttribute("aria-placeholder"), e.getAttribute("data-placeholder"), e.getAttribute("title")].filter(Boolean).join(" "); };
+  // 「通过 Messenger 回复…」有时不是写在输入框上，而是旁边的一行灰字，一打字就没了：认出来一次就记住
+  var known = new WeakSet();
+  function hint(e) {
+    if (known.has(e)) return true;
+    for (var n = e, i = 0; n && i < 5; n = n.parentElement, i++) {
+      var t = n.textContent.trim();
+      if (t.length > 60) return false;
+      if (/messenger|instagram|whatsapp|reply|回复|回覆|répon|respond|رد/i.test(t) && !/备注|備註|note|评论|comment/i.test(t)) { known.add(e); return true; }
+    }
+    return false;
+  }
   function composer() {
     if (TG) { var e0 = tgAt('.input-message-input[contenteditable="true"]:not(.input-field-input-fake)'); return e0 && seen(e0) ? e0 : null; }
     if (!isInbox()) return null;
@@ -60,7 +71,7 @@
     document.querySelectorAll('[contenteditable="true"], textarea').forEach(function (e) {
       var r = !ours(e) && seen(e);
       if (!r || r.width < 160 || r.bottom < innerHeight * 0.45 || r.top > innerHeight) return;
-      var t = labelOf(e), hit = /messag|messenger|repl(y|ies)|respond|回复|回覆|消息|訊息|信息|mensaje|mensagem|répon/i.test(t), wide = r.width / innerWidth;
+      var t = labelOf(e), hit = /messag|messenger|repl(y|ies)|respond|回复|回覆|消息|訊息|信息|mensaje|mensagem|répon/i.test(t) || hint(e), wide = r.width / innerWidth;
       if (/\bnote|label|search|comment|备注|備註|标签|標籤|搜索|搜尋|评论|留言|笔记/i.test(t) || (!hit && wide < 0.26)) return;
       var n = (hit ? 5 : 0) + wide * 4 + r.bottom / innerHeight * 2;
       if (n > top) { top = n; best = e; }
