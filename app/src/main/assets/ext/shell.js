@@ -2524,75 +2524,6 @@
       }
     });
   }
-  // WhatsApp 商业版自己的客户标签（「订单已完成」「潜在客户」）字太小，放大到和消息一样大。
-  // 类名经常变，底色也不一定画在文字外面那一层，所以按位置认：客户那一行里、消息下面的小字，就是标签
-  var tagSeen = new WeakMap(), TAG_CSS = ["font-size", "line-height", "height", "max-height", "padding-top", "padding-bottom", "align-self"];
-  function untag(t) {
-    t._tag.forEach(function (x) { TAG_CSS.forEach(function (k, i) { if (x[1][i]) x[0].style.setProperty(k, x[1][i]); else x[0].style.removeProperty(k); }); });
-    t._tag = null;
-  }
-  // 实际看到的字有多大（算上网页自己的缩放）
-  function realFont(t) {
-    var r = t.getBoundingClientRect(), w = t.offsetWidth;
-    return { css: parseFloat(getComputedStyle(t).fontSize), k: w > 4 && r.width ? r.width / w : 1 };
-  }
-  function chatRow(t, root) {
-    var r = t.closest('[role="row"], [role="listitem"]');
-    if (r && root.contains(r)) return r;
-    for (var p = t.parentElement; p && p !== root; p = p.parentElement) if (p.offsetHeight >= 60) return p.offsetHeight <= 150 ? p : null;
-    return null;
-  }
-  function growTag(t, row, f) {
-    var tw = t.getBoundingClientRect(), chain = [t], pill = t;
-    // 往外找到整个小块：只包着这几个字，左右多出一点边
-    for (var p = t.parentElement, n = 0; p && p !== row && n < 6; p = p.parentElement, n++) {
-      var r = p.getBoundingClientRect();
-      if (r.height > 32 * f.k + 2 || r.width > tw.width + 44) break;
-      chain.push(p);
-      pill = p;
-    }
-    var box = row.getBoundingClientRect(), h0 = Math.round(pill.getBoundingClientRect().height / f.k), want = 14 / f.k;
-    t._tag = chain.map(function (x) { return [x, TAG_CSS.map(function (k) { return x.style.getPropertyValue(k); })]; }); // 记住原来的样子
-    var set = function (h) {
-      chain.forEach(function (x) {
-        var c = { "font-size": want + "px", "line-height": h + "px", "padding-top": "0", "padding-bottom": "0", "max-height": "none", height: x === pill ? h + "px" : "auto" };
-        for (var k in c) x.style.setProperty(k, c[k], "important");
-      });
-      if (pill !== t && /normal|stretch/.test(getComputedStyle(pill.parentElement).alignItems)) pill.style.setProperty("align-self", "flex-start", "important");
-    };
-    var fits = function () {
-      var r = pill.getBoundingClientRect();
-      if (r.bottom > box.bottom - 3) return false;
-      for (var p = pill.parentElement, n = 0; p && p !== row && n < 4; p = p.parentElement, n++) if (/hidden|clip/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return false;
-      return true;
-    };
-    for (var h = Math.max(h0, 23); h > h0; h--) { set(h); if (fits()) return; }
-    set(Math.max(h0, 17));
-  }
-  function bigTags() {
-    var root = document.getElementById("pane-side");
-    if (!root) return;
-    var walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), node, todo = [];
-    while ((node = walk.nextNode())) {
-      var t = node.parentElement, text = node.nodeValue.trim();
-      if (!t || !text || tagSeen.get(t) === text || t.closest("svg, title, style")) continue;
-      todo.push([t, text]);
-    }
-    todo.forEach(function (x) {
-      var t = x[0], text = x[1];
-      if (!t.getClientRects().length) return; // 还没显示出来，下次再看
-      tagSeen.set(t, text);
-      if (t._tag) untag(t); // 这一格换了客户：先还原，再重新看
-      if (text.length > 30 || !/\p{L}/u.test(text) || t.closest('[class*="wat-row-"] > .wat-row-zh, .wat-row-meta')) return;
-      var f = realFont(t);
-      if (!(f.css * f.k < 13)) return;
-      var row = chatRow(t, root);
-      if (!row) return;
-      var a = row.getBoundingClientRect(), r = t.getBoundingClientRect();
-      if (a.height < 76 || r.top < a.top + a.height * 0.55) return; // 时间、名字在上面，消息在中间
-      growTag(t, row, f);
-    });
-  }
   function deskTick() {
     if (!document.body) return;
     ensureRail();
@@ -2605,7 +2536,7 @@
       if (A().getSettings().transColor === "#1a73e8") A().setSetting("transColor", "");
       save("colorMoved", true);
     }
-    if (ticks++ % 4 === 0) { deskRows(); rowTags(); bigTags(); syncRail(); plainWall(); }
+    if (ticks++ % 4 === 0) { deskRows(); rowTags(); syncRail(); plainWall(); }
   }
   if (DESK) {
     // Esc 先关我们的弹窗和侧面板，别让网页把聊天关掉
