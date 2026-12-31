@@ -2531,7 +2531,7 @@
     for (var p = t, i = 0; p && p !== stop && i < 4; p = p.parentElement, i++) {
       if (p.textContent.trim() !== t.textContent.trim()) return null;
       var c = getComputedStyle(p), a = (c.backgroundColor.match(/[\d.]+/g) || []);
-      if (a.length >= 3 && (a.length < 4 || Number(a[3]) > 0.05) && parseFloat(c.borderTopLeftRadius) > 0 && !/^BUTTON$/.test(p.tagName) && p.getAttribute("role") !== "button") {
+      if (a.length >= 3 && (a.length < 4 || Number(a[3]) > 0.05) && parseFloat(c.borderTopLeftRadius) > 0) {
         var h = p.offsetHeight, w = p.offsetWidth;
         return h >= 10 && h <= 28 && w >= 16 && w <= 240 ? { el: p, font: parseFloat(getComputedStyle(t).fontSize) } : null;
       }
@@ -2548,21 +2548,23 @@
         if (tagSeen.get(t) === text) continue;
         tagSeen.set(t, text);
         // 这一格换了客户：先还原，再重新看
-        if (t._tag) { t._tag.style.zoom = ""; t._tag = null; }
+        if (t._tag) { t._tag.style.zoom = ""; t._tag.style.alignSelf = ""; t._tag = null; }
         if (!text || text.length > 24 || !/\p{L}/u.test(text)) continue;
-        var ours = t.closest('[class*="wat-row-zh"], [class*="wat-row-meta"], [class*="wsh-"], button, [role="button"]');
+        var ours = t.closest('[class*="wat-row-zh"], [class*="wat-row-meta"], [class*="wsh-"]' + (root === head ? ', button, [role="button"]' : ""));
         if (ours && root.contains(ours) && ours !== root) continue;
         var g = tagPill(t, root);
         if (!g || !(g.font < 15)) continue;
         var row = root === head ? head : g.el.closest('[role="row"], [role="listitem"]') || g.el.closest("[data-testid]"), want = Math.min(1.45, 15 / g.font);
         var fits = function () {
+          if (g.el.scrollHeight > g.el.clientHeight + 2) return false; // 字超出底色
           var r = g.el.getBoundingClientRect(), b = row && row.getBoundingClientRect();
           if (b && (r.bottom > b.bottom - 1 || r.top < b.top + 1)) return false;
           for (var p = g.el.parentElement, n = 0; p && p !== root && n < 4; p = p.parentElement, n++) if (/hidden|clip/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return false;
           return true;
         };
+        if (/normal|stretch/.test(getComputedStyle(g.el.parentElement).alignItems)) g.el.style.alignSelf = "flex-start"; // 底色跟着字一起变高
         for (var z = want; z > 1.06; z -= 0.1) { g.el.style.zoom = z.toFixed(2); if (fits()) break; }
-        if (z <= 1.06) g.el.style.zoom = "";
+        if (z <= 1.06) g.el.style.zoom = g.el.style.alignSelf = "";
         t._tag = g.el;
       }
     });
