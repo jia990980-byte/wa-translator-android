@@ -2524,6 +2524,49 @@
       }
     });
   }
+  // WhatsApp 商业版自己的客户标签（「订单已完成」「新客户」）字太小，放大一点。
+  // 类名经常变，所以看样子认：有底色、矮、圆角、里面是短文字的小块。放大以后会顶出那一行的，就放小一档
+  var tagSeen = new WeakMap();
+  function tagPill(t, stop) {
+    for (var p = t, i = 0; p && p !== stop && i < 4; p = p.parentElement, i++) {
+      if (p.textContent.trim() !== t.textContent.trim()) return null;
+      var c = getComputedStyle(p), a = (c.backgroundColor.match(/[\d.]+/g) || []);
+      if (a.length >= 3 && (a.length < 4 || Number(a[3]) > 0.05) && parseFloat(c.borderTopLeftRadius) > 0 && !/^BUTTON$/.test(p.tagName) && p.getAttribute("role") !== "button") {
+        var h = p.offsetHeight, w = p.offsetWidth;
+        return h >= 10 && h <= 28 && w >= 16 && w <= 240 ? { el: p, font: parseFloat(getComputedStyle(t).fontSize) } : null;
+      }
+    }
+    return null;
+  }
+  function bigTags() {
+    var side = document.getElementById("pane-side"), head = document.querySelector("#main header");
+    [side, head].forEach(function (root) {
+      if (!root) return;
+      var all = root.querySelectorAll("span, div");
+      for (var i = 0; i < all.length; i++) {
+        var t = all[i], text = t.firstElementChild ? "" : t.textContent.trim();
+        if (tagSeen.get(t) === text) continue;
+        tagSeen.set(t, text);
+        // 这一格换了客户：先还原，再重新看
+        if (t._tag) { t._tag.style.zoom = ""; t._tag = null; }
+        if (!text || text.length > 24 || !/\p{L}/u.test(text)) continue;
+        var ours = t.closest('[class*="wat-row-zh"], [class*="wat-row-meta"], [class*="wsh-"], button, [role="button"]');
+        if (ours && root.contains(ours) && ours !== root) continue;
+        var g = tagPill(t, root);
+        if (!g || !(g.font < 15)) continue;
+        var row = root === head ? head : g.el.closest('[role="row"], [role="listitem"]') || g.el.closest("[data-testid]"), want = Math.min(1.45, 15 / g.font);
+        var fits = function () {
+          var r = g.el.getBoundingClientRect(), b = row && row.getBoundingClientRect();
+          if (b && (r.bottom > b.bottom - 1 || r.top < b.top + 1)) return false;
+          for (var p = g.el.parentElement, n = 0; p && p !== root && n < 4; p = p.parentElement, n++) if (/hidden|clip/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return false;
+          return true;
+        };
+        for (var z = want; z > 1.06; z -= 0.1) { g.el.style.zoom = z.toFixed(2); if (fits()) break; }
+        if (z <= 1.06) g.el.style.zoom = "";
+        t._tag = g.el;
+      }
+    });
+  }
   function deskTick() {
     if (!document.body) return;
     ensureRail();
@@ -2536,7 +2579,7 @@
       if (A().getSettings().transColor === "#1a73e8") A().setSetting("transColor", "");
       save("colorMoved", true);
     }
-    if (ticks++ % 4 === 0) { deskRows(); rowTags(); syncRail(); plainWall(); }
+    if (ticks++ % 4 === 0) { deskRows(); rowTags(); bigTags(); syncRail(); plainWall(); }
   }
   if (DESK) {
     // Esc 先关我们的弹窗和侧面板，别让网页把聊天关掉
