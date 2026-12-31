@@ -406,9 +406,9 @@
   // 认人民币价格：¥710、RMB710、710元、710块、195块5、195-200元、1.5万元、单价195（美元、欧元这些不算）
   var NUM = "\\d+(?:,\\d{3})*(?:\\.\\d+)?", SPAN = "(" + NUM + ")(\\s*万)?(?:\\s*(?:-|~|～|–|—|到|至)\\s*(" + NUM + ")(\\s*万)?)?";
   // 「块」也是量词（3块布）：后面是标点、结尾、量词或语气词才当钱
-  var KUAI = "[块塊](?:钱|錢|(?=\\s*(?:$|[^\\u4e00-\\u9fa5\\w]|[一每两]?(?:个|個|只|套|件|条|箱|米|双|对|包|组|台|斤|公斤)|左右|以上|以下|以内|起|吧|吗|嘛|呢|啊|哦|的|可以|行|给|包邮|出厂|不含|含|[a-zA-Z])))";
+  var KUAI = "[块塊](?:钱|錢|(?=\\s*(?:$|[^\\u4e00-\\u9fa5\\w]|[一每两]?(?:个|個|只|套|件|条|箱|米|双|对|包|组|台|斤|公斤)|人民[币幣]|左右|以上|以下|以内|起|吧|吗|嘛|呢|啊|哦|的|可以|行|给|包邮|出厂|不含|含|[a-zA-Z])))";
   var PRICE_RE = new RegExp(
-    "(?:RMB|CNY|¥|￥)\\s*" + SPAN + "(?:\\s*(?:元|圆|块钱|块))?" +
+    "(?:RMB|CNY|¥|￥|人民[币幣]\\s*[:：]?(?!\\s*[\\d.,]+\\s*(?:美|欧|日|港|个|個|只|套|件|条|箱|天|月|年|号|寸|%)))\\s*" + SPAN + "(?:\\s*(?:元|圆|块钱|块))?" +
     "|" + SPAN + "\\s*(?:元钱|元|圆|人民币|RMB|CNY|yuan|" + KUAI + ")" +
     "|(" + NUM + ")[块塊](\\d)(?![\\d.]|\\s*(?:个|個|只|套|件|条|箱|寸|米|双|对|包|组|台|天|月|年|号))" +
     "|(?:单价|价格|价钱|报价|售价|出厂价|批发价)\\s*(?:是|为|：|:)?\\s*" + SPAN + "(?![\\d.,%]|\\s*(?:[a-zA-Z$€£%]|[美欧日港英韩卢迪]|第纳尔|比索|里亚尔|奈拉|寸|个|個|只|套|件|条|箱|天|月|年|号|万|块|塊|多|几))", "gi");
@@ -427,6 +427,16 @@
       }
       out.push(p);
     }
+    // 数字前后说明是人民币的字要一起换掉（价格175人民币、175元人民币、人民币175），不然会变成「USD 26.3人民币」
+    var end = 0;
+    out.forEach(function (p, i) {
+      var stop = i + 1 < out.length ? out[i + 1].at : text.length;
+      var after = text.slice(p.at + p.raw.length, stop).match(/^(?:\s*(?:元钱|元(?![旦月宝素件])|圆(?![形的])|块钱|人民[币幣]|RMB|CNY|yuan)|\s*[（(]\s*(?:人民[币幣]|RMB|CNY)\s*[)）])+/i);
+      if (after) p.raw += after[0];
+      var before = text.slice(end, p.at).match(/(?:(?:人民[币幣]|RMB|CNY|¥|￥)\s*[:：]?\s*)+$/i);
+      if (before) { p.at -= before[0].length; p.raw = before[0] + p.raw; }
+      end = p.at + p.raw.length;
+    });
     return out;
   }
   function priceIn(p, cur) { return cur + " " + money(convert(p.cny, cur)) + (p.to ? "-" + money(convert(p.to, cur)) : ""); }
@@ -470,7 +480,14 @@
         r.append(el("span", "", p.raw), icon("chev", 16), el("b", "", priceIn(p, cur)));
         card.appendChild(r);
       });
-      s.body.append(card, note(rateNote(cur)));
+      s.body.append(card);
+      // 整句话换成什么样，发之前摆出来看一眼
+      var full = converted(text, found, cur), look = el("div", "wsh-conv-full");
+      look.append(el("small", "", "改成这样发"), el("div", "", full));
+      s.body.appendChild(look);
+      var odd = full.match(/人民[币幣]|RMB|CNY/i);
+      if (odd) s.body.appendChild(el("div", "wsh-conv-odd", "这句话里还有「" + odd[0] + "」，已经换成" + curName(cur) + "了，客户可能会看糊涂。不对就点取消，改了再发。"));
+      s.body.appendChild(note(rateNote(cur)));
       var use = btn("wsh-primary", found.length === 1 ? "按 " + priceIn(found[0], cur) + " 发出" : "按换算价发出", function () { finish(converted(text, found, cur)); });
       s.body.appendChild(use);
       s.body.appendChild(btn("wsh-ghost", "不换，照原样发", function () { finish(text); }));

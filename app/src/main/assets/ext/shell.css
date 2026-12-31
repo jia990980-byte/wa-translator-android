@@ -303,3 +303,9 @@ html.wsh-call-low .wsh-compose, html.wsh-call-low .wsh-chatbar { display: none !
 .wsh-page .wsh-callrow.bad .wsh-row-s, .wsh-page .wsh-callrow.bad .wsh-row-t { color: var(--wsh-bad); }
 .wsh-page .wsh-callrow.new .wsh-row-t { font-weight: 800; }
 .wsh-page .wsh-empty p.wsh-scan { font-size: 11.5px; opacity: 0.7; }
+.wsh-conv-full { margin: 10px 2px 0; padding: 11px 14px; border-radius: 12px; background: #eef3fb; color: #14161a; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; max-height: 150px; overflow-y: auto; }
+.wsh-conv-full small { display: block; font-size: 13px; color: #55617a; }
+.wsh-conv-odd { margin: 8px 2px 0; font-size: 15px; line-height: 1.5; font-weight: 600; color: #a02418; }
+body.dark .wsh-conv-full { background: #22293a; color: #e9edef; }
+body.dark .wsh-conv-full small { color: #a3adbd; }
+body.dark .wsh-conv-odd { color: #ff9d92; }
