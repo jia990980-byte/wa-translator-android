@@ -2538,6 +2538,29 @@
     }
     return null;
   }
+  // 从文字到底色块，中间这几层
+  function tagChain(t, pill) { var a = []; for (var p = t; p; p = p.parentElement) { a.push(p); if (p === pill) break; } return a; }
+  var TAG_CSS = ["font-size", "line-height", "height", "max-height", "padding-top", "padding-bottom", "align-self"];
+  function untag(t) {
+    t._tag.forEach(function (x) { TAG_CSS.forEach(function (k, i) { if (x[1][i]) x[0].style.setProperty(k, x[1][i]); else x[0].style.removeProperty(k); }); });
+    t._tag = null;
+  }
+  // 底色块原来有多高就先按多高：上下的空白去掉，字放到 14 号；那一行还有地方，才把底色块也加高一点
+  function growTag(t, pill, font, fits) {
+    var h0 = pill.offsetHeight, chain = tagChain(t, pill), size = 0;
+    t._tag = chain.map(function (p) { return [p, TAG_CSS.map(function (k) { return p.style.getPropertyValue(k); })]; }); // 记住原来的样子
+    var set = function (h) {
+      size = Math.max(font, Math.min(14, Math.floor(h * 0.78 * 2) / 2));
+      chain.forEach(function (p) {
+        var c = { "font-size": size + "px", "line-height": h + "px", "padding-top": "0", "padding-bottom": "0", "max-height": "none", height: p === pill ? h + "px" : "auto" };
+        for (var k in c) p.style.setProperty(k, c[k], "important");
+      });
+      if (/normal|stretch/.test(getComputedStyle(pill.parentElement).alignItems)) pill.style.setProperty("align-self", "flex-start", "important");
+    };
+    for (var h = Math.max(h0, 23); h > h0; h--) { set(h); if (fits()) return; }
+    set(h0);
+    if (size <= font) untag(t);
+  }
   function bigTags() {
     var side = document.getElementById("pane-side"), head = document.querySelector("#main header");
     [side, head].forEach(function (root) {
@@ -2546,26 +2569,23 @@
       for (var i = 0; i < all.length; i++) {
         var t = all[i], text = t.firstElementChild ? "" : t.textContent.trim();
         if (tagSeen.get(t) === text) continue;
+        if (text && !t.getClientRects().length) continue; // 还没显示出来，下次再看
         tagSeen.set(t, text);
-        // 这一格换了客户：先还原，再重新看
-        if (t._tag) { t._tag.style.zoom = ""; t._tag.style.alignSelf = ""; t._tag = null; }
+        if (t._tag) untag(t); // 这一格换了客户：先还原，再重新看
         if (!text || text.length > 24 || !/\p{L}/u.test(text)) continue;
         var ours = t.closest('[class*="wat-row-zh"], [class*="wat-row-meta"], [class*="wsh-"]' + (root === head ? ', button, [role="button"]' : ""));
         if (ours && root.contains(ours) && ours !== root) continue;
         var g = tagPill(t, root);
-        if (!g || !(g.font < 15)) continue;
-        var row = root === head ? head : g.el.closest('[role="row"], [role="listitem"]') || g.el.closest("[data-testid]"), want = Math.min(1.45, 15 / g.font);
-        var fits = function () {
-          if (g.el.scrollHeight > g.el.clientHeight + 2) return false; // 字超出底色
-          var r = g.el.getBoundingClientRect(), b = row && row.getBoundingClientRect();
-          if (b && (r.bottom > b.bottom - 1 || r.top < b.top + 1)) return false;
-          for (var p = g.el.parentElement, n = 0; p && p !== root && n < 4; p = p.parentElement, n++) if (/hidden|clip/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return false;
-          return true;
-        };
-        if (/normal|stretch/.test(getComputedStyle(g.el.parentElement).alignItems)) g.el.style.alignSelf = "flex-start"; // 底色跟着字一起变高
-        for (var z = want; z > 1.06; z -= 0.1) { g.el.style.zoom = z.toFixed(2); if (fits()) break; }
-        if (z <= 1.06) g.el.style.zoom = g.el.style.alignSelf = "";
-        t._tag = g.el;
+        if (!g || !(g.font < 13.5)) continue;
+        (function (pill) {
+          var row = root === head ? head : pill.closest('[role="row"], [role="listitem"]') || pill.closest("[data-testid]");
+          growTag(t, pill, g.font, function () {
+            var r = pill.getBoundingClientRect(), b = row && row.getBoundingClientRect();
+            if (b && (r.bottom > b.bottom - 3 || r.top < b.top + 1)) return false;
+            for (var p = pill.parentElement, n = 0; p && p !== root && n < 4; p = p.parentElement, n++) if (/hidden|clip/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return false;
+            return true;
+          });
+        })(g.el);
       }
     });
   }
