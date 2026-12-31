@@ -149,8 +149,8 @@ html.wsh-desk:not(.wsh-wall-orig) body:not(.dark), html.wsh-desk:not(.wsh-wall-o
 html.wsh-desk:not(.wsh-wall-orig) body:not(.dark) #main [data-wsh-wall*="c"] { background-color: transparent !important; }
 /* 列表：中文名在前，原名小字；国家和时间在右边客户资料里看，这里不再挤 */
 html.wsh-desk #pane-side .wat-row-name { display: flex; align-items: baseline; min-width: 0; }
-html.wsh-desk #pane-side .wat-row-name > span[title], html.wsh-desk #pane-side .wat-row-name > span[dir="auto"] { font-size: 16.5px; font-weight: 600; min-width: 0; flex: 0 1 auto; }
-html.wsh-desk #pane-side .wat-row-name > .wat-row-zh { order: -1; flex: none; min-width: 0; max-width: 78%; margin: 0 6px 0 0; font-size: 16.5px; line-height: 23px; font-weight: 700; color: inherit; }
+html.wsh-desk #pane-side .wat-row-name > span[title], html.wsh-desk #pane-side .wat-row-name > span[dir="auto"] { font-size: 14.5px; font-weight: 600; min-width: 0; flex: 0 1 auto; }
+html.wsh-desk #pane-side .wat-row-name > .wat-row-zh { order: -1; flex: none; min-width: 0; max-width: 78%; margin: 0 6px 0 0; font-size: 14.5px; line-height: 21px; font-weight: 600; color: inherit; }
 html.wsh-desk body.dark #pane-side .wat-row-name > .wat-row-zh { color: inherit; }
 html.wsh-desk #pane-side .wat-row-name:has(.wat-row-zh) > span[title], html.wsh-desk #pane-side .wat-row-name:has(.wat-row-zh) > span[dir="auto"] { min-width: 2.5em; font-size: 13.5px !important; font-weight: 400; color: #667085; }
 html.wsh-desk.wsh-cust-on #pane-side .wat-row-meta { font-size: 0; flex: none; min-width: 0; margin-left: 4px; }
