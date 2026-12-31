@@ -1,6 +1,6 @@
 // 隐藏的扩展页面：和阿里云的同传 WebSocket 连接放在这里（这里打开的连接能由扩展加上 Authorization 请求头）。
 // Key 不在这里，也不进 WhatsApp 页面：后台设置好请求头规则后只把地址告诉这里。
-function aliSessionBody(st, lang, voice, clone) {
+function aliSessionBody(st, lang, voice, clone, vad) {
   const v = clone ? "default" : (voice && voice !== "clone" ? voice : "Tina");
   const session = {
     output_modalities: ["text", "audio"],
@@ -8,6 +8,8 @@ function aliSessionBody(st, lang, voice, clone) {
   };
   if (st === "flat") session.voice = v;
   else session.audio = { input: { format: { type: "pcm", sample_rate: 16000 } }, output: { voice: v } };
+  // 一路只有一个人说话：不用阿里云默认的「分辨好几个人」（停 3 秒才算说完），停 0.7 秒就算一句
+  if (vad && st !== "flat") session.audio.input.turn_detection = { type: "server_vad", silence_duration_ms: 700 };
   if (clone) { session.enable_voice_clone = true; session.voice_clone_options = { frequency: "once" }; }
   return session;
 }
@@ -38,7 +40,7 @@ chrome.runtime.onConnect.addListener((port) => {
     const a = attempts[attempt];
     if (!a) return false;
     if (attempt > 0 && attempts[0].clone && !a.clone) toPage({ t: "note", text: "原声克隆不可用，改用默认音色 Tina" });
-    send({ type: "session.update", session: aliSessionBody(a.st, opts.lang, opts.voice, a.clone) });
+    send({ type: "session.update", session: aliSessionBody(a.st, opts.lang, opts.voice, a.clone, a.vad) });
     toPage({ t: "stage", text: "已发送配置（写法 " + (attempt + 1) + "/" + attempts.length + "），等 session.updated" });
     cfgTimer = setTimeout(() => { if (!live && !closed && !nextConfig()) { toPage({ t: "error", error: "阿里云不接受配置" }); close(); } }, 6000);
     return true;
@@ -84,6 +86,7 @@ chrome.runtime.onConnect.addListener((port) => {
       try { ev = JSON.parse(msg.data); } catch (_) { return; }
       const t = ev.type;
       if (t === "response.audio.delta") { toPage({ t: "audio", b64: ev.delta || "" }); return; }
+      if (t === "response.audio.done" || t === "response.done") toPage({ t: "adone" }); // 这一句的声音到齐了
       if (t === "response.done" && ev.response && ev.response.usage) used = ev.response.usage;
       if (t === "session.created") { if (attempt < 0) nextConfig(); }
       else if (t === "session.updated") {
@@ -108,6 +111,8 @@ chrome.runtime.onConnect.addListener((port) => {
       opts = m;
       const styles = m.style === "flat" ? ["flat", "nested"] : ["nested", "flat"];
       attempts = m.voice === "clone" ? styles.map((st) => ({ st, clone: true })).concat(styles.map((st) => ({ st, clone: false }))) : styles.map((st) => ({ st, clone: false }));
+      if (m.smooth) attempts = attempts.filter((a) => a.st !== "flat").map((a) => ({ ...a, vad: true })).concat(attempts);
+      if (m.voice === "clone") attempts.sort((a, b) => (b.clone ? 1 : 0) - (a.clone ? 1 : 0));
       let urls;
       try {
         const r = await chrome.runtime.sendMessage({ type: "ali-ws-url" });

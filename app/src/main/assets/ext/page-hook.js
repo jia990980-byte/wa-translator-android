@@ -62,7 +62,7 @@
   const enterCtl = { ready: false, enterTranslate: true };
 
   // 通话语音同传的设置（content.js 发来；阿里云的 Key 不会传到页面里）
-  const vctl = { enabled: false, paused: false, targetLang: "en", voice: "Tina", origVolume: 0.2, callUi: false, cfgStyle: "nested", sequential: false, workletUrl: "" };
+  const vctl = { enabled: false, paused: false, targetLang: "en", voice: "Tina", origVolume: 0.2, callUi: false, cfgStyle: "nested", smooth: false, sequential: false, workletUrl: "" };
 
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data || e.data.__wat !== "ctl") return;
@@ -359,11 +359,14 @@
 
 
   function onVoiceCtl(c) {
-    const before = { enabled: vctl.enabled, paused: vctl.paused, targetLang: vctl.targetLang, voice: vctl.voice };
+    const before = { enabled: vctl.enabled, paused: vctl.paused, targetLang: vctl.targetLang, voice: vctl.voice, smooth: vctl.smooth };
     Object.assign(vctl, c);
     applyOrigVolume();
     if (!vctl.enabled || vctl.paused) { if (call.active) stopCall(vctl.paused ? "paused" : "off"); }
-    else if (call.active && (before.targetLang !== vctl.targetLang || before.voice !== vctl.voice)) restartMine();
+    else if (call.active && (before.targetLang !== vctl.targetLang || before.voice !== vctl.voice || before.smooth !== vctl.smooth)) {
+      if (before.smooth !== vctl.smooth && call.custSession) { call.custSession.stop(true); call.custSession = null; } // 换了放法，客户那一路也重连
+      restartMine();
+    }
     tick();
   }
 
@@ -622,18 +625,27 @@
 
   // 采集用的音频线程模块：先试扩展自带的文件，再试 blob；都不行返回 null（改用旧方法）
   const WORKLET_SRC = 'class WatCapture extends AudioWorkletProcessor{constructor(){super();this.buf=new Float32Array(1024);this.n=0}process(i){const c=i[0]&&i[0][0];if(c){for(let k=0;k<c.length;k++){this.buf[this.n++]=c[k];if(this.n===1024){this.port.postMessage(this.buf.slice(0));this.n=0}}}return true}}registerProcessor("wat-capture",WatCapture);';
-  // 播放译音的音频线程模块：声音先存一小段再放，网络忽快忽慢时不断；卡过就多存一点，稳了再慢慢减少
+  // 播放译音的音频线程模块。两种放法：
+  //   边说边翻：声音先存一小段再放，网络忽快忽慢时不断；卡过就多存一点，稳了再慢慢减少
+  //   整句（smooth）：一句译音全部到齐再开始放，中间一定不断；一口气说很久的，最多等 7 秒就先放
+  // 两种都把超过 0.35 秒的空白缩短。整句放法积压超过 6 秒时稍微放快一点，免得越拖越久
   const PLAY_SRC = `class WatPlay extends AudioWorkletProcessor{
-constructor(o){super();this.q=[];this.i=0;this.n=0;this.on=false;this.first=0;this.empty=-99;this.target=(o.processorOptions||{}).lead||0.5;this.under=0;this.last=currentTime;this.a=0;this.b=0;this.f=1;this.g=0;this.end=false;
-this.port.onmessage=e=>{if(e.data==="end"){this.end=true;return}
-if(!this.on&&!this.n){this.first=currentTime;if(currentTime-this.empty<0.8){this.target=Math.min(1.2,this.target+0.2);this.under++;this.last=currentTime;this.port.postMessage({under:this.under,lead:this.target})}}
-this.q.push(e.data);this.n+=e.data.length}}
-next(){const c=this.q[0];if(!c)return null;const v=c[this.i++];this.n--;if(this.i>=c.length){this.q.shift();this.i=0}return v}
-process(_,outs){const o=outs[0][0],step=24000/sampleRate,fade=1/(0.005*sampleRate);
-if(!this.on&&this.n&&(this.n/24000>=this.target||currentTime-this.first>=this.target)){this.on=true;this.f=1}
-if(this.on&&currentTime-this.last>30&&this.target>0.4){this.target-=0.05;this.last=currentTime;this.port.postMessage({under:this.under,lead:this.target})}
+constructor(o){super();const p=o.processorOptions||{};this.q=[];this.i=0;this.n=0;this.on=false;this.first=0;this.empty=-99;this.target=p.lead||0.5;this.smooth=!!p.smooth;this.ready=0;this.pend=0;this.pendAt=0;this.run=0;this.under=0;this.last=currentTime;this.a=0;this.b=0;this.f=1;this.g=0;this.end=false;
+this.port.onmessage=e=>{if(e.data==="end"){this.end=true;this.done();return}
+if(e.data==="done"){this.done();return}
+const d=this.trim(e.data);if(!d.length)return;
+if(!this.smooth&&!this.on&&!this.n){this.first=currentTime;if(currentTime-this.empty<0.8){this.target=Math.min(1.2,this.target+0.2);this.under++;this.last=currentTime;this.port.postMessage({under:this.under,lead:this.target})}}
+if(!this.pend)this.pendAt=currentTime;
+this.q.push(d);this.n+=d.length;this.pend+=d.length}}
+done(){this.ready+=this.pend;this.pend=0}
+trim(d){let k=0;for(let i=0;i<d.length;i++){const v=d[i];this.run=v<0.003&&v>-0.003?this.run+1:0;if(this.run<=8400)d[k++]=v}return k===d.length?d:d.slice(0,k)}
+next(){if(this.smooth){if(this.ready<=0)return null;this.ready--}const c=this.q[0];if(!c)return null;const v=c[this.i++];this.n--;if(this.i>=c.length){this.q.shift();this.i=0}return v}
+process(_,outs){const o=outs[0][0],fade=1/(0.005*sampleRate),step=24000/sampleRate*(this.smooth&&this.n>144000?1.06:1);
+if(this.smooth){if(this.pend&&currentTime-this.pendAt>=7)this.done();if(!this.on&&this.ready>0){this.on=true;this.f=1}}
+else if(!this.on&&this.n&&(this.n/24000>=this.target||currentTime-this.first>=this.target)){this.on=true;this.f=1}
+if(!this.smooth&&this.on&&currentTime-this.last>30&&this.target>0.4){this.target-=0.05;this.last=currentTime;this.port.postMessage({under:this.under,lead:this.target})}
 for(let k=0;k<o.length;k++){
-if(this.on){while(this.f>=1){const v=this.next();if(v===null){this.on=false;this.empty=currentTime;break}this.a=this.b;this.b=v;this.f-=1}}
+if(this.on){while(this.f>=1){const v=this.next();if(v===null){this.on=false;this.empty=currentTime;if(this.smooth&&this.pend){this.under++;this.port.postMessage({under:this.under,lead:0})}break}this.a=this.b;this.b=v;this.f-=1}}
 if(this.on){this.g=Math.min(1,this.g+fade);o[k]=(this.a+(this.b-this.a)*this.f)*this.g;this.f+=step}
 else{this.g=Math.max(0,this.g-fade);o[k]=this.b*this.g}}
 return !(this.end&&!this.n&&!this.on)}}
@@ -695,13 +707,14 @@ registerProcessor("wat-play",WatPlay);`;
       this.playAt = 0;
       this.lead = 0.3;        // 缓冲（秒）：网络好时小，卡顿后自动加大
       this.lastShrink = 0;
+      this.smooth = !!(vctl.smooth && vctl.canSmooth); // 中转那边会报「一句说完」才能整句放
       wsSessions.set(this.sid, this);
-      wsPost(this.sid, { t: "start", lang: this.lang, voice: this.voice, style: vctl.cfgStyle });
+      wsPost(this.sid, { t: "start", lang: this.lang, voice: this.voice, style: vctl.cfgStyle, smooth: !!vctl.smooth });
       this.startCapture().catch(() => {}); // 边连边录：连上以前说的话先存着，不丢
       if (await loadPlayWorklet(this.outCtx) && !this.closed) {
         try {
-          const n = new AudioWorkletNode(this.outCtx, "wat-play", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { lead: leads[this.kind] } }); // 重连后沿用刚才摸出来的缓冲
-          n.port.onmessage = (e) => { this.under = e.data.under; diag.lead = leads[this.kind] = e.data.lead; diag["under_" + this.kind] = this.under; };
+          const n = new AudioWorkletNode(this.outCtx, "wat-play", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { lead: leads[this.kind], smooth: this.smooth } }); // 重连后沿用刚才摸出来的缓冲
+          n.port.onmessage = (e) => { this.under = e.data.under; if (e.data.lead) diag.lead = leads[this.kind] = e.data.lead; diag["under_" + this.kind] = this.under; };
           rawConnect.call(n, this.bus);
           this.player = n;
           diag.play = "音频线程";
@@ -798,6 +811,7 @@ registerProcessor("wat-play",WatPlay);`;
     onRelay(m) {
       if (this.closed) return;
       if (m.t === "audio") this.playChunk(m.b64);
+      else if (m.t === "adone") { if (this.player) this.player.port.postMessage("done"); }
       else if (m.t === "stage") this.setStage(m.text);
       else if (m.t === "note") cvPost({ type: "error", kind: this.kind, error: m.text });
       else if (m.t === "error") this.fail(m.error || "阿里云返回错误");
@@ -1111,7 +1125,7 @@ registerProcessor("wat-play",WatPlay);`;
     const routed = liveSubs.filter((e) => e.transTrack && e.transTrack !== "hold").length;
     const text = "诊断：麦克风 " + liveSubs.length + " 路，已接译音 " + routed +
       " 路" + (diag.sentSub ? "｜通话连接已替换" : "") + (diag.sentRaw ? "（补换 " + diag.sentRaw + "）" : "") +
-      "｜译音：" + (diag.gotTrans ? "已收到" : "还没收到") + "｜采集：" + (diag.capture || "—") + "｜播放：" + (diag.play || "页面线程") + "｜缓冲 " + Math.round((diag.lead || 0.5) * 1000) + "ms" + "｜卡过：客户听 " + (diag.under_mine || 0) + " 次，我听 " + (diag.under_cust || 0) + " 次" + (diag.underruns ? "，旧方法 " + diag.underruns + " 次" : "") + "｜gum " + diag.gum + " rtc " + diag.rtc +
+      "｜译音：" + (diag.gotTrans ? "已收到" : "还没收到") + "｜采集：" + (diag.capture || "—") + "｜播放：" + (diag.play || "页面线程") + (vctl.smooth && vctl.canSmooth ? "｜整句放" : "｜缓冲 " + Math.round((diag.lead || 0.5) * 1000) + "ms") + "｜卡过：客户听 " + (diag.under_mine || 0) + " 次，我听 " + (diag.under_cust || 0) + " 次" + (diag.underruns ? "，旧方法 " + diag.underruns + " 次" : "") + "｜gum " + diag.gum + " rtc " + diag.rtc +
       "\n远端声音：" + candidates().map((c) => {
         const m = meters.get(c.t);
         return (c.t === call.remoteTrack ? "▶" : "") + c.src + "(" + (m ? Math.round(m.level * 1000) : "-") + ")";

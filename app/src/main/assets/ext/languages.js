@@ -125,6 +125,7 @@ var WAT_DEFAULTS = {
   numberCheck: true,        // 回车发送前检查数字和价格有没有翻错
   callLog: true,            // 保存同传通话的双语字幕和总结
   aliCfgStyle: "nested",    // 同传配置写法（测试成功时自动记住）
+  callSmooth: true,        // 电脑版同传：说完一句再放（不断）；关掉就是边说边放（快一点）
   callOrigVolume: 0.2      // 同传时客户原声的音量（0～1）
 };
 

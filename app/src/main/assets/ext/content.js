@@ -21,11 +21,11 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     for (const k in changes) settings[k] = changes[k].newValue;
-    if (changes.enterTranslate || changes.callVoice || changes.aliKey || changes.aliWorkspace || changes.aliVoice || changes.callOrigVolume) {
+    if (changes.enterTranslate || changes.callVoice || changes.aliKey || changes.aliWorkspace || changes.aliVoice || changes.callOrigVolume || changes.callSmooth) {
       pushPageCtl();
       updateCallPanel();
     }
-    if (Object.keys(changes).every((k) => ["callVoice", "aliModel", "aliVoice", "callOrigVolume"].includes(k))) return;
+    if (Object.keys(changes).every((k) => ["callVoice", "aliModel", "aliVoice", "callOrigVolume", "callSmooth"].includes(k))) return;
     if (changes.transColor) applyTransColor();
     // 只是记录了客户语言，不需要刷新别的
     if (Object.keys(changes).every((k) => k === "sentOriginals" || k === "customerLangs")) {
@@ -1293,6 +1293,8 @@
           targetLang: aliLang(callTarget || "en"),
           voice: (oneCall && oneCall.voice) || settings.aliVoice || "Tina",
           origVolume: Number(settings.callOrigVolume),
+          smooth: settings.callSmooth !== false,
+          canSmooth: !!window.__watDeskShell,
           callUi: callUiVisible,
           cfgStyle: settings.aliCfgStyle || "nested",
           workletUrl: chrome.runtime.getURL("capture-worklet.js")
@@ -1421,6 +1423,7 @@
       cv.state = m.state;
       if (m.state === "starting") { cv.err = ""; cv.live = { mine: false, cust: false }; cv.stage = {}; startCallRecord(); }
       if (m.state === "ended" || m.state === "off") {
+        cv.shut = false;
         finishCallRecord();
         if (m.state === "ended" && oneCall) { oneCall = null; callPaused = false; pushPageCtl(); } // 只对这一通电话有效
         clearTimeout(cv.hideTimer);
@@ -1435,6 +1438,7 @@
     } else if (m.type === "error") {
       cv.live[m.kind] = false;
       cv.err = (m.kind === "mine" ? "我这一路：" : "客户那一路：") + m.error + (m.kind === "mine" ? "（客户现在听到的是你的原声）" : "");
+      if (cv.shut) toast(cv.err, true);
       ensureCallPanel();
     } else if (m.type === "cfgok") {
       if (m.style && m.style !== settings.aliCfgStyle) chrome.storage.local.set({ aliCfgStyle: m.style });
@@ -1497,7 +1501,10 @@
     }
   }
 
+  // 关掉以后想再看：点「通话」
+  window.__watCallPanel = { shut: () => !!cv.shut, open: () => { cv.shut = false; ensureCallPanel(); } };
   function ensureCallPanel() {
+    if (cv.shut) return null;
     if (cv.box && document.body.contains(cv.box)) return cv.box;
     const box = el("div", "wat-cv");
     const head = el("div", "wat-cv-head");
@@ -1515,7 +1522,19 @@
     minBtn.type = "button";
     minBtn.setAttribute("aria-label", "收起或展开");
     minBtn.addEventListener("click", () => box.classList.toggle("wat-cv-min"));
-    head.append(pauseBtn, minBtn);
+    const shutBtn = el("button", "wat-cv-icon wat-cv-shut", "✕");
+    shutBtn.type = "button";
+    shutBtn.title = "关闭字幕窗口（翻译不会停）";
+    shutBtn.setAttribute("aria-label", "关闭字幕窗口");
+    shutBtn.addEventListener("click", () => {
+      const on = !(cv.state === "ended" || cv.state === "off");
+      if (!on) return removeCallPanel();
+      cv.shut = true; // 只对这一通电话有效，下一通照常弹出来
+      box.remove();
+      cv.box = null;
+      toast(callPaused ? "字幕窗口关了" : "字幕窗口关了，翻译还在继续" + (window.__watDeskShell ? "。要再看，点右边的「通话」" : ""));
+    });
+    head.append(pauseBtn, minBtn, shutBtn);
 
     const ctrl = el("div", "wat-cv-ctrl");
     const langLabel = el("label", "wat-cv-field");
@@ -1542,6 +1561,14 @@
     vol.addEventListener("input", () => chrome.storage.local.set({ callOrigVolume: Number(vol.value) / 100 }));
     volLabel.append(el("span", null, "客户原声音量"), vol);
     ctrl.append(langLabel, volLabel);
+    if (window.__watDeskShell) {
+      const how = el("label", "wat-cv-field"), hs = document.createElement("select");
+      hs.className = "wat-select wat-cv-how";
+      hs.append(new Option("说完一句再放，不断", "1"), new Option("边说边放，快一点", "0"));
+      hs.addEventListener("change", () => chrome.storage.local.set({ callSmooth: hs.value === "1" }));
+      how.append(el("span", null, "声音"), hs);
+      ctrl.append(how);
+    }
 
     const err = el("div", "wat-cv-err", "");
     const list = el("div", "wat-cv-list");
@@ -1604,6 +1631,8 @@
     if (document.activeElement !== sel) sel.value = WAT_LANGS.some((x) => x[0] === callTarget) ? callTarget : (callTarget ? aliLangOption(callTarget) : "en");
     const vol = box.querySelector(".wat-cv-vol");
     if (document.activeElement !== vol) vol.value = String(Math.round(Number(settings.callOrigVolume) * 100));
+    const how = box.querySelector(".wat-cv-how");
+    if (how && document.activeElement !== how) how.value = settings.callSmooth === false ? "0" : "1";
     const err = box.querySelector(".wat-cv-err");
     err.textContent = cv.err;
     err.hidden = !cv.err;

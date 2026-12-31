@@ -2176,7 +2176,7 @@
     else if (k === "fx") sheetFx();
     else if (k === "doc") openDocs();
     else if (k === "cat") sheetCatalog();
-    else if (k === "calls") N.openCalls();
+    else if (k === "calls") { if (window.__watCallPanel && window.__watCallPanel.shut()) window.__watCallPanel.open(); else N.openCalls(); }
     else if (k === "set") N.openSettings();
   }
   function ensureRail() {
