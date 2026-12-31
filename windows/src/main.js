@@ -548,6 +548,16 @@ function diagnose() {
     at('右边工具栏', document.querySelector('.wsh-rail [data-p="set"]'));
     at('翻译栏', document.querySelector('.wsh-compose .wsh-comp-lang'));
     at('输入框', document.querySelector('#main footer [contenteditable="true"]'));
+    // 客户列表里的小标签：只看怎么排的，不带文字
+    const side = document.getElementById('pane-side'), w = side && document.createTreeWalker(side, NodeFilter.SHOW_TEXT);
+    let n, k = 0;
+    while (w && k < 3 && (n = w.nextNode())) {
+      const t = n.parentElement, row = t && t.closest('[role="row"], [role="listitem"]'), r = t && t.getBoundingClientRect();
+      if (!row || !n.nodeValue.trim() || !r.height || r.top < row.getBoundingClientRect().top + row.offsetHeight * 0.55) continue;
+      k++;
+      const s = getComputedStyle(t);
+      out.push('标签 ' + k + ': 字 ' + s.fontSize + ' 行 ' + s.lineHeight + ' 缩放 ' + s.zoom + ' ' + s.transform + (t._tag ? ' 已放大' : ''), '  ' + chain(t).split('\n').slice(0, 8).join('\n'));
+    }
     return out.join('\n');
   };
   waWin.webContents.executeJavaScript('(' + probe.toString() + ')()').then(async (text) => {

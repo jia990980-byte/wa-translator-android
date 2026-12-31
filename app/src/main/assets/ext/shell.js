@@ -2524,69 +2524,73 @@
       }
     });
   }
-  // WhatsApp 商业版自己的客户标签（「订单已完成」「新客户」）字太小，放大一点。
-  // 类名经常变，所以看样子认：有底色、矮、圆角、里面是短文字的小块。放大以后会顶出那一行的，就放小一档
-  var tagSeen = new WeakMap();
-  function tagPill(t, stop) {
-    for (var p = t, i = 0; p && p !== stop && i < 4; p = p.parentElement, i++) {
-      if (p.textContent.trim() !== t.textContent.trim()) return null;
-      var c = getComputedStyle(p), a = (c.backgroundColor.match(/[\d.]+/g) || []);
-      if (a.length >= 3 && (a.length < 4 || Number(a[3]) > 0.05) && parseFloat(c.borderTopLeftRadius) > 0) {
-        var h = p.offsetHeight, w = p.offsetWidth;
-        return h >= 10 && h <= 28 && w >= 16 && w <= 240 ? { el: p, font: parseFloat(getComputedStyle(t).fontSize) } : null;
-      }
-    }
-    return null;
-  }
-  // 从文字到底色块，中间这几层
-  function tagChain(t, pill) { var a = []; for (var p = t; p; p = p.parentElement) { a.push(p); if (p === pill) break; } return a; }
-  var TAG_CSS = ["font-size", "line-height", "height", "max-height", "padding-top", "padding-bottom", "align-self"];
+  // WhatsApp 商业版自己的客户标签（「订单已完成」「潜在客户」）字太小，放大到和消息一样大。
+  // 类名经常变，底色也不一定画在文字外面那一层，所以按位置认：客户那一行里、消息下面的小字，就是标签
+  var tagSeen = new WeakMap(), TAG_CSS = ["font-size", "line-height", "height", "max-height", "padding-top", "padding-bottom", "align-self"];
   function untag(t) {
     t._tag.forEach(function (x) { TAG_CSS.forEach(function (k, i) { if (x[1][i]) x[0].style.setProperty(k, x[1][i]); else x[0].style.removeProperty(k); }); });
     t._tag = null;
   }
-  // 底色块原来有多高就先按多高：上下的空白去掉，字放到 14 号；那一行还有地方，才把底色块也加高一点
-  function growTag(t, pill, font, fits) {
-    var h0 = pill.offsetHeight, chain = tagChain(t, pill), size = 0;
-    t._tag = chain.map(function (p) { return [p, TAG_CSS.map(function (k) { return p.style.getPropertyValue(k); })]; }); // 记住原来的样子
+  // 实际看到的字有多大（算上网页自己的缩放）
+  function realFont(t) {
+    var r = t.getBoundingClientRect(), w = t.offsetWidth;
+    return { css: parseFloat(getComputedStyle(t).fontSize), k: w > 4 && r.width ? r.width / w : 1 };
+  }
+  function chatRow(t, root) {
+    var r = t.closest('[role="row"], [role="listitem"]');
+    if (r && root.contains(r)) return r;
+    for (var p = t.parentElement; p && p !== root; p = p.parentElement) if (p.offsetHeight >= 60) return p.offsetHeight <= 150 ? p : null;
+    return null;
+  }
+  function growTag(t, row, f) {
+    var tw = t.getBoundingClientRect(), chain = [t], pill = t;
+    // 往外找到整个小块：只包着这几个字，左右多出一点边
+    for (var p = t.parentElement, n = 0; p && p !== row && n < 6; p = p.parentElement, n++) {
+      var r = p.getBoundingClientRect();
+      if (r.height > 32 * f.k + 2 || r.width > tw.width + 44) break;
+      chain.push(p);
+      pill = p;
+    }
+    var box = row.getBoundingClientRect(), h0 = Math.round(pill.getBoundingClientRect().height / f.k), want = 14 / f.k;
+    t._tag = chain.map(function (x) { return [x, TAG_CSS.map(function (k) { return x.style.getPropertyValue(k); })]; }); // 记住原来的样子
     var set = function (h) {
-      size = Math.max(font, Math.min(14, Math.floor(h * 0.78 * 2) / 2));
-      chain.forEach(function (p) {
-        var c = { "font-size": size + "px", "line-height": h + "px", "padding-top": "0", "padding-bottom": "0", "max-height": "none", height: p === pill ? h + "px" : "auto" };
-        for (var k in c) p.style.setProperty(k, c[k], "important");
+      chain.forEach(function (x) {
+        var c = { "font-size": want + "px", "line-height": h + "px", "padding-top": "0", "padding-bottom": "0", "max-height": "none", height: x === pill ? h + "px" : "auto" };
+        for (var k in c) x.style.setProperty(k, c[k], "important");
       });
-      if (/normal|stretch/.test(getComputedStyle(pill.parentElement).alignItems)) pill.style.setProperty("align-self", "flex-start", "important");
+      if (pill !== t && /normal|stretch/.test(getComputedStyle(pill.parentElement).alignItems)) pill.style.setProperty("align-self", "flex-start", "important");
+    };
+    var fits = function () {
+      var r = pill.getBoundingClientRect();
+      if (r.bottom > box.bottom - 3) return false;
+      for (var p = pill.parentElement, n = 0; p && p !== row && n < 4; p = p.parentElement, n++) if (/hidden|clip/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return false;
+      return true;
     };
     for (var h = Math.max(h0, 23); h > h0; h--) { set(h); if (fits()) return; }
-    set(h0);
-    if (size <= font) untag(t);
+    set(Math.max(h0, 17));
   }
   function bigTags() {
-    var side = document.getElementById("pane-side"), head = document.querySelector("#main header");
-    [side, head].forEach(function (root) {
-      if (!root) return;
-      var all = root.querySelectorAll("span, div");
-      for (var i = 0; i < all.length; i++) {
-        var t = all[i], text = t.firstElementChild ? "" : t.textContent.trim();
-        if (tagSeen.get(t) === text) continue;
-        if (text && !t.getClientRects().length) continue; // 还没显示出来，下次再看
-        tagSeen.set(t, text);
-        if (t._tag) untag(t); // 这一格换了客户：先还原，再重新看
-        if (!text || text.length > 24 || !/\p{L}/u.test(text)) continue;
-        var ours = t.closest('[class*="wat-row-zh"], [class*="wat-row-meta"], [class*="wsh-"]' + (root === head ? ', button, [role="button"]' : ""));
-        if (ours && root.contains(ours) && ours !== root) continue;
-        var g = tagPill(t, root);
-        if (!g || !(g.font < 13.5)) continue;
-        (function (pill) {
-          var row = root === head ? head : pill.closest('[role="row"], [role="listitem"]') || pill.closest("[data-testid]");
-          growTag(t, pill, g.font, function () {
-            var r = pill.getBoundingClientRect(), b = row && row.getBoundingClientRect();
-            if (b && (r.bottom > b.bottom - 3 || r.top < b.top + 1)) return false;
-            for (var p = pill.parentElement, n = 0; p && p !== root && n < 4; p = p.parentElement, n++) if (/hidden|clip/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return false;
-            return true;
-          });
-        })(g.el);
-      }
+    var root = document.getElementById("pane-side");
+    if (!root) return;
+    var walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), node, todo = [];
+    while ((node = walk.nextNode())) {
+      var t = node.parentElement, text = node.nodeValue.trim();
+      if (!t || !text || tagSeen.get(t) === text || t.closest("svg, title, style")) continue;
+      todo.push([t, text]);
+    }
+    todo.forEach(function (x) {
+      var t = x[0], text = x[1];
+      if (!t.getClientRects().length) return; // 还没显示出来，下次再看
+      tagSeen.set(t, text);
+      if (t._tag) untag(t); // 这一格换了客户：先还原，再重新看
+      if (text.length > 30 || !/\p{L}/u.test(text) || t.closest('[class*="wat-row-"] > .wat-row-zh, .wat-row-meta')) return;
+      var f = realFont(t);
+      if (!(f.css * f.k < 13)) return;
+      var row = chatRow(t, root);
+      if (!row) return;
+      var a = row.getBoundingClientRect(), r = t.getBoundingClientRect();
+      if (a.height < 76 || r.top < a.top + a.height * 0.55) return; // 时间、名字在上面，消息在中间
+      growTag(t, row, f);
     });
   }
   function deskTick() {
