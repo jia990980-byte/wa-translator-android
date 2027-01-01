@@ -257,6 +257,20 @@ async function aliTry(host, key, body, limit) {
   }
 }
 
+// 阿里云的英文报错说成人话。欠费、免费额度用完返回的也是 403，不能都说成 Key 不对
+function aliWhy(status, er) {
+  const t = ((er && er.code) || "") + " " + ((er && er.message) || "");
+  if (status === 402 || /arrear|good standing|overdue|欠费/i.test(t)) return "阿里云账户欠费了，去阿里云充值，过几分钟就好";
+  if (/free ?tier/i.test(t)) return "免费额度用完了：到阿里云百炼后台，关掉「免费额度用完即停」";
+  if (status === 401 || /(invalid|incorrect).{0,3}api.?key/i.test(t)) return "Key 不对：照阿里云后台复制，别带空格；国内站和国际站的 Key 不能混用";
+  if (/workspace/i.test(t)) return "业务空间 ID 不对，或者这个 Key 没有这个空间的权限";
+  if (status === 403 || /access.?denied|unauthori/i.test(t)) return "没有开通这个模型：到阿里云百炼后台开通";
+  if (status === 404) return "业务空间 ID 或站点不对";
+  if (status === 429 || /throttl|rate limit|quota/i.test(t)) return "请求太频繁，或者额度不够，过一会儿再试";
+  if (status >= 500) return "阿里云那边忙，过一会儿再试";
+  return "";
+}
+
 // 先走上次通的地址，不行换另一个，还不行等一下再来一次
 async function aliPost(c, body, limits) {
   const hosts = await inOrder(c.hosts);
@@ -288,7 +302,7 @@ async function aliDiag() {
       const r = await aliTry(host, c.key, body, 12000);
       if (r.ok) return { name, host, ok: true, ms: Date.now() - t0 };
       const er = (r.data && (r.data.error || r.data)) || {};
-      return { name, host, ok: false, error: "阿里云返回 " + r.status + (er.message || er.code ? "（" + String(er.message || er.code).slice(0, 80) + "）" : "") };
+      return { name, host, ok: false, denied: r.status < 500 && r.status !== 429, error: aliWhy(r.status, er) || "阿里云返回 " + r.status + (er.message || er.code ? "（" + String(er.message || er.code).slice(0, 80) + "）" : "") };
     } catch (e) {
       return { name, host, ok: false, error: e.message };
     }
@@ -321,10 +335,8 @@ async function aliChat(body, limits) {
   if (!res.ok) {
     const er = (data && (data.error || data)) || {};
     const detail = er.message || er.code || "";
-    if (res.status === 401 || res.status === 403) throw new Error("阿里云 Key 无效，或模型没开通（" + detail + "）");
-    if (res.status === 404) throw new Error("业务空间 ID 或站点不对（" + detail + "）");
-    if (res.status === 429) throw new Error("请求太频繁或额度不足，稍后再试");
-    if (res.status === 402 || /arrear|欠费|balance/i.test(detail)) throw new Error("阿里云账户欠费，请充值");
+    const why = aliWhy(res.status, er);
+    if (why) throw new Error(why);
     throw new Error("阿里云翻译出错 " + res.status + "（" + detail + "）");
   }
   const msg = data && data.choices && data.choices[0] && data.choices[0].message;
@@ -791,7 +803,8 @@ async function aliAsr(b64, mime) {
   if (!res.ok) {
     const er = (data && (data.error || data)) || {};
     const detail = er.message || er.code || "";
-    if (res.status === 401 || res.status === 403) throw new Error("阿里云语音识别没开通或 Key 无效（" + detail + "）");
+    const why = aliWhy(res.status, er);
+    if (why) throw new Error(why);
     if (res.status === 429) throw new Error("请求太频繁，稍后再试");
     throw new Error("阿里云语音识别出错 " + res.status + "（" + detail + "）");
   }

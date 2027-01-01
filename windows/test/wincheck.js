@@ -8,6 +8,8 @@ const z = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = [], say = (k, v) => { log.push(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v))); console.log(log[log.length - 1]); fs.writeFileSync(path.join(OUT, 'log.txt'), log.join('\n')); };
 const step = async (name, f) => { const t = Date.now(); try { await f(); } catch (e) { say('✗ ' + name, String((e && e.stack) || e).slice(0, 700)); } say('—', name + ' 用了 ' + Math.round((Date.now() - t) / 1000) + ' 秒'); };
 const find = (dir, name) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) { const r = find(p, name); if (r) return r; } else if (e.name === name) return p; } return ''; };
+const REG = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings';
+const vpn = (dead) => { if (dead) execFileSync('reg', ['add', REG, '/v', 'ProxyServer', '/t', 'REG_SZ', '/d', '127.0.0.1:9', '/f']); execFileSync('reg', ['add', REG, '/v', 'ProxyEnable', '/t', 'REG_DWORD', '/d', dead ? '1' : '0', '/f']); };
 const install = () => execFileSync(SETUP, ['/S'], { timeout: 240000 });
 
 (async () => {
@@ -36,6 +38,8 @@ const install = () => execFileSync(SETUP, ['/S'], { timeout: 240000 });
   const look = async () => { try { return JSON.parse(await J(LOOK)); } catch (e) { return { 页: '读不到 ' + String(e).slice(0, 80) }; } };
   const until = async (f, ms) => { const t = Date.now(); while (Date.now() - t < ms) { const r = await look(); if (f(r)) return { 秒: +((Date.now() - t) / 1000).toFixed(1), ...r }; await z(400); } return { 没等到: Math.round(ms / 1000) + ' 秒', ...(await look()) }; };
   const QR = (r) => !!r.二维码露出;
+  const page = () => app.windows().find((p) => /web\.whatsapp/.test(p.url()));
+  const net = () => J(`(document.querySelector('.wsh-net')||{title:''}).title+' | '+((document.querySelector('.wsh-netbar')||{innerText:'没有横条'}).innerText||'').replace(/\\n/g,' ')`).catch(() => '');
 
   await step('第一次打开', async () => {
     const t = Date.now(); await launch();
@@ -53,29 +57,41 @@ const install = () => execFileSync(SETUP, ['/S'], { timeout: 240000 });
     say('静态 IP 填错', (await p.textContent('#proxyOut')).replace(/\n/g, ' | ')); say('版本', await p.textContent('#ver'));
     await p.click('#done').catch(() => {}); await z(1500); say('点完成后窗口', (await wins()).map((x) => x.url));
   });
+  await step('填了静态 IP 但没打开：不该刷新', async () => {
+    await until((r) => r.我们的提示 !== '没有', 15000); await J(`window.__m=7`); await app.evaluate(({ ipcMain }) => { ipcMain.emit('open-settings'); }); await z(2500);
+    const p = app.windows().find((x) => /settings/.test(x.url())); await p.evaluate(() => document.querySelectorAll('details').forEach((d) => { d.open = true; })); await p.fill('#proxyHost', '203.0.113.77'); await p.fill('#proxyPort', '1081'); await p.click('#done'); await z(4000);
+    say('没刷新', await J(`window.__m===7`));
+  });
   await step('查原因', async () => {
-    await J(`document.querySelector('.wsh-boot-why').click()`); await z(9000);
+    say('登录页', await until((r) => r.我们的提示 !== '没有', 20000)); await shot('3登录页');
+    await page().locator('.wsh-boot-why').click(); await z(9000);
     say('结果', await J(`document.querySelector('.wsh-boot-list').innerText.replace(/\\n+/g,' ')`)); say('二维码', await look()); await shot('3查原因');
-    await J(`document.querySelector('.wsh-boot-x').click()`); await z(300); say('知道了 关掉', await J(`document.querySelector('.wsh-boot-list').hidden`));
+    await page().locator('.wsh-boot-x').click(); await z(300); say('知道了 关掉', await J(`document.querySelector('.wsh-boot-list').hidden`));
+  });
+  await step('窗口缩小，二维码有没有被挡', async () => {
+    for (const [w, h] of [[1000, 640], [820, 560]]) { await app.evaluate(({ BrowserWindow, session }, [a, b]) => BrowserWindow.getAllWindows().find((x) => x.webContents.session === session.fromPartition('persist:whatsapp')).setContentSize(a, b), [w, h]); await z(1500); await page().locator('.wsh-boot-why').click(); await z(6000); say(w + 'x' + h, (await look()).二维码露出); await shot('3窗口' + w); await J(`(document.querySelector('.wsh-boot-x')||{click(){}}).click()`); }
+    await app.evaluate(({ BrowserWindow, session }) => BrowserWindow.getAllWindows().find((x) => x.webContents.session === session.fromPartition('persist:whatsapp')).setContentSize(1000, 680)); await z(800);
   });
   await step('号码登录页放 200 秒', async () => {
-    await J(`(()=>{window.__m=1;const e=[...document.querySelectorAll('#app [role=button],#app button,#app a,#app span,#app div')].filter(x=>/电话号码|phone number/i.test(x.textContent)&&x.textContent.trim().length<24).pop();(e.closest('[role=button],button,a')||e).click()})()`);
-    await z(5000); say('打开后', await look()); await shot('4号码登录'); await z(200000);
-    say('200 秒后', await look()); say('没被刷新', await J(`window.__m===1`));
-    await J(`(()=>{const e=[...document.querySelectorAll('#app [role=button],#app button,#app a,#app span,#app div')].filter(x=>/二维码|QR/i.test(x.textContent)&&x.textContent.trim().length<24).pop();(e.closest('[role=button],button,a')||e).click()})()`);
-    say('回到二维码', await until(QR, 20000));
+    await J(`window.__m=1`); await page().getByText(/电话号码(登录|关联)|phone number/i).last().click(); await z(5000);
+    say('打开后', await look()); say('有号码框', await J(`!!document.querySelector('#app input[type=text],#app input[type=tel]')`)); await shot('4号码登录'); await z(200000);
+    say('200 秒后', await look()); say('没被刷新', await J(`window.__m===1`)); say('还有号码框', await J(`!!document.querySelector('#app input[type=text],#app input[type=tel]')`));
+    await page().getByText(/二维码登录|QR code/i).last().click(); say('回到二维码', await until(QR, 20000));
   });
   await step('清空重登', async () => {
     await J(`localStorage.setItem('wat_test','1');document.querySelector('.wsh-boot-reset').click()`); await z(900); say('问一遍', (await dlg()).slice(-1)); await pick(0);
     await z(700); say('0.7 秒后', await look()); await shot('5清空中');
     say('二维码重新出来', await until(QR, 90000)); say('旧登录', await J(`localStorage.getItem('wat_test')||'已清'`));
   });
-  await step('开着时断网，再来网', async () => {
-    await app.evaluate(({ session }) => session.fromPartition('persist:whatsapp').enableNetworkEmulation({ offline: true }));
-    await app.evaluate(({ BrowserWindow, session }) => { BrowserWindow.getAllWindows().find((w) => w.webContents.session === session.fromPartition('persist:whatsapp')).webContents.reload(); });
-    await z(8000); say('断网 8 秒', await look()); say('弹窗', (await dlg()).slice(-1)); await z(27000); say('断网 35 秒', await look()); await shot('6断网');
-    await app.evaluate(({ session }) => session.fromPartition('persist:whatsapp').disableNetworkEmulation());
-    say('来网后自己进去', await until(QR, 200000)); say('弹窗还开着', (await dlg()).filter((d) => d.open).length);
+  await step('开着时 VPN 断了，再接上', async () => {
+    vpn(true); await app.evaluate(({ session }) => session.fromPartition('persist:whatsapp').closeAllConnections()); await z(75000);
+    say('断了 75 秒', await look()); say('网络小圆点', await net()); await shot('6断开');
+    await page().locator('.wsh-boot-why').click(); await z(30000); say('断开时查原因', await J(`document.querySelector('.wsh-boot-list').innerText.replace(/\\n+/g,' ')`)); await J(`document.querySelector('.wsh-boot-x').click()`);
+    vpn(false); await z(1000); await J(`window.__m=3`); await z(45000); say('接上 45 秒', await look()); say('网络小圆点', await net()); say('二维码换新了没', await J(`document.querySelector('[data-ref]')?document.querySelector('[data-ref]').dataset.ref.slice(0,12):'没有'`));
+  });
+  await step('软件比 VPN 先打开', async () => {
+    await app.evaluate(({ app }) => app.quit()).catch(() => {}); await z(4000); vpn(true); await launch(); await z(1500); say('刚打开', await look()); await z(25000); say('25 秒', await look()); say('弹窗', (await dlg()).slice(-1)); await shot('6没开VPN');
+    await z(60000); say('85 秒', await look()); vpn(false); say('VPN 开了以后自己进去', await until(QR, 240000)); say('弹窗还开着几个', (await dlg()).filter((d) => d.open).length);
   });
   await step('页面崩溃', async () => {
     await app.evaluate(({ BrowserWindow, session }) => BrowserWindow.getAllWindows().find((w) => w.webContents.session === session.fromPartition('persist:whatsapp')).webContents.forcefullyCrashRenderer());
@@ -103,6 +119,7 @@ const install = () => execFileSync(SETUP, ['/S'], { timeout: 240000 });
     await launch(); say('装完再打开', await until(QR, 90000)); const e = JSON.parse(fs.readFileSync(path.join(dir, 'data.json'), 'utf8')); say('客户资料', e.crm); say('文件', fs.readdirSync(dir).filter((x) => /^data/.test(x)));
     await app.evaluate(({ app }) => app.quit()).catch(() => {});
   });
+  try { vpn(false); } catch (_) {}
   say('全部', '跑完'); process.exit(0);
 })().catch((e) => { say('中断', String((e && e.stack) || e)); process.exit(0); });
-setTimeout(() => { say('中断', '超时'); process.exit(0); }, 25 * 60000);
+setTimeout(() => { say('中断', '超时'); process.exit(0); }, 33 * 60000);

@@ -58,6 +58,25 @@ final class AliClient {
 
     private static final String CHAT = "/compatible-mode/v1/chat/completions";
 
+    /** 阿里云的英文报错说成人话。欠费、免费额度用完返回的也是 403，不能都说成 Key 不对。认不出来返回空 */
+    static String why(int status, JSONObject er) {
+        String t = er == null ? "" : (er.optString("code", "") + " " + er.optString("message", "")).toLowerCase(Locale.ROOT);
+        if (status == 402 || t.contains("arrear") || t.contains("good standing") || t.contains("overdue") || t.contains("欠费")) return "阿里云账户欠费了，去阿里云充值，过几分钟就好";
+        if (t.contains("free tier") || t.contains("freetier")) return "免费额度用完了：到阿里云百炼后台，关掉「免费额度用完即停」";
+        if (status == 401 || t.matches("(?s).*(invalid|incorrect).{0,3}api.?key.*")) return "Key 不对：照阿里云后台复制，别带空格；国内站和国际站的 Key 不能混用";
+        if (t.contains("workspace")) return "业务空间 ID 不对，或者这个 Key 没有这个空间的权限";
+        if (status == 403 || t.contains("accessdenied") || t.contains("access denied") || t.contains("unauthori")) return "没有开通这个模型：到阿里云百炼后台开通";
+        if (status == 404) return "业务空间 ID 或站点不对";
+        if (status == 429 || t.contains("throttl") || t.contains("rate limit") || t.contains("quota")) return "请求太频繁，或者额度不够，过一会儿再试";
+        if (status >= 500) return "阿里云那边忙，过一会儿再试";
+        return "";
+    }
+
+    private static JSONObject errorOf(JSONObject data) {
+        JSONObject er = data.optJSONObject("error");
+        return er != null ? er : data;
+    }
+
     private static void require(Context c) throws AliError {
         if (Prefs.aliKey(c).isEmpty()) throw new AliError(0, "请先在 App 里填写阿里云 API Key");
         if (!Prefs.aliWorkspace(c).matches("[a-z0-9-]{3,64}")) throw new AliError(0, "请先在 App 里填写业务空间 ID");
@@ -74,10 +93,8 @@ final class AliClient {
         if (status >= 400) {
             JSONObject er = data.optJSONObject("error");
             String detail = er != null ? er.optString("message", er.optString("code", "")) : data.optString("message", "");
-            if (status == 401 || status == 403) throw new AliError(status, "阿里云 Key 无效，或模型没开通（" + detail + "）");
-            if (status == 404) throw new AliError(status, "业务空间 ID 或站点不对（" + detail + "）");
-            if (status == 429) throw new AliError(status, "请求太频繁或额度不足，稍后再试");
-            if (status == 402 || detail.toLowerCase(Locale.ROOT).contains("arrear")) throw new AliError(status, "阿里云账户欠费，请充值");
+            String why = why(status, errorOf(data));
+            if (!why.isEmpty()) throw new AliError(status, why);
             throw new AliError(status, "阿里云出错 " + status + "（" + detail + "）");
         }
         JSONArray choices = data.optJSONArray("choices");
@@ -272,7 +289,7 @@ final class AliClient {
             byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
             String[] hosts = { AliNet.workspaceHost(c), AliNet.commonHost(c) };
             StringBuilder out = new StringBuilder();
-            int ok = 0;
+            int ok = 0, denied = 0;
             double best = 1e9;
             for (int i = 0; i < hosts.length; i++) {
                 String line;
@@ -284,10 +301,12 @@ final class AliClient {
                         line = "✅ 通（" + String.format(Locale.CHINA, "%.1f", sec) + " 秒）";
                         ok++;
                         if (sec < best) { best = sec; AliNet.good(c, hosts[i]); }
-                    } else if (r.status == 401 || r.status == 403) {
-                        line = "❌ Key 无效，或模型没开通";
                     } else {
-                        line = "❌ 阿里云返回 " + r.status;
+                        JSONObject data;
+                        try { data = new JSONObject(r.text); } catch (Exception e) { data = new JSONObject(); }
+                        String why = why(r.status, errorOf(data));
+                        line = "❌ " + (why.isEmpty() ? "阿里云返回 " + r.status : why);
+                        if (r.status < 500 && r.status != 429) denied++;
                     }
                 } catch (java.net.SocketTimeoutException e) {
                     line = "❌ 超时";
@@ -296,7 +315,7 @@ final class AliClient {
                 }
                 out.append(i == 0 ? "专属地址：" : "通用地址：").append(line).append('\n');
             }
-            out.append(ok == 2 ? "两个都正常。" : ok == 1 ? "可以翻译，不通的那个会自动绕开。" : "两个都不通：开着 VPN 的话换成“规则模式”；再检查 Key 和业务空间 ID。");
+            out.append(ok == 2 ? "两个都正常。" : ok == 1 ? "可以翻译，不通的那个会自动绕开。" : denied == hosts.length ? "网络是通的，是阿里云账号这边的问题，照上面说的改。" : "两个都不通：开着 VPN 的话换成“规则模式”；再检查 Key 和业务空间 ID。");
             if (ok > 0) {
                 out.append("\n阿拉伯语上下文翻译：");
                 try {
@@ -402,7 +421,8 @@ final class AliClient {
         if (status >= 400) {
             JSONObject er = res.optJSONObject("error");
             String detail = er != null ? er.optString("message", "") : "";
-            if (status == 401 || status == 403) throw new AliError(status, "阿里云语音识别没开通或 Key 无效（" + detail + "）");
+            String why = why(status, errorOf(res));
+            if (!why.isEmpty()) throw new AliError(status, why);
             throw new AliError(status, "阿里云语音识别出错 " + status + "（" + detail + "）");
         }
         JSONArray choices = res.optJSONArray("choices");

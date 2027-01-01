@@ -95,7 +95,7 @@
     if (!r || !r.ok) return out('aliOut', '❌ ' + ((r && r.error) || '没有响应'), 'bad');
     const good = r.list.filter((x) => x.ok).length;
     const lines = r.list.map((x) => x.name + '：' + (x.ok ? '✅ 通（' + (x.ms / 1000).toFixed(1) + ' 秒）' : '❌ ' + x.error));
-    lines.push(good ? '可以翻译了' + (good < r.list.length ? '（不通的那个会自动绕开）' : '') : '两个都不通：检查 Key、业务空间 ID；开着 VPN 就换成“规则模式”');
+    lines.push(good ? '可以翻译了' + (good < r.list.length ? '（不通的那个会自动绕开）' : '') : r.list.every((x) => x.denied) ? '网络是通的，是阿里云账号这边的问题，照上面说的改。' : '两个都不通：检查 Key、业务空间 ID；开着 VPN 就换成“规则模式”');
     if (r.smart) lines.push('阿拉伯语上下文翻译：' + (r.smart.ok ? '✅ 可用' : '❌ ' + r.smart.error + '（先用普通翻译）'));
     out('aliOut', lines.join('\n'), good ? (good < r.list.length ? 'warn' : 'ok') : 'bad');
   });

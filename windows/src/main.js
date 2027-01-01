@@ -286,7 +286,7 @@ function proxyConfig() {
 }
 async function applyProxy() {
   const c = proxyConfig();
-  const sig = JSON.stringify(c);
+  const sig = c.on && c.host && c.port ? JSON.stringify(c) : 'off'; // 没打开时，只是改了框里的字，不用刷新 WhatsApp
   if (sig === proxySig) return false;
   const first = proxySig === null;
   proxySig = sig;

@@ -12,15 +12,21 @@ permissions:
 jobs:
   check:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: 下载已发布的安装包
+      - name: 用这个分支的代码打包（不发布）
+        working-directory: windows
         shell: bash
-        run: curl -sSL -o "$RUNNER_TEMP/WA-translator-Setup.exe" https://github.com/jia990980-byte/wa-translator-android/releases/download/windows/WA-translator-Setup.exe && ls -l "$RUNNER_TEMP"
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm ci --no-audit --no-fund
+          npm run dist
+          cp dist/WA-translator-Setup.exe "$(cygpath -u "$RUNNER_TEMP")/"
       - name: 检查
         shell: bash
         run: |
@@ -35,8 +41,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           source .github/emu/seal.sh
-          tar -C "$RUNNER_TEMP/out" -cf "$RUNNER_TEMP/out.tar" .
-          mkdir wc && seal .github/emu/client.pub "$RUNNER_TEMP/out.tar" wc/result.bin
+          T="$(cygpath -u "$RUNNER_TEMP")"
+          tar -C "$T/out" -cf "$T/out.tar" .
+          mkdir wc && seal .github/emu/client.pub "$T/out.tar" wc/result.bin
           cd wc && git init -q && git checkout -q -b wincheck && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "检查结果"
           git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" wincheck

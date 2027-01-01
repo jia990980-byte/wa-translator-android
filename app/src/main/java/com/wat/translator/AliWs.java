@@ -177,7 +177,7 @@ final class AliWs {
                     if (!closed && !finishing) {
                         if (!opened && more) { next.run(); return; }
                         int code = r == null ? 0 : r.code();
-                        toPage("error", "error", code == 401 || code == 403 ? "阿里云 Key 无效或同传模型没开通（" + code + "）" : (opened ? "和阿里云的连接断了" : "连不上阿里云（" + (code == 0 ? "网络" : String.valueOf(code)) + "）"));
+                        toPage("error", "error", code == 401 || code == 403 ? "阿里云不让连（" + code + "）：看看账户有没有欠费、Key 对不对、同传模型开通没有" : (opened ? "和阿里云的连接断了" : "连不上阿里云（" + (code == 0 ? "网络" : String.valueOf(code)) + "）"));
                     }
                     close();
                 });
@@ -239,7 +239,8 @@ final class AliWs {
                 JSONObject er = ev.optJSONObject("error");
                 String msg = er == null ? "阿里云返回错误" : (er.optString("code", "") + "：" + er.optString("message", "")).replaceAll("^：|：$", "");
                 if (!live && attempt >= 0 && nextConfig()) return;
-                toPage("error", "error", msg);
+                String why = AliClient.why(0, er);
+                toPage("error", "error", why.isEmpty() ? msg : why);
                 return;
             } else if ("session.finished".equals(t)) {
                 close();

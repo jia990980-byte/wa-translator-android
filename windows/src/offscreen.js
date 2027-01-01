@@ -95,9 +95,10 @@ chrome.runtime.onConnect.addListener((port) => {
         const er = ev.error || {};
         if (!live && attempt >= 0 && nextConfig()) return;
         const text = [er.code, er.message].filter(Boolean).join("：") || "阿里云返回错误";
+        const why = typeof aliWhy === "function" ? aliWhy(0, er) : "";
         // 已经在同传了：小错误不断开（真断了连接会自己关，再重连）；到时长、额度这类才断
         if (live && !/internal|expired|timeout|quota|limit|arrear|denied|unauthor/i.test(text)) { toPage({ t: "stage", text: "同传中（阿里云提示：" + text.slice(0, 60) + "）" }); return; }
-        toPage({ t: "error", error: text });
+        toPage({ t: "error", error: why || text });
         return;
       } else if (t === "session.finished") { close(); return; }
       // 字幕等其它事件原样转给页面（不含音频）
