@@ -2912,7 +2912,7 @@
     else if (BOOT && phase === "qr") text = ""; // 登录页上不放字，免得挡住二维码
     else if (BOOT && phase === "login" && html.getAttribute("data-wat-sick")) { // 该出二维码却没出，或者线路断着
       if (!sickAt) sickAt = Date.now();
-      if (Date.now() - sickAt > 15000) text = html.getAttribute("data-wat-sick") === "net" ? "网断了，现在登录不了。先看" + (DESK ? "电脑" : "手机") + "的 VPN，网通了会自动好，不用点。" : Date.now() - sickAt > 60000 ? "一直连不上 WhatsApp：VPN 换个节点（香港、新加坡等），再点「刷新」。" : "正在重新连 WhatsApp，卡住了会自动重新打开。";
+      if (Date.now() - sickAt > 15000) text = html.getAttribute("data-wat-sick") === "net" ? (netBar ? "" : "网断了，现在登录不了。先看" + (DESK ? "电脑" : "手机") + "的 VPN，网通了会自动好，不用点。") : Date.now() - sickAt > 60000 ? "一直连不上 WhatsApp：VPN 换个节点（香港、新加坡等），再点「刷新」。" : "正在重新连 WhatsApp，卡住了会自动重新打开。";
     }
     else if (waited >= 15000 && phase === "load") text = BOOT ? "一直转圈进不去？先看" + (DESK ? "电脑" : "手机") + "的 VPN 开了没有，再点「查原因」。" : "一直转圈进不去？先看" + (DESK ? "电脑" : "手机") + "的 VPN 开了没有。用了静态 IP 的话，进设置点「测试代理」，或先关掉静态 IP 试一次。";
     if (phase !== "login" || !html.getAttribute("data-wat-sick")) sickAt = 0;

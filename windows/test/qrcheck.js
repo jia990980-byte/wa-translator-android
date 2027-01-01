@@ -27,9 +27,10 @@ return {st:String(s.state),sm:String(s.stream),ref:r?r.dataset.ref:'',qr:!!c&&c.
 // 号码登录：只用美国留给影视剧用的假号码（+1 202-555-01xx，永远不会分给真人），不会打扰任何人
 const NUM = '+1 202555014';
 const CASES = [
-  ['断 20 秒', 'refuse', 20, 100, {}], ['断 20 秒，第二次', 'refuse', 20, 100, {}], ['断 6 秒', 'refuse', 6, 100, {}], ['断 100 秒', 'refuse', 100, 100, {}], ['断 100 秒不吭声', 'hole', 100, 100, {}],
-  ['号码登录页，断 30 秒', 'refuse', 30, 100, { num: 1 }], ['一直放着不动', null, 0, 260, {}], ['一直放着不动，第二次', null, 0, 260, {}],
-  ['假号码，正常时', null, 0, 1, { ask: 'ok' }], ['假号码，正常时，第二次', null, 0, 1, { ask: 'ok' }], ['假号码，放了 200 秒再填', null, 0, 1, { ask: 'idle' }], ['假号码，卡住时填', null, 0, 1, { ask: 'stuck' }]
+  ['关联码出来后，一直放着', null, 0, 1, { ask: 'ok', keep: 330 }], ['关联码出来后，一直放着，第二次', null, 0, 1, { ask: 'ok', keep: 330 }],
+  ['关联码出来后，断 20 秒', null, 0, 1, { ask: 'ok', keep: 240, cut: ['refuse', 20] }], ['关联码出来后，断 20 秒，第二次', null, 0, 1, { ask: 'ok', keep: 240, cut: ['refuse', 20] }], ['关联码出来后，断 20 秒，第三次', null, 0, 1, { ask: 'ok', keep: 240, cut: ['refuse', 20] }],
+  ['关联码出来后，断 60 秒不吭声', null, 0, 1, { ask: 'ok', keep: 240, cut: ['hole', 60] }], ['关联码出来后，断 60 秒不吭声，第二次', null, 0, 1, { ask: 'ok', keep: 240, cut: ['hole', 60] }],
+  ['断 20 秒', 'refuse', 20, 60, {}]
 ];
 (async () => {
   const all = await Promise.all(CASES.filter((c) => !ONLY || ONLY.test(c[0])).map(async ([name, how, off, after, opt], i) => {
@@ -54,7 +55,7 @@ const KIND = `(()=>{try{return '连接 '+String(window.require('WAWebSocketModel
         if (opt.ask === 'ok') { await page().getByText(/使用电话号码登录/).last().click(); await z(4000); }
         log.push('填之前 ' + await page().evaluate(KIND));
         const box = page().locator('input[data-testid="phone-number-input"]'); await box.click(); await box.fill(NUM + i % 10); await z(800); await page().getByText(/^下一步$/).last().click();
-        let was = '', t1 = Date.now(); while (Date.now() - t1 < 40000) { const n = await page().evaluate(`(()=>{const a=document.getElementById('app');const c=document.querySelector('[data-link-code]');return (c?'有关联码 ':'')+(a?a.innerText:'').replace(/\\s+/g,' ').replace(/^.*?共享等。 下载 /,'').slice(0,230)+' ｜testid '+[...document.querySelectorAll('#app [data-testid]')].map(x=>x.getAttribute('data-testid')).filter(x=>/link|code|phone/.test(x)).join(',').slice(0,200)})()`).catch(() => '读不到') + ' ｜' + await page().evaluate(KIND).catch(() => ''); if (n !== was) { was = n; log.push(Math.round((Date.now() - t1) / 1000) + ' 秒：' + n); } await z(1000); }
+        let was = '', t1 = Date.now(), cutAt = 0, upAt = 0; while (Date.now() - t1 < (opt.keep || 40) * 1000) { if (opt.cut && !cutAt && Date.now() - t1 > 10000) { cutAt = Date.now(); v.set(opt.cut[0]); log.push('—— 断网'); } if (cutAt && !upAt && Date.now() - cutAt > opt.cut[1] * 1000) { upAt = Date.now(); v.set('ok'); log.push('—— 接上'); } const n = await page().evaluate(`(()=>{const a=document.getElementById('app');const c=document.querySelector('[data-link-code]');return (c?'有关联码 ':'')+(a?a.innerText:'').replace(/\\s+/g,' ').replace(/^.*?共享等。 下载 /,'').slice(0,230)+' ｜testid '+[...document.querySelectorAll('#app [data-testid]')].map(x=>x.getAttribute('data-testid')).filter(x=>/link|code|phone/.test(x)).join(',').slice(0,200)})()`).catch(() => '读不到') + ' ｜' + await page().evaluate(KIND).catch(() => ''); if (n !== was) { was = n; log.push(Math.round((Date.now() - t1) / 1000) + ' 秒：' + n); } await z(1000); }
         await shot('ask' + i);
       }
       const ids = []; let last = '', phase = '通', start = Date.now(), cut = 0, back = 0, good = 0, stale = 0;
