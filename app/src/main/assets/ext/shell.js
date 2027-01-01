@@ -154,8 +154,8 @@
     var mask = el("div", "wsh-mask" + (opts.full ? " wsh-drawer" : "")), box = el("div", "wsh-sheet" + (opts.wide ? " wsh-wide" : "") + (opts.full ? " wsh-full" : opts.tall ? " wsh-tall" : ""));
     var head = el("div", "wsh-sh-head");
     var s = { mask: mask, body: el("div", "wsh-sh-body") };
-    // 电脑上：弹窗打开时键盘不能还停在聊天输入框里
-    var typing = DESK ? document.activeElement : null;
+    // 电脑上：弹窗打开时键盘不能还停在聊天输入框里。手机上：长的面板要把键盘收起来，不然挡住一半；关掉时再放回去
+    var typing = DESK || opts.tall || opts.full ? document.activeElement : null;
     if (typing && typing.blur) typing.blur();
     s.close = function (silent) {
       var i = sheets.indexOf(s);
