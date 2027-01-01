@@ -19,10 +19,12 @@
   const waReq = (name) => { if (!document.getElementById("side")) throw new Error("还没登录好"); return window.require(name); };
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
+  let watErrs = () => [];
   // ---------- 刷新记录（排查 WhatsApp 自己刷新的原因） ----------
   // 记下页面关闭/刷新前的最后一些报错、是不是自己按了刷新、内存用量；只存在这台电脑上，下次打开时交给扩展显示在设置页。
   try {
     const errs = [];
+    watErrs = () => errs;
     const started = Date.now();
     let userReload = false;
     const keep = (kind, msg, stack) => {
@@ -59,6 +61,15 @@
       setTimeout(() => post({ __wat: "reloadlog", rec: prev, nav }), 4000);
     }
   } catch (_) {}
+
+  // 「正在加载你的对话」好几分钟不动时，看一眼 WhatsApp 自己停在哪一步（只在卡住时看，只读）
+  window.addEventListener("message", (e) => {
+    if (e.source !== window || !e.data || e.data.__wat !== "stuck-req") return;
+    const out = { __wat: "stuck", state: "", synced: null, err: "" };
+    try { const s = window.require("WAWebSocketModel").Socket; out.state = String(s.state || ""); out.synced = typeof s.hasSynced === "boolean" ? s.hasSynced : null; } catch (_) {}
+    try { out.err = watErrs().slice(-1).map((x) => x.msg.slice(0, 90)).join(""); } catch (_) {}
+    post(out);
+  });
 
   // ---------- 回车拦截 ----------
   // 只有扩展的 content.js 已经发来设置（说明它在运行）时才拦截，否则不影响正常使用。

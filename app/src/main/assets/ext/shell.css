@@ -294,6 +294,7 @@ html:not(.wsh-desk) .wsh-boot { top: auto; bottom: calc(18px + env(safe-area-ins
 .wsh-boot button:focus-visible { outline: 2px solid #111b21; outline-offset: 2px; }
 .wsh-boot p { margin: 0; max-width: 300px; padding: 10px 13px; border-radius: 12px; background: #fff; border: 1px solid #f0d9a8; color: #5c4408; font-size: 13px; line-height: 1.6; box-shadow: 0 4px 16px rgba(17, 27, 33, 0.1); }
 .wsh-boot p[hidden] { display: none; }
+.wsh-boot > p { white-space: pre-line; overflow-wrap: anywhere; }
 .wsh-boot button[disabled] { opacity: .6; }
 .wsh-boot-list { width: 300px; box-sizing: border-box; padding: 6px 14px; border-radius: 12px; background: #fff; border: 1px solid #d6dde3; color: #111b21; font-size: 13px; line-height: 1.55; box-shadow: 0 4px 16px rgba(17, 27, 33, 0.1); }
 .wsh-boot-list[hidden] { display: none; }

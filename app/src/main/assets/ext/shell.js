@@ -2759,10 +2759,34 @@
     var app = document.getElementById("app") || document.body, bar = app.querySelector("progress, [role=progressbar]");
     var qr = !!app.querySelector("[data-ref], canvas");
     if (qr) qrSeen = true;
-    var p = qr ? "qr" : qrSeen ? "sync" : "load";
+    // 已经登录、正在加载对话的（重新打开软件时也会有这一屏）都算同步，不能当成没打开
+    var p = qr ? "qr" : qrSeen || /正在加载你|正在加载您|正在載入|同步|正在下载消息|端到端加密|end-to-end|loading your chats|syncing|downloading messages/i.test(app.innerText || "") ? "sync" : "load";
     var sig = p + (bar ? "|" + (bar.value || bar.getAttribute("aria-valuenow") || "") : "") + "|" + (app.innerText || "").slice(0, 300);
     if (sig !== bootSig) { bootSig = sig; sigAt = Date.now(); }
     return p;
+  }
+  // 卡在同步：3 分钟不动就看停在哪一步，自己处理；处理不了再告诉用户做哪一件事
+  var stuck = null;
+  window.addEventListener("message", function (e) {
+    if (e.source !== window || !e.data || e.data.__wat !== "stuck" || !stuck) return;
+    stuck.state = String(e.data.state || ""); stuck.synced = e.data.synced; stuck.err = String(e.data.err || "");
+  });
+  function helpSync(still) {
+    if (still < 180000) { stuck = null; return; }
+    if (!stuck) stuck = { at: 0, tried: false, over: false, text: "" };
+    if (Date.now() - stuck.at > 15000) { stuck.at = Date.now(); window.postMessage({ __wat: "stuck-req" }, "*"); }
+    if (stuck.state === undefined) return;
+    var line = stuck.state && !/^(CONNECTED|PAIRING)$/.test(stuck.state), phone = !line && stuck.synced === false;
+    // 手机还在传时多等一会儿；线路断了、或者已经传完只是页面没出来，马上重开
+    if (!stuck.tried && still > (phone || !stuck.state ? 480000 : 180000)) {
+      stuck.tried = true;
+      BOOT.revive().then(function (ok) { if (!ok && stuck) stuck.over = true; }, function () { if (stuck) stuck.over = true; });
+    }
+    var code = "\n（" + (stuck.state || "未知") + "，" + (stuck.synced === false ? "没传完" : stuck.synced ? "已传完" : "不清楚") + (stuck.err ? "，" + stuck.err : "") + "）";
+    stuck.text = (line ? (stuck.over ? "电脑到 WhatsApp 的线路一直不通。VPN 换个节点（香港、新加坡等），会自动接上，不用重新扫码。" : "电脑到 WhatsApp 的线路断了，正在自动重连。VPN 换个节点会更快。")
+      : stuck.over ? "这次登录坏了，自动重开也没用。手机 WhatsApp「已关联的设备」里退出这台电脑，再点上面的「清空重登」扫码。"
+      : phone ? "电脑这边是好的，在等手机把聊天记录传过来。手机打开 WhatsApp 停在那里，别切走、别锁屏。"
+      : "有点久了，正在自动处理，不用管。") + code;
   }
   function drawDoctor(box, r) {
     box.textContent = "";
@@ -2813,6 +2837,7 @@
       reviving = true;
       BOOT.revive().then(function (ok) { if (ok) toast("一直没打开，正在重新打开"); }, function () {});
     }
+    if (BOOT && phase === "sync") helpSync(still); else stuck = null;
     if (waited < 2000) return;
     if (!bootEl) {
       bootEl = el("div", "wsh-boot");
@@ -2830,7 +2855,7 @@
     }
     if (!bootEl.isConnected) document.body.appendChild(bootEl);
     var text = "";
-    if (BOOT && phase === "sync") text = still < 180000 ? "正在同步聊天，第一次要等几分钟。手机别锁屏，WhatsApp 开着，这个窗口别关，也别刷新。" : "已经 3 分钟没动了，可能卡住了。先点「查原因」；都是好的，再点「清空重登」。";
+    if (BOOT && phase === "sync") text = stuck && stuck.text || "正在同步聊天，第一次要等几分钟。手机打开 WhatsApp 别切走、别锁屏。卡住了软件会自己处理。";
     else if (BOOT && phase === "qr") text = ""; // 登录页上不放字，免得挡住二维码
     else if (waited >= 15000) text = BOOT ? "一直转圈进不去？先看电脑的 VPN 开了没有，再点「查原因」。" : "一直转圈进不去？先看" + (DESK ? "电脑" : "手机") + "的 VPN 开了没有。用了静态 IP 的话，进设置点「测试代理」，或先关掉静态 IP 试一次。";
     var p = bootEl.querySelector(":scope > p");
