@@ -34,7 +34,7 @@ jobs:
         run: |
           source .github/emu/seal.sh
           T="$RUNNER_TEMP"; touch "$T/out/log.txt"
-          tar -C "$T/out" -cf "$T/out.tar" log.txt
+          (cd "$T/out" && tar -cf "$T/out.tar" log.txt $(ls | grep png || true))
           mkdir wc && seal .github/emu/client.pub "$T/out.tar" wc/result.bin
           cd wc && git init -q && git checkout -q -b qrcheck && git add -A
           git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "检查结果"
