@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>WA翻译助手</title>
+<style>
+body{margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#f2f3f6;color:#111b21;font:15px/1.7 "Microsoft YaHei",system-ui,sans-serif;text-align:center}
+i{width:38px;height:38px;border:4px solid #d3dcef;border-top-color:#1b66f5;border-radius:50%;animation:r 1s linear infinite}
+b{font-size:19px}p{margin:0;max-width:420px;padding:0 20px;color:#54616b}
+@keyframes r{to{transform:rotate(360deg)}}@media (prefers-reduced-motion:reduce){i{animation-duration:4s}}
+</style>
+<i></i><b id="t"></b><p id="p"></p>
+<script>
+var clean=location.hash==='#clean',s=Date.now();
+function f(){var n=Math.round((Date.now()-s)/1000);
+t.textContent=clean?'正在清空，马上出二维码':'正在打开 WhatsApp';
+p.textContent=n<15?(clean?'客户资料和设置都留着。不用点，等一下就好。':'不用点，等一下就好。'):n<45?'正在重新下载页面文件，网慢的时候要 1 分钟左右。已经等了 '+n+' 秒。':'网有点慢，正在自动重试。可以看一下 VPN，换个节点会更快。已经等了 '+n+' 秒。'}
+var t=document.getElementById('t'),p=document.getElementById('p');f();setInterval(f,1000);
+</script></html>
