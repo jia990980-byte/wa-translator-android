@@ -1,0 +1,42 @@
+name: 电脑版检查（只测试，不发布）
+
+on:
+  push:
+    branches: [wa-pages]
+    paths: ['windows/test/**', '.github/workflows/wincheck.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 下载已发布的安装包
+        shell: bash
+        run: curl -sSL -o "$RUNNER_TEMP/WA-translator-Setup.exe" https://github.com/jia990980-byte/wa-translator-android/releases/download/windows/WA-translator-Setup.exe && ls -l "$RUNNER_TEMP"
+      - name: 检查
+        shell: bash
+        run: |
+          export OUT="$(cygpath -w "$RUNNER_TEMP/out")" SETUP="$(cygpath -w "$RUNNER_TEMP/WA-translator-Setup.exe")"
+          mkdir -p "$RUNNER_TEMP/out"
+          cd "$RUNNER_TEMP" && npm init -y > /dev/null && npm i --no-audit --no-fund playwright-core@1.56.1 > /dev/null
+          cp "$GITHUB_WORKSPACE/windows/test/wincheck.js" . && node wincheck.js
+      - name: 结果加密后存到 wincheck 分支（公开仓库里只有乱码）
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source .github/emu/seal.sh
+          tar -C "$RUNNER_TEMP/out" -cf "$RUNNER_TEMP/out.tar" .
+          mkdir wc && seal .github/emu/client.pub "$RUNNER_TEMP/out.tar" wc/result.bin
+          cd wc && git init -q && git checkout -q -b wincheck && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "检查结果"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" wincheck
