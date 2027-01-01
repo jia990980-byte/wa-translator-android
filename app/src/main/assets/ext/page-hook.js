@@ -123,13 +123,14 @@
   function scanned() {
     try { const m = window.require("WAWebUserPrefsMeUser"); return ["getMaybeMePnUser", "getMaybeMeDevicePn", "getMaybeMeLidUser"].some((k) => typeof m[k] === "function" && !!m[k]()); } catch (_) { return false; }
   }
+  function recent(k) { try { return JSON.parse(sessionStorage.getItem(k) || "[]").filter((t) => Date.now() - t < 600000); } catch (_) { return []; } }
   document.addEventListener("input", () => { sick.typeAt = Date.now(); }, true);
   setInterval(() => {
     const now = Date.now(), root = document.documentElement, bad = loginSick();
     if (now - sick.tick > 10000) sick.at = sick.okAt = 0; // 手机切到后台停过：回来重新数
     sick.tick = now;
     window.__watLoginOk = !bad; // 手机版点「获取关联码」前先看这个
-    if (!bad) { sick.at = sick.okAt = 0; if (bad === false) sick.well = true; if (root.hasAttribute("data-wat-sick")) root.removeAttribute("data-wat-sick"); return; }
+    if (!bad) { sick.at = sick.okAt = 0; if (bad === false && !sick.well) { sick.well = true; try { sessionStorage.removeItem("__wat_login_bad"); } catch (_) {} } if (root.hasAttribute("data-wat-sick")) root.removeAttribute("data-wat-sick"); return; }
     if (!sick.at) sick.at = now;
     if (!sick.busy && now - sick.askAt > 4000) {
       sick.busy = true; sick.askAt = now;
@@ -139,10 +140,10 @@
     if (now - sick.at > 3000) root.setAttribute("data-wat-sick", sick.okAt ? "wait" : "net");
     const k = sick.well ? 1 : 4; // 刚打开还没出过码的，可能只是网慢，多等一会儿
     if (!sick.okAt || now - sick.at < 12000 * k || now - sick.okAt < 9000 * k || now - sick.seenAt > 9000 || now - sick.typeAt < 6000) return;
-    let old = [];
-    try { old = JSON.parse(sessionStorage.getItem("__wat_login_re") || "[]").filter((t) => now - t < 600000); } catch (_) {}
-    if (old.length >= 4 || scanned()) return; // 10 分钟最多 4 次
-    try { sessionStorage.setItem("__wat_login_re", JSON.stringify([...old, now])); } catch (_) { return; }
+    // 10 分钟里：连着 4 次重新打开都没好就停；好了又断的不算在这 4 次里，总共最多 10 次
+    const all = recent("__wat_login_re"), fail = recent("__wat_login_bad");
+    if (fail.length >= 4 || all.length >= 10 || scanned()) return;
+    try { sessionStorage.setItem("__wat_login_re", JSON.stringify([...all, now])); sessionStorage.setItem("__wat_login_bad", JSON.stringify([...fail, now])); } catch (_) { return; }
     location.reload();
   }, 2000);
 

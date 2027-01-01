@@ -418,14 +418,25 @@ function setupWaSession() {
 let failTimer = null, failBox = null, revived = [];
 const waFetch = (u, o) => session.fromPartition('persist:whatsapp').fetch(u, o);
 const doctor = makeDoctor({ fetch: waFetch, net: () => watch.test(), dir: app.getPath('userData') });
-// 等的时候给用户看的页面，不能是一片白。40 秒还没打开就再连一次
+// 等的时候给用户看的页面，不能是一片白。40 秒还没打开就再连一次；网已经通了（比如刚开好 VPN）只是这一次卡住了，20 秒左右就再连
 let waitTimer = null;
 const waiting = (why) => waWin.loadFile(path.join(__dirname, 'waiting.html'), { hash: why }).catch(() => {});
 const loadWa = () => {
   clearInterval(waitTimer);
   if (!waWin) return;
-  const go = () => { if (waWin) waWin.loadURL(WA_URL, { userAgent: UA }).catch(() => {}); else clearInterval(waitTimer); };
-  waitTimer = setInterval(() => { if (!waWin || isWaUrl(waWin.webContents.getURL())) clearInterval(waitTimer); else if (!failBox) go(); }, 40000);
+  let at = 0, asking = false;
+  const go = () => { at = Date.now(); if (waWin) waWin.loadURL(WA_URL, { userAgent: UA }).catch(() => {}); };
+  const timer = waitTimer = setInterval(async () => {
+    if (!waWin || isWaUrl(waWin.webContents.getURL())) return clearInterval(timer);
+    const began = at;
+    if (failBox || asking) return;
+    if (Date.now() - at > 40000) return go();
+    if (Date.now() - at < 15000) return;
+    asking = true;
+    const ok = await waFetch('https://web.whatsapp.com/favicon.ico?wat=' + Date.now(), { method: 'HEAD', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(6000) }).then(() => true, () => false);
+    asking = false;
+    if (ok && timer === waitTimer && began === at && !failBox && waWin && !isWaUrl(waWin.webContents.getURL())) go();
+  }, 5000);
   go();
 };
 const within = (p, ms) => Promise.race([p.catch(() => {}), new Promise((r) => setTimeout(r, ms))]); // 清理卡住也要往下走
@@ -450,6 +461,7 @@ ipcMain.handle('wa-reset', async (e) => {
   if (!oneWa(e)) return false;
   const r = await dialog.showMessageBox(waWin, { type: 'question', message: '清空后重新扫码？', detail: '会删掉这台电脑上的 WhatsApp 登录和聊天记录，手机上的聊天不会少。\n客户资料、备注、设置都留着。\n\n清空后，请先在手机 WhatsApp「已关联的设备」里，把这台电脑旧的登录退出，再扫码。', buttons: ['清空，重新扫码', '取消'], defaultId: 1, cancelId: 1 });
   if (r.response !== 0 || !waWin) return false;
+  clearInterval(waitTimer); // 清完以前别去打开 WhatsApp
   await waiting('clean'); // 先离开 WhatsApp 页面，资料库才删得掉
   await within(session.fromPartition('persist:whatsapp').clearStorageData(), 30000); // 登录都在这里。下载过的页面文件不删，二维码出来得快
   revived = [];
@@ -469,7 +481,7 @@ async function createWa() {
     clearInterval(failTimer);
     if (failBox) failBox.abort();
     const box = failBox = new AbortController();
-    const again = () => { clearInterval(failTimer); if (failBox === box) failBox = null; box.abort(); if (waWin) waWin.loadURL(WA_URL, { userAgent: UA }).catch(() => {}); };
+    const again = () => { clearInterval(failTimer); if (failBox === box) failBox = null; box.abort(); loadWa(); };
     let trying = false;
     failTimer = setInterval(async () => {
       if (trying) return;

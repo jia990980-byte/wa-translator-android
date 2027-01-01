@@ -93,6 +93,14 @@ const install = () => execFileSync(SETUP, ['/S'], { timeout: 240000 });
     while (Date.now() - t0 < 170000 && !back) { await z(2500); const s = Math.round((Date.now() - t0) / 1000), r = await J(REF), v = await look(); if (s > 18 && s < 22) await shot('6接上20秒'); if (r && r !== old && v.二维码露出) back = s + ' 秒'; }
     say('VPN 接上后，新二维码回来用了', back || '170 秒还没回来'); say('WhatsApp 的状态', await page().evaluate(SOCK)); say('网络小圆点', await net()); await shot('6接上');
   });
+  await step('VPN 换节点，断 8 秒，连着 3 次', async () => {
+    const REF = `(document.querySelector('[data-ref]')||{dataset:{}}).dataset.ref||''`;
+    for (let i = 1; i <= 3; i++) {
+      await until(QR, 60000); await z(6000); const old = await J(REF); vpn(true); await app.evaluate(({ session }) => session.fromPartition('persist:whatsapp').closeAllConnections()); await z(8000); vpn(false);
+      const t0 = Date.now(); let back = ''; while (Date.now() - t0 < 90000 && !back) { await z(1000); const r = await J(REF).catch(() => ''), v = await look(); if (r && r !== old && v.二维码露出) back = Math.round((Date.now() - t0) / 1000) + ' 秒'; }
+      say('第 ' + i + ' 次，新码用了', back || '90 秒还没出来');
+    }
+  });
   await step('软件比 VPN 先打开', async () => {
     await app.evaluate(({ app }) => app.quit()).catch(() => {}); await z(4000); vpn(true); await launch(); await z(1500); say('刚打开', await look()); await z(25000); say('25 秒', await look()); say('弹窗', (await dlg()).slice(-1)); await shot('6没开VPN');
     await z(60000); say('85 秒', await look()); vpn(false); await shot('6没开VPN久'); say('弹窗', (await dlg()).slice(-1)); say('VPN 开了以后自己进去', await until(QR, 240000)); say('弹窗还开着几个', (await dlg()).filter((d) => d.open).length);

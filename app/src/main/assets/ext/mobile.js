@@ -362,6 +362,8 @@
     }
   }
   setInterval(loginTick, 700);
+  // 刚打开时马上盖上我们的登录页，别让 WhatsApp 原来的页面闪一下
+  setInterval(function () { if (!document.getElementById("side") && !LOGIN.fallback && !document.querySelector(".wl") && document.querySelector('[data-testid="link_device_qr_phone_number_link"], #app [data-ref]')) loginTick(); }, 120);
 
   // ---------- 排版 ----------
   // WhatsApp 网页版的主容器（class 是 two 或 three）里依次是：

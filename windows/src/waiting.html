@@ -11,6 +11,6 @@ var s=Date.now(),t=document.getElementById('t'),p=document.getElementById('p');
 function f(){var k=location.hash.slice(1),n=Math.round((Date.now()-s)/1000),w='已经等了 '+n+' 秒。';
 if(k==='offline'){t.textContent='现在连不上 WhatsApp';p.textContent='先看 VPN 开了没有，或者换个节点。网一通，这里会自己进去，不用点。'+w;return}
 t.textContent=k==='clean'?'正在清空，马上出二维码':'正在打开 WhatsApp';
-p.textContent=n<15?(k==='clean'?'客户资料和设置都留着。不用点，等一下就好。':'不用点，等一下就好。'):n<45?'正在重新下载页面文件，网慢的时候要 1 分钟左右。'+w:'网有点慢，正在自动重试。可以看一下 VPN，换个节点会更快。'+w}
+p.textContent=n<15?(k==='clean'?'客户资料和设置都留着。不用点，等一下就好。':'不用点，等一下就好。'):n<45?(k==='clean'?'正在重新下载页面文件，网慢的时候要 1 分钟左右。':'网慢的时候要 1 分钟左右。VPN 没开的话先打开，开了会自己进去。')+w:'网有点慢，正在自动重试。可以看一下 VPN，换个节点会更快。'+w}
 f();setInterval(f,1000);addEventListener('hashchange',function(){s=Date.now();f()});
 </script></html>
