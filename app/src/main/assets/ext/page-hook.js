@@ -727,6 +727,7 @@ registerProcessor("wat-play",WatPlay);`;
       if (this.closed) return;
       const i16 = new Int16Array(f.length);
       for (let i = 0; i < f.length; i++) { const x = Math.max(-1, Math.min(1, f[i])); i16[i] = x < 0 ? x * 32768 : x * 32767; }
+      if (this.kind === "mine" && call.entry && call.entry.sub.enabled) for (let i = 0; i < f.length; i += 8) if (f[i] > 0.02) { over.mineLoud = Date.now(); break; }
       const b64 = b64FromInt16(i16);
       if (this.live) return wsPost(this.sid, { t: "audio", b64 });
       this.early.push(b64); // 最多存 5 秒
@@ -1087,6 +1088,52 @@ registerProcessor("wat-play",WatPlay);`;
     return (rtc || usable[0]).t;
   }
 
+  // ---------- 电话挂了没有 ----------
+  // WhatsApp 挂断后，麦克风和声音通道不一定马上关掉，光看它们会以为还在通话，所以再看：
+  // 1) WhatsApp 自己记的“当前通话” 2) 挂断按钮 3) 两边都很久没声音
+  const ENDED = new Set([0, 13, "ENDED", "REJECTED", "FAILED", "NOT_ANSWERED", "HANDLED_REMOTELY"]);
+  let waStore = null, waTry = 0, waSeen = false; // waSeen：这个记号在本页见过“通话中”，才信它的“没有通话”
+  function waInCall() { // true 通话中 / false 没有通话 / null 不知道
+    try {
+      if (!waStore) {
+        if (Date.now() - waTry < 3000 || typeof window.require !== "function") return null;
+        waTry = Date.now();
+        const m = window.require("WAWebCallCollection");
+        waStore = [m && m.CallCollection, m && m.default, m].find((x) => x && typeof x === "object" && "activeCall" in x) || null;
+        if (!waStore) return null;
+      }
+      const c = waStore.activeCall;
+      let st; try { st = c && c.getState ? c.getState() : undefined; } catch (_) {}
+      const on = !!c && !ENDED.has(st);
+      if (on) waSeen = true;
+      return on ? true : (waSeen ? false : null);
+    } catch (_) { return null; }
+  }
+  const over = { btn: false, since: 0, blocked: false, at: 0, sub: null };
+  function lastRemoteLoud() { let t = 0; for (const [k, m] of meters) if (live(k) && m.lastLoud > t) t = m.lastLoud; return t; }
+  // 通话中：返回 true 表示电话已经挂了
+  function callOver() {
+    const now = Date.now(), wa = waInCall();
+    if (vctl.callUi) over.btn = true;
+    let gone = false, wait = 0;
+    if (wa !== null) { gone = wa === false; wait = 1500; }
+    else if (over.btn) { gone = !vctl.callUi && now - lastRemoteLoud() > 4000; wait = 4000; }
+    else {
+      const mine = Math.max(call.startedAt || 0, over.mineLoud || 0);
+      gone = now - Math.max(lastRemoteLoud(), mine) > 120000; wait = 0;
+    }
+    if (!gone) { over.since = 0; return false; }
+    if (!over.since) over.since = now;
+    return now - over.since >= wait;
+  }
+  // 挂断后通道还开着：不要马上又当成新电话。真的有电话了（WhatsApp 说有、按钮又出现、换了新麦克风、客户又有声音）才再开始
+  function callBlocked(entry) {
+    const wa = waInCall();
+    if (wa !== null) { if (wa) over.blocked = false; return !wa; }
+    if (over.blocked && (vctl.callUi || (entry && entry.sub !== over.sub) || lastRemoteLoud() > over.at + 1000)) over.blocked = false;
+    return over.blocked;
+  }
+
   function tick() {
     for (const e of subs) {
       if (!live(e.real) || !live(e.sub)) continue;
@@ -1098,9 +1145,14 @@ registerProcessor("wat-play",WatPlay);`;
     if (entry && vctl.enabled) for (const c of candidates()) meterOf(c.t); // 有麦克风在用时，给每路远端声音装上音量表
     const rt = pickRemote();
     const inCall = !!(entry && rt);
-    if (vctl.enabled && !vctl.paused && inCall && !call.active) startCall(entry, rt);
+    if (vctl.enabled && !vctl.paused && inCall && !call.active) {
+      if (!callBlocked(entry)) { over.btn = false; over.since = 0; over.mineLoud = 0; call.startedAt = Date.now(); startCall(entry, rt); }
+    }
     else if (call.active && !inCall) stopCall("ended");
-    else if (call.active) {
+    else if (call.active && callOver()) {
+      Object.assign(over, { blocked: true, at: Date.now(), sub: entry.sub, since: 0 });
+      stopCall("ended");
+    } else if (call.active) {
       routeAll(); // 通话中 WhatsApp 新开的麦克风也接上译音
       // 客户那一路选错了（一直没声音，而另一路有声音）：换过去
       const now = Date.now();

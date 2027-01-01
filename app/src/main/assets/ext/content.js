@@ -1351,6 +1351,8 @@
     if (oneCall && !callUiVisible && oneCall.at && Date.now() - oneCall.at > 60000) { oneCall = null; callPaused = false; pushPageCtl(); }
   }
 
+  setInterval(() => { if (cv.state && cv.state !== "ended" && cv.state !== "off") detectCallUi(); }, 1000); // 通话中每秒看一眼挂断按钮还在不在
+
   // 刷新记录：页面脚本在打开时交来“上次关闭前”的情况，存到扩展里，设置页可以看
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data || e.data.__wat !== "reloadlog") return;
@@ -1427,7 +1429,7 @@
         finishCallRecord();
         if (m.state === "ended" && oneCall) { oneCall = null; callPaused = false; pushPageCtl(); } // 只对这一通电话有效
         clearTimeout(cv.hideTimer);
-        cv.hideTimer = setTimeout(() => { if (cv.state === "ended" || cv.state === "off") removeCallPanel(); }, 5000);
+        cv.hideTimer = setTimeout(() => { if (cv.state === "ended" || cv.state === "off") removeCallPanel(); }, 3000);
       } else {
         clearTimeout(cv.hideTimer);
         ensureCallPanel();
