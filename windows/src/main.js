@@ -19,6 +19,7 @@ if (SMOKE) app.setPath('userData', path.join(SMOKE, 'profile'));
 const CHROME = process.versions.chrome.split('.')[0];
 const UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROME}.0.0.0 Safari/537.36`;
 app.userAgentFallback = UA;
+app.commandLine.appendSwitch('lang', 'zh-CN'); // 系统是别的语言时，WhatsApp 页面也用中文
 app.setAppUserModelId('com.wat.translator.desktop');
 
 const ICON = path.join(__dirname, '..', 'build', 'icon.png');

@@ -46,7 +46,7 @@
     var hasFocus = proto.hasFocus;
     proto.hasFocus = function () { return away ? false : hasFocus.call(this); };
     window.__watHidden = function (h) {
-      h = !!h;
+      h = !!h && !window.__watLinking; // 正在关联时人要切到 WhatsApp 里等，这几分钟别让网页以为没人在看
       if (h === away) return;
       away = h;
       document.dispatchEvent(new Event("visibilitychange"));

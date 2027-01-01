@@ -71,6 +71,35 @@
     post(out);
   });
 
+  // ---------- 网通了马上重连 ----------
+  // 断线以后 WhatsApp 自己会重试，但间隔越来越长，最久要好几分钟。VPN 重新接上、换了节点，网页并不知道网已经好了，
+  // 所以网一通就催它马上连（和 WhatsApp 页面上「立即重新连接」是同一个动作）
+  const WAITING = /^(TIMEOUT|OPENING)$/;
+  function nudge() {
+    try { window.dispatchEvent(new Event("online")); } catch (_) {}
+    try {
+      const s = window.require("WAWebSocketModel").Socket;
+      if (WAITING.test(String(s.state)) && typeof s.poke === "function") s.poke();
+    } catch (_) {}
+  }
+  // 电脑版的网络检查发现网恢复了
+  window.addEventListener("message", (e) => { if (e.source === window && e.data && e.data.__wat === "net-back") nudge(); });
+  // 登录后断开超过 12 秒：自己试一下网通没通，通了就催。20 秒最多一次，一次断线最多催 10 次
+  let offAt = 0, askAt = 0, asked = 0;
+  setInterval(async () => {
+    let st = "";
+    try { st = String(waReq("WAWebSocketModel").Socket.state || ""); } catch (_) { return; }
+    const now = Date.now();
+    if (!WAITING.test(st)) { offAt = asked = 0; return; }
+    if (!offAt) offAt = now;
+    if (now - offAt < 12000 || now - askAt < 20000 || asked >= 10) return;
+    askAt = now;
+    const stop = new AbortController(), t = setTimeout(() => stop.abort(), 8000);
+    try { await fetch("https://web.whatsapp.com/favicon.ico?wat=" + now, { method: "HEAD", cache: "no-store", credentials: "omit", signal: stop.signal }); } catch (_) { return; } finally { clearTimeout(t); }
+    asked++;
+    nudge();
+  }, 3000);
+
   // ---------- 回车拦截 ----------
   // 只有扩展的 content.js 已经发来设置（说明它在运行）时才拦截，否则不影响正常使用。
   const enterCtl = { ready: false, enterTranslate: true };

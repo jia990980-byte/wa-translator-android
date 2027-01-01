@@ -2290,6 +2290,7 @@
   }
   if (NET) {
     NET.on(function (s) {
+      if (netSt && netSt.level === "bad" && (s.level === "ok" || s.level === "slow")) window.postMessage({ __wat: "net-back" }, "*");
       if (s.level === "slow" && (!netSt || netSt.level !== "slow")) toast(s.title + "。" + s.detail, true); // 变慢只提示一次
       netSt = s;
       drawNet();
@@ -2820,9 +2821,10 @@
     if (!stuck) stuck = { at: 0, tried: false, over: false, text: "" };
     if (Date.now() - stuck.at > 15000) { stuck.at = Date.now(); window.postMessage({ __wat: "stuck-req" }, "*"); }
     if (stuck.state === undefined) return;
-    var line = stuck.state && !/^(CONNECTED|PAIRING)$/.test(stuck.state), phone = !line && stuck.synced === false && linkingNow();
-    // 手机还在传时多等一会儿；线路断了、或者已经传完只是页面没出来，马上重开
-    if (!stuck.tried && still > (phone || !stuck.state ? 480000 : 180000)) {
+    var link = linkingNow(), line = stuck.state && !/^(CONNECTED|PAIRING)$/.test(stuck.state), phone = !line && stuck.synced === false && link;
+    // 第一次关联时不能刷新，一刷新就白扫了（断线 WhatsApp 会自己接上）：除非已经传完、只是页面没出来，或者 10 分钟都没动。
+    // 平时打开的，刷新没有损失，3 分钟不动就重开
+    if (!stuck.tried && still > (link ? (stuck.synced === true ? 180000 : 600000) : stuck.state ? 180000 : 480000)) {
       stuck.tried = true;
       BOOT.revive().then(function (ok) { if (!ok && stuck) stuck.over = true; }, function () { if (stuck) stuck.over = true; });
     }
@@ -2904,6 +2906,7 @@
     // 刚打开在加载时先不给这两个按钮，免得没必要就去清空
     var quiet = waited < 15000 && (phase === "load" || (phase === "sync" && !linkingNow()));
     bootEl.querySelectorAll(".wsh-boot-why, .wsh-boot-reset").forEach(function (b) { b.hidden = quiet; });
+    bootEl.querySelector(".wsh-boot-re").hidden = phase === "sync" && linkingNow() && still < 180000; // 正在关联时误点刷新，就得重新扫码
     if (BOOT && phase === "sync" && !linkingNow()) text = stuck && stuck.text || (waited < 20000 ? "" : "正在加载聊天，消息多的时候要等一会儿。卡住了软件会自己处理。");
     else if (BOOT && phase === "sync") text = stuck && stuck.text || (DESK ? "正在同步聊天，第一次要等几分钟。手机打开 WhatsApp 别切走、别锁屏。卡住了软件会自己处理。" : "已经连上，正在同步聊天。现在回到手机原来的 WhatsApp，停在那里等 3～5 分钟，别切走、别锁屏。好了会通知你。");
     else if (BOOT && phase === "qr") text = ""; // 登录页上不放字，免得挡住二维码

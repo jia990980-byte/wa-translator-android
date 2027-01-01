@@ -33,7 +33,7 @@ const install = () => execFileSync(SETUP, ['/S'], { timeout: 240000 });
   const waId = async () => (await app.evaluate(({ BrowserWindow, session }) => BrowserWindow.getAllWindows().find((w) => w.webContents.session === session.fromPartition('persist:whatsapp')).id));
   // 不等页面加载完就能看：加载中途也要知道屏幕上是什么
   const J = (code) => app.evaluate(({ BrowserWindow, session }, c) => BrowserWindow.getAllWindows().find((w) => w.webContents.session === session.fromPartition('persist:whatsapp')).webContents.mainFrame.executeJavaScript(c), code);
-  const shot = async (name, id) => { const b = await app.evaluate(async ({ BrowserWindow }, i) => (await BrowserWindow.fromId(i).webContents.capturePage()).toPNG().toString('base64'), id || await waId()); fs.writeFileSync(path.join(OUT, name + '.png'), Buffer.from(b, 'base64')); };
+  const shot = async (name, id) => { try { const b = await app.evaluate(async ({ BrowserWindow }, i) => (await BrowserWindow.fromId(i).webContents.capturePage()).toPNG().toString('base64'), id || await waId()); fs.writeFileSync(path.join(OUT, name + '.png'), Buffer.from(b, 'base64')); } catch (e) { say('没拍到 ' + name, String(e).slice(0, 80)); } };
   const LOOK = `(()=>{const a=document.getElementById('app'),b=document.querySelector('.wsh-boot'),t=document.getElementById('t');const q=document.querySelector('#app canvas');let see='';if(q){const r=q.getBoundingClientRect();let n=0,ok=0;for(let x=5;x<r.width;x+=14)for(let y=5;y<r.height;y+=14){n++;if(document.elementFromPoint(r.left+x,r.top+y)===q||(document.elementFromPoint(r.left+x,r.top+y)||{}).closest?.('[data-ref]'))ok++}see=Math.round(ok/n*100)+'%'}return JSON.stringify({页:location.protocol==='file:'?'等待页 '+(t?t.textContent+'/'+document.getElementById('p').textContent:''):location.href,二维码露出:see,我们的提示:b?[...b.querySelectorAll(':scope > p')].filter(p=>!p.hidden).map(p=>p.textContent).join():'没有',字:a?a.innerText.replace(/\\s+/g,' ').slice(0,90):''})})()`;
   const look = async () => { try { return JSON.parse(await J(LOOK)); } catch (e) { return { 页: '读不到 ' + String(e).slice(0, 80) }; } };
   const until = async (f, ms) => { const t = Date.now(); while (Date.now() - t < ms) { const r = await look(); if (f(r)) return { 秒: +((Date.now() - t) / 1000).toFixed(1), ...r }; await z(400); } return { 没等到: Math.round(ms / 1000) + ' 秒', ...(await look()) }; };
@@ -73,7 +73,7 @@ const install = () => execFileSync(SETUP, ['/S'], { timeout: 240000 });
     await app.evaluate(({ BrowserWindow, session }) => BrowserWindow.getAllWindows().find((x) => x.webContents.session === session.fromPartition('persist:whatsapp')).setContentSize(1000, 680)); await z(800);
   });
   await step('号码登录页放 200 秒', async () => {
-    await J(`window.__m=1`); await page().getByText(/电话号码(登录|关联)|phone number/i).last().click(); await z(5000);
+    await J(`window.__m=1`); await page().getByText(/使用电话号码登录|Log in with phone number/i).last().click(); await z(5000);
     say('打开后', await look()); say('有号码框', await J(`!!document.querySelector('#app input[type=text],#app input[type=tel]')`)); await shot('4号码登录'); await z(200000);
     say('200 秒后', await look()); say('没被刷新', await J(`window.__m===1`)); say('还有号码框', await J(`!!document.querySelector('#app input[type=text],#app input[type=tel]')`));
     await page().getByText(/二维码登录|QR code/i).last().click(); say('回到二维码', await until(QR, 20000));
@@ -87,7 +87,10 @@ const install = () => execFileSync(SETUP, ['/S'], { timeout: 240000 });
     vpn(true); await app.evaluate(({ session }) => session.fromPartition('persist:whatsapp').closeAllConnections()); await z(75000);
     say('断了 75 秒', await look()); say('网络小圆点', await net()); await shot('6断开');
     await page().locator('.wsh-boot-why').click(); await z(30000); await shot('6断开查原因'); say('断开时查原因', await J(`document.querySelector('.wsh-boot-list').innerText.replace(/\\n+/g,' ')`)); await J(`document.querySelector('.wsh-boot-x').click()`);
-    vpn(false); await z(1000); await J(`window.__m=3`); await z(45000); say('接上 45 秒', await look()); say('网络小圆点', await net()); say('二维码换新了没', await J(`document.querySelector('[data-ref]')?document.querySelector('[data-ref]').dataset.ref.slice(0,12):'没有'`));
+    const REF = `(document.querySelector('[data-ref]')||{dataset:{}}).dataset.ref||''`, SOCK = `(()=>{try{return String(window.require('WAWebSocketModel').Socket.state)}catch(e){return '读不到'}})()`;
+    const old = await J(REF); say('断开时 WhatsApp 的状态', await page().evaluate(SOCK)); vpn(false); const t0 = Date.now(); let back = '';
+    while (Date.now() - t0 < 170000 && !back) { await z(2500); const s = Math.round((Date.now() - t0) / 1000), r = await J(REF), v = await look(); if (s > 18 && s < 22) await shot('6接上20秒'); if (r && r !== old && v.二维码露出) back = s + ' 秒'; }
+    say('VPN 接上后，新二维码回来用了', back || '170 秒还没回来'); say('WhatsApp 的状态', await page().evaluate(SOCK)); say('网络小圆点', await net()); await shot('6接上');
   });
   await step('软件比 VPN 先打开', async () => {
     await app.evaluate(({ app }) => app.quit()).catch(() => {}); await z(4000); vpn(true); await launch(); await z(1500); say('刚打开', await look()); await z(25000); say('25 秒', await look()); say('弹窗', (await dlg()).slice(-1)); await shot('6没开VPN');

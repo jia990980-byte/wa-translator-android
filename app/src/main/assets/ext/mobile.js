@@ -251,11 +251,13 @@
     if (LOGIN.linking) return;
     LOGIN.linking = window.__watLinking = true;
     try { sessionStorage.setItem(LK, String(Date.now())); } catch (e) {}
+    if (window.__watHidden) window.__watHidden(false);
     if (N && N.linking) N.linking(true);
   }
   function linkOver() {
     LOGIN.linking = window.__watLinking = false;
     try { sessionStorage.removeItem(LK); } catch (e) {}
+    if (window.__watHidden && N && N.appHidden) window.__watHidden(N.appHidden());
     if (N && N.linking) N.linking(false);
   }
   function loginTick() {
