@@ -1,0 +1,41 @@
+name: 二维码检查（只测试，不发布）
+
+on:
+  push:
+    branches: [wa-pages]
+    paths: ['windows/test/qrcheck.js', '.github/workflows/qrcheck.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 检查
+        run: |
+          cd windows && npm ci --no-audit --no-fund && node scripts/prepare.js && cd ..
+          mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/t" && cp windows/test/qrcheck.js "$RUNNER_TEMP/t/" && cd "$RUNNER_TEMP/t"
+          npm init -y > /dev/null && npm i --no-audit --no-fund playwright-core@1.56.1 > /dev/null
+          export OUT="$RUNNER_TEMP/out" APP="$GITHUB_WORKSPACE/windows"
+          export ELECTRON_OVERRIDE_DIST_PATH="$GITHUB_WORKSPACE/windows/node_modules/electron/dist"
+          sed -i "s#_electron.launch({ args#_electron.launch({ executablePath: '$GITHUB_WORKSPACE/windows/node_modules/electron/dist/electron', args#" qrcheck.js
+          timeout 1200 xvfb-run -a -s "-screen 0 1500x950x24" node qrcheck.js || true
+          cat "$OUT/log.txt" | wc -l
+      - name: 结果加密后存到 qrcheck 分支（公开仓库里只有乱码）
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          source .github/emu/seal.sh
+          T="$RUNNER_TEMP"; touch "$T/out/log.txt"
+          tar -C "$T/out" -cf "$T/out.tar" log.txt
+          mkdir wc && seal .github/emu/client.pub "$T/out.tar" wc/result.bin
+          cd wc && git init -q && git checkout -q -b qrcheck && git add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "检查结果"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" qrcheck
