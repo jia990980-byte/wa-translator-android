@@ -29,6 +29,8 @@ jobs:
           cp dist/WA-translator-Setup.exe "$(cygpath -u "$RUNNER_TEMP")/"
       - name: 检查
         shell: bash
+        env:
+          ONLY: '第一次打开|对比'
         run: |
           export OUT="$(cygpath -w "$RUNNER_TEMP/out")" SETUP="$(cygpath -w "$RUNNER_TEMP/WA-translator-Setup.exe")"
           mkdir -p "$RUNNER_TEMP/out"

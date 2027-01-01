@@ -6,7 +6,8 @@ const fs = require('fs'), path = require('path');
 const OUT = process.env.OUT, SETUP = process.env.SETUP;
 const z = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = [], say = (k, v) => { log.push(k + ': ' + (typeof v === 'string' ? v : JSON.stringify(v))); console.log(log[log.length - 1]); fs.writeFileSync(path.join(OUT, 'log.txt'), log.join('\n')); };
-const step = async (name, f) => { const t = Date.now(); try { await f(); } catch (e) { say('✗ ' + name, String((e && e.stack) || e).slice(0, 700)); } say('—', name + ' 用了 ' + Math.round((Date.now() - t) / 1000) + ' 秒'); };
+const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // 只跑其中几项
+const step = async (name, f) => { if (ONLY && !ONLY.test(name)) return; const t = Date.now(); try { await f(); } catch (e) { say('✗ ' + name, String((e && e.stack) || e).slice(0, 700)); } say('—', name + ' 用了 ' + Math.round((Date.now() - t) / 1000) + ' 秒'); };
 const find = (dir, name) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, e.name); if (e.isDirectory()) { const r = find(p, name); if (r) return r; } else if (e.name === name) return p; } return ''; };
 const REG = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings';
 const vpn = (dead) => { if (dead) execFileSync('reg', ['add', REG, '/v', 'ProxyServer', '/t', 'REG_SZ', '/d', '127.0.0.1:9', '/f']); execFileSync('reg', ['add', REG, '/v', 'ProxyEnable', '/t', 'REG_DWORD', '/d', dead ? '1' : '0', '/f']); };
@@ -95,6 +96,18 @@ const install = () => execFileSync(SETUP, ['/S'], { timeout: 240000 });
   await step('软件比 VPN 先打开', async () => {
     await app.evaluate(({ app }) => app.quit()).catch(() => {}); await z(4000); vpn(true); await launch(); await z(1500); say('刚打开', await look()); await z(25000); say('25 秒', await look()); say('弹窗', (await dlg()).slice(-1)); await shot('6没开VPN');
     await z(60000); say('85 秒', await look()); vpn(false); await shot('6没开VPN久'); say('弹窗', (await dlg()).slice(-1)); say('VPN 开了以后自己进去', await until(QR, 240000)); say('弹窗还开着几个', (await dlg()).filter((d) => d.open).length);
+  });
+  await step('对比：VPN 接上后多久恢复', async () => {
+    const REF = `(document.querySelector('[data-ref]')||{dataset:{}}).dataset.ref||''`, SOCK = `(()=>{try{return String(window.require('WAWebSocketModel').Socket.state)}catch(e){return '读不到'}})()`;
+    const setWatch = async (on) => { await app.evaluate(({ ipcMain }) => { ipcMain.emit('open-settings'); }); await z(2500); const p = app.windows().find((x) => /settings/.test(x.url())); await p.evaluate((v) => { document.querySelectorAll('details').forEach((d) => { d.open = true; }); const c = document.getElementById('netWatch'); if (c.checked !== v) c.click(); }, on); await z(800); await p.click('#done').catch(() => {}); await z(2000); };
+    for (const on of [false, true, false, true]) {
+      await setWatch(on); await until(QR, 30000); await z(on ? 20000 : 3000);
+      const old = await J(REF), kind = await J('location.pathname'); vpn(true); await app.evaluate(({ session }) => session.fromPartition('persist:whatsapp').closeAllConnections()); await z(90000);
+      const st = await page().evaluate(SOCK), dot = on ? await net() : ''; vpn(false); const t0 = Date.now(); let back = '';
+      while (Date.now() - t0 < 200000 && !back) { await z(1500); const r = await J(REF).catch(() => ''), v = await look(); if (r && r !== old && v.二维码露出) back = Math.round((Date.now() - t0) / 1000) + ' 秒'; }
+      say((on ? '开着「网通了马上重连」' : '关掉') + '，页面 ' + kind + '，断开时状态 ' + st + (dot ? '，' + dot.slice(0, 12) : ''), '恢复用了 ' + (back || '200 秒还没恢复'));
+      if (!back) { await J('location.reload()'); await until(QR, 60000); }
+    }
   });
   await step('页面崩溃', async () => {
     await app.evaluate(({ BrowserWindow, session }) => BrowserWindow.getAllWindows().find((w) => w.webContents.session === session.fromPartition('persist:whatsapp')).webContents.forcefullyCrashRenderer());
