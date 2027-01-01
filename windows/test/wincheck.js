@@ -97,18 +97,6 @@ const install = () => execFileSync(SETUP, ['/S'], { timeout: 240000 });
     await app.evaluate(({ app }) => app.quit()).catch(() => {}); await z(4000); vpn(true); await launch(); await z(1500); say('刚打开', await look()); await z(25000); say('25 秒', await look()); say('弹窗', (await dlg()).slice(-1)); await shot('6没开VPN');
     await z(60000); say('85 秒', await look()); vpn(false); await shot('6没开VPN久'); say('弹窗', (await dlg()).slice(-1)); say('VPN 开了以后自己进去', await until(QR, 240000)); say('弹窗还开着几个', (await dlg()).filter((d) => d.open).length);
   });
-  await step('对比：VPN 接上后多久恢复', async () => {
-    const REF = `(document.querySelector('[data-ref]')||{dataset:{}}).dataset.ref||''`, SOCK = `(()=>{try{return String(window.require('WAWebSocketModel').Socket.state)}catch(e){return '读不到'}})()`;
-    const setWatch = async (on) => { await app.evaluate(({ ipcMain }) => { ipcMain.emit('open-settings'); }); await z(2500); const p = app.windows().find((x) => /settings/.test(x.url())); await p.evaluate((v) => { document.querySelectorAll('details').forEach((d) => { d.open = true; }); const c = document.getElementById('netWatch'); if (c.checked !== v) c.click(); }, on); await z(800); await p.click('#done').catch(() => {}); await z(2000); };
-    for (const on of [false, true, false, true]) {
-      await setWatch(on); await until(QR, 30000); await z(on ? 20000 : 3000);
-      const old = await J(REF), kind = await J('location.pathname'); vpn(true); await app.evaluate(({ session }) => session.fromPartition('persist:whatsapp').closeAllConnections()); await z(90000);
-      const st = await page().evaluate(SOCK), dot = on ? await net() : ''; vpn(false); const t0 = Date.now(); let back = '';
-      while (Date.now() - t0 < 200000 && !back) { await z(1500); const r = await J(REF).catch(() => ''), v = await look(); if (r && r !== old && v.二维码露出) back = Math.round((Date.now() - t0) / 1000) + ' 秒'; }
-      say((on ? '开着「网通了马上重连」' : '关掉') + '，页面 ' + kind + '，断开时状态 ' + st + (dot ? '，' + dot.slice(0, 12) : ''), '恢复用了 ' + (back || '200 秒还没恢复'));
-      if (!back) { await J('location.reload()'); await until(QR, 60000); }
-    }
-  });
   await step('页面崩溃', async () => {
     await app.evaluate(({ BrowserWindow, session }) => BrowserWindow.getAllWindows().find((w) => w.webContents.session === session.fromPartition('persist:whatsapp')).webContents.forcefullyCrashRenderer());
     await z(1500); say('自己恢复', await until(QR, 60000));

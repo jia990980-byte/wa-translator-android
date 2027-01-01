@@ -101,7 +101,10 @@
     return null;
   }
   function waQrCanvas() { return document.querySelector('[data-ref] canvas, canvas[aria-label]'); }
-  function waGoPhone() { if (waPhoneInput()) return true; var b = findPhoneLink(); if (b) b.click(); return false; }
+  // 在 WhatsApp 的关联码那一页：只有「使用二维码登录」，没有号码框
+  function waOnCode() { return !waPhoneInput() && !waQrCanvas() && document.querySelector('[data-testid="link_device_phone_number_qr_link"]'); }
+  function waCodeText() { var app = document.getElementById("app"); return !waPhoneInput() && !waQrCanvas() && !!app && /(在(您的|你的)?手机上输入代码|在(您的|你的)?手機上輸入代碼|enter (the )?code on)/i.test((app.innerText || "").slice(0, 800)); }
+  function waGoPhone() { if (waPhoneInput()) return true; var b = waOnCode() || findPhoneLink(); if (b) b.click(); return false; } // 在关联码那一页要先退回二维码页，再去填号码
   function waGoQr() { if (waQrCanvas()) return true; var b = waButtonByText(/(QR|二维码|扫码)/i); if (b) b.click(); return false; }
   // 关联码：8 个字母数字（可能被拆成一格一格）
   function waReadCode() {
@@ -170,7 +173,7 @@
     if (s.step === "code") {
       var chars = s.code.split("").map(function (c, i) { return (i === 4 ? '<i class="wl-dash">-</i>' : "") + "<b>" + esc(c) + "</b>"; }).join("");
       h = '<div class="wl-top"><div class="wl-title">输入关联码</div><div class="wl-desc">+' + esc(s.shownPhone) + ' · <button type="button" class="wl-link" data-a="edit">换号码</button></div></div>' +
-          '<div class="wl-card"><div class="wl-code">' + chars + '</div><button type="button" class="wl-copy" data-a="copy">复制关联码</button>' +
+          '<div class="wl-card"><div class="wl-code' + (s.renewAt ? " old" : "") + '">' + chars + '</div>' + (s.note ? '<div class="wl-note2">' + esc(s.note) + "</div>" : "") + '<button type="button" class="wl-copy" data-a="copy"' + (s.renewAt ? " hidden" : "") + '>复制关联码</button>' +
           '<div class="wl-steps"><p><span>1</span><em>打开手机上原来的 <b>WhatsApp</b></em></p><p><span>2</span><em>点 <b>⋮ → 已关联的设备 → 关联新设备</b></em></p>' +
           '<p><span>3</span><em>在扫码页面点 <b>改用电话号码关联</b></em></p><p><span>4</span><em>输入上面的 8 位关联码</em></p><p><span>5</span><em><b>输完留在 WhatsApp 等 3～5 分钟</b>，别切走、别锁屏，不然连不上。好了会通知你</em></p></div></div>' +
           '<div class="wl-note">关联码几分钟内有效，过期会自动换新的</div>';
@@ -219,7 +222,7 @@
     if (s.num.length < 6) { s.err = "请输入完整的手机号"; renderLogin(); return; }
     if (tn.cc) { s.cc = tn.cc; try { localStorage.setItem("wat_login_cc", s.cc); } catch (e) {} }
     s.full = "+" + (tn.cc ? tn.cc + " " : "") + tn.num;
-    s.err = ""; s.step = "wait"; s.nextAt = 0; s.waitUntil = Date.now() + 45000; s.shownPhone = s.full.slice(1);
+    s.err = s.note = ""; s.renewAt = 0; s.step = "wait"; s.nextAt = 0; s.waitUntil = Date.now() + 45000; s.shownPhone = s.full.slice(1);
     keepForm(true);
     renderLogin();
     whenOk(0);
@@ -290,11 +293,27 @@
     if (window.__watHidden && N && N.appHidden) window.__watHidden(N.appHidden());
     if (N && N.linking) N.linking(false);
   }
+  // 换新码一般几秒。网通了 15 秒还不出来，就重新打开再要一次；再不行就让人重新点
+  function renewCode(box) {
+    var s = LOGIN, now = Date.now();
+    if (!s.renewAt) { s.renewAt = now; s.netOk = 0; s.netAsk = 0; }
+    if (now - s.renewAt < 2000) return;
+    var note = "网断了一下，这个码不能用了，正在换新的…";
+    if (s.note !== note) { s.note = note; if (box) renderLogin(); }
+    if (now - s.netAsk > 5000 && window.__watWebOk) { s.netAsk = now; window.__watWebOk().then(function (ok) { if (!ok) s.netOk = 0; else if (!s.netOk) s.netOk = Date.now(); }); }
+    if (!s.netOk || now - s.netOk < 15000) return;
+    if (!s.redone) { s.redone = true; s.netOk = now; keepForm(true, true); location.reload(); return; }
+    s.step = "form"; s.code = s.note = ""; s.renewAt = 0; s.err = "关联码没出来，再点一次「获取关联码」"; linkOver(); keepForm(); waGoPhone(); if (box) renderLogin();
+  }
   function loginTick() {
     var loggedIn = !!document.getElementById("side"), s = LOGIN;
     var box = document.querySelector(".wl"), code = loggedIn ? "" : waReadCode();
+    // 关联码不见了，但还停在那一页：网断过，旧码作废了，WhatsApp 正在换新的
+    var renew = s.step === "code" && !code && !loggedIn && (!!waOnCode() || waCodeText());
+    if (!renew && !code) s.renewAt = 0;
+    if (renew) renewCode(box);
     // 关联码不见了：不是手机上输对了（WhatsApp 往下走），就是过期了（又要你填号码）
-    var gone = s.step === "code" && !code;
+    var gone = s.step === "code" && !code && !renew;
     if (!gone) s.goneAt = 0; else if (!s.goneAt) s.goneAt = Date.now();
     var left = gone && Date.now() - s.goneAt > 4000, back = !!(waPhoneInput() || waQrCanvas());
     if (left && back && !loggedIn) { s.step = "form"; s.code = ""; s.err = "关联码过期了，再点一次「获取关联码」"; linkOver(); if (N && N.linkDone) N.linkDone(false); if (box) renderLogin(); }
@@ -316,14 +335,18 @@
       document.body.appendChild(box);
       html.classList.add("wl-on");
       if (LOGIN.tab === "phone") waGoPhone(); else waGoQr();
-      if (s.step === "form" && !s.linking && N && N.linking) N.linking(false); // 刷新过页面：上一次关联留下的后台服务收掉
+      if (s.step === "form" && !s.linking && !s.resume && N && N.linking) N.linking(false); // 刷新过页面：上一次关联留下的后台服务收掉
       renderLogin();
       box.addEventListener("input", function () { var n = document.getElementById("wl-num"), c = document.getElementById("wl-cc"); if (n) s.num = n.value; if (c) s.cc = c.value; keepForm(); });
       if (s.resume) { s.resume = false; askCode(s.cc, s.num, true); }
     }
     if (s.tab === "qr") { drawQr(); return; }
     if (s.step === "wait" || s.step === "code") {
-      if (code && code !== s.code) { linkOn(); s.code = code; s.step = "code"; s.redone = false; keepForm(); renderLogin(); return; }
+      if (code && (code !== s.code || s.renewAt)) {
+        linkOn();
+        s.note = s.step === "code" ? (code === s.code ? "" : "换了新的关联码，旧的不能用了，用这个") : "";
+        s.code = code; s.step = "code"; s.redone = false; s.renewAt = 0; keepForm(); renderLogin(); return;
+      }
       if (s.step === "wait") {
         var er = s.nextAt && Date.now() - s.nextAt > 1500 ? waReadError() : ""; // 刚点下去时，页面上可能还留着上一次的提示
         if (er) {

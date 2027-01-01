@@ -87,6 +87,7 @@
     const stop = new AbortController(), t = setTimeout(() => stop.abort(), 8000);
     try { await fetch("https://web.whatsapp.com/favicon.ico?wat=" + Date.now(), { method: "HEAD", cache: "no-store", credentials: "omit", signal: stop.signal }); return true; } catch (_) { return false; } finally { clearTimeout(t); }
   }
+  window.__watWebOk = webOk;
   // 电脑版的网络检查发现网恢复了
   window.addEventListener("message", (e) => { if (e.source === window && e.data && e.data.__wat === "net-back") nudge(); });
   // 登录后断开超过 12 秒：自己试一下网通没通，通了就催。20 秒最多一次，一次断线最多催 10 次

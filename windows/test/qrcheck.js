@@ -27,10 +27,8 @@ return {st:String(s.state),sm:String(s.stream),ref:r?r.dataset.ref:'',qr:!!c&&c.
 // 号码登录：只用美国留给影视剧用的假号码（+1 202-555-01xx，永远不会分给真人），不会打扰任何人
 const NUM = '+1 202555014';
 const CASES = [
-  ['关联码出来后，一直放着', null, 0, 1, { ask: 'ok', keep: 330 }], ['关联码出来后，一直放着，第二次', null, 0, 1, { ask: 'ok', keep: 330 }],
-  ['关联码出来后，断 20 秒', null, 0, 1, { ask: 'ok', keep: 240, cut: ['refuse', 20] }], ['关联码出来后，断 20 秒，第二次', null, 0, 1, { ask: 'ok', keep: 240, cut: ['refuse', 20] }], ['关联码出来后，断 20 秒，第三次', null, 0, 1, { ask: 'ok', keep: 240, cut: ['refuse', 20] }],
-  ['关联码出来后，断 60 秒不吭声', null, 0, 1, { ask: 'ok', keep: 240, cut: ['hole', 60] }], ['关联码出来后，断 60 秒不吭声，第二次', null, 0, 1, { ask: 'ok', keep: 240, cut: ['hole', 60] }],
-  ['断 20 秒', 'refuse', 20, 60, {}]
+  ['断 20 秒', 'refuse', 20, 70, {}], ['断 20 秒，第二次', 'refuse', 20, 70, {}], ['断 6 秒', 'refuse', 6, 70, {}], ['断 90 秒', 'refuse', 90, 70, {}], ['断 60 秒不吭声', 'hole', 60, 70, {}],
+  ['号码登录页，断 30 秒', 'refuse', 30, 70, { num: 1 }], ['一直放着不动', null, 0, 260, {}], ['假号码，正常时', null, 0, 1, { ask: 'ok' }]
 ];
 (async () => {
   const all = await Promise.all(CASES.filter((c) => !ONLY || ONLY.test(c[0])).map(async ([name, how, off, after, opt], i) => {
