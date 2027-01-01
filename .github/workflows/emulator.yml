@@ -9,6 +9,9 @@ on:
       run:
         description: "试哪次编译（编译任务的编号；不填就用已发布的最新版）"
         default: ""
+      api:
+        description: "安卓系统版本（33=安卓13，35=安卓15，29=安卓10）"
+        default: "33"
 
 permissions:
   contents: write
@@ -51,7 +54,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          api-level: 33
+          api-level: ${{ github.event.inputs.api || 33 }}
           target: google_apis
           arch: x86_64
           profile: pixel_6
