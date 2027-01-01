@@ -143,6 +143,7 @@ public class KeepAlive extends Service {
     /** 关联时人要切到 WhatsApp 去输码、等同步，这几分钟 App 在后台不能被停掉（还没填阿里云、没开提醒时也一样） */
     static void linking(Context c, boolean want) {
         if (want) {
+            MsgNotify.read(c, "没连上");
             BgHealth.relogin(); // 别弹「登录掉了」把人从 WhatsApp 叫回来
             if (on) return;
             linkOnly = true;

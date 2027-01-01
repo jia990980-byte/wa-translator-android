@@ -110,13 +110,13 @@
     // WhatsApp 弹出的提示框（比如「尝试次数太多」）
     var body = document.body ? document.body.innerText : "";
     if (/Too many attempts|尝试次数过多|尝试次数太多|次数过多/i.test(body)) return "关联次数太多，WhatsApp 暂时不让这个号码关联新设备，请过几个小时再试";
-    var inp = waPhoneInput();
-    if (!inp) return "";
-    var box = inp.closest("form") || inp.parentElement && inp.parentElement.parentElement && inp.parentElement.parentElement.parentElement;
-    if (!box) return "";
-    var t = "";
-    box.querySelectorAll("span, div").forEach(function (x) {
-      if (!t && x.children.length === 0 && /(valid phone|number is required|invalid|not valid|有效的|有效電話|无效|無效|不正确|不正確|错误|錯誤|try again|稍后|稍後|too many)/i.test(x.textContent || "")) t = x.textContent.trim();
+    if (!waPhoneInput()) return "";
+    // 提示放在页面哪个位置会变，所以整页找：只看最里层、不长的那句
+    var t = "", app = document.getElementById("app");
+    if (app) app.querySelectorAll("span, div, p").forEach(function (x) {
+      if (t || x.children.length) return;
+      var v = (x.textContent || "").trim();
+      if (v.length > 3 && v.length < 140 && /(valid phone|number is required|invalid|not valid|有效的|有效電話|无效|無效|不正确|不正確|错误|錯誤|try again|稍后|稍後|too many)/i.test(v)) t = v;
     });
     if (/valid phone|number is required|invalid|not valid|有效|无效|無效|不正确|不正確/i.test(t)) return "号码不对：看看区号选对没有，有没有多一位、少一位";
     return t;
@@ -390,12 +390,16 @@
       return x.getBoundingClientRect().width > 0 && /表情|emoji/i.test((x.placeholder || "") + (x.getAttribute("aria-label") || ""));
     });
   }
+  var boxNow = null, boxAt = 0;
   function syncChat() {
     var v = !!document.getElementById("main");
     if (v !== chatOpen) { chatOpen = v; html.classList.toggle("wat-chat-open", v); }
-    if (!v) { kbChat = null; return; }
+    if (!v) { kbChat = boxNow = null; return; }
     var box = document.querySelector(BOX);
-    if (box && document.activeElement !== box) guardBox(box);
+    if (!box) return;
+    if (box !== boxNow) { boxNow = box; boxAt = Date.now(); }
+    // 刚打开的头一会儿也要管：点提醒进来时，WhatsApp 先放好了光标、手机才切到 App，键盘会自己弹出来
+    if (document.activeElement !== box || Date.now() - boxAt < 1500) guardBox(box);
   }
 
   // 消息两边的大边距（电脑大屏用的 57/62px）改小：客户消息贴左、你的消息贴右

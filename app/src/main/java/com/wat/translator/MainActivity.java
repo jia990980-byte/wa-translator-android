@@ -518,6 +518,8 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         setSeen(true);
+        MsgNotify.read(this, "登录好了"); // 人已经回来了，这两条提醒就不用留着
+        MsgNotify.read(this, "没连上");
     }
 
     @Override
