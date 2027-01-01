@@ -39,6 +39,8 @@
 
   // ---------- 登录页：底部大按钮「用手机号关联」（本机装着 WhatsApp，扫不了自己的二维码） ----------
   function findPhoneLink() {
+    var own = document.querySelector('[data-testid="link_device_qr_phone_number_link"]');
+    if (own) return own;
     var re = /(电话号码|手机号|phone number)/i;
     var cands = document.querySelectorAll('[role="button"], button, a, span, div');
     for (var i = 0; i < cands.length; i++) {
@@ -61,12 +63,27 @@
     cc: "60", num: "", err: "", code: "", shownPhone: "", waitUntil: 0, fallback: false
   };
   try { var lc = localStorage.getItem("wat_login_cc"); if (lc) LOGIN.cc = lc; } catch (e) {}
+  // 网断过，登录页会自己重新打开（page-hook.js）：填过的号码、选的方式不能丢；正在拿关联码的接着拿
+  var FORM = "__wat_login_form";
+  function keepForm(go) { try { sessionStorage.setItem(FORM, JSON.stringify({ num: LOGIN.num, cc: LOGIN.cc, tab: LOGIN.tab, go: go ? Date.now() : 0 })); } catch (e) {} }
+  try {
+    var ff = JSON.parse(sessionStorage.getItem(FORM) || "null");
+    if (ff) {
+      LOGIN.num = String(ff.num || ""); LOGIN.cc = String(ff.cc || LOGIN.cc); LOGIN.tab = ff.tab === "qr" ? "qr" : "phone";
+      var re = JSON.parse(sessionStorage.getItem("__wat_login_re") || "[]").pop() || 0;
+      LOGIN.resume = !!LOGIN.num && LOGIN.tab === "phone" && Date.now() - ff.go < 90000 && Date.now() - re < 30000;
+    }
+  } catch (e) {}
+  function loginNet() { return html.getAttribute("data-wat-sick") || ""; } // net 网断了；wait 网通了，在等 WhatsApp 恢复
   var CCS = [["60", "马来西亚"], ["86", "中国"], ["234", "尼日利亚"], ["213", "阿尔及利亚"], ["966", "沙特"], ["971", "阿联酋"],
              ["254", "肯尼亚"], ["91", "印度"], ["65", "新加坡"], ["852", "香港"], ["1", "美国/加拿大"], ["44", "英国"]];
   var WA_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm5.3 14.1c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .3-3.4-.7-2.9-1.2-4.7-4.2-4.9-4.4-.1-.2-1.2-1.6-1.2-3s.7-2.2 1-2.5c.3-.3.6-.4.8-.4h.6c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.7 1.2 1.6 2 1.1 1 2 1.3 2.3 1.4.3.1.4.1.6-.1l.9-1c.2-.3.4-.2.6-.1l2 .9c.3.1.5.2.5.3.1.2.1.8-.2 1.5z"/></svg>';
 
   // —— 读写 WhatsApp 原来的登录页 ——
   function waPhoneInput() {
+    var own = document.querySelector('input[data-testid="phone-number-input"]');
+    if (own && !own.closest(".wl")) return own;
+    if (document.querySelector('[data-testid="link_device_qr_phone_number_link"]')) return null; // 二维码那一页也有个号码框，是「创建账户」用的，不能填错
     var ins = document.querySelectorAll('input[type="text"], input[type="tel"]');
     for (var i = 0; i < ins.length; i++) {
       var a = (ins[i].getAttribute("aria-label") || "") + " " + (ins[i].placeholder || "");
@@ -181,8 +198,8 @@
 
   function loginAction(a, ev) {
     var s = LOGIN;
-    if (a === "tab-phone") { s.tab = "phone"; s.err = ""; waGoPhone(); renderLogin(); }
-    else if (a === "tab-qr") { s.tab = "qr"; s.step = "form"; waGoQr(); renderLogin(); drawQr(); }
+    if (a === "tab-phone") { s.tab = "phone"; s.err = ""; waGoPhone(); renderLogin(); keepForm(); }
+    else if (a === "tab-qr") { s.tab = "qr"; s.step = "form"; waGoQr(); renderLogin(); drawQr(); keepForm(); }
     else if (a === "doctor") { if (window.__watDoctor) window.__watDoctor(document.querySelector('.wl [data-a="doctor"]'), document.querySelector(".wl-doc")); }
     else if (a === "settings") { if (N && N.openSettings) N.openSettings(); }
     else if (a === "copy") { if (N && N.copyText) N.copyText(s.code); var c = document.querySelector(".wl-copy"); if (c) c.textContent = "已复制 ✓"; }
@@ -191,16 +208,27 @@
     else if (a === "submit") {
       ev.preventDefault();
       var ccEl = document.getElementById("wl-cc"), numEl = document.getElementById("wl-num");
-      s.cc = ccEl ? ccEl.value : s.cc;
-      var tn = tidyNum(s.cc, numEl ? numEl.value : "");
-      s.num = tn.num;
-      if (s.num.length < 6) { s.err = "请输入完整的手机号"; renderLogin(); return; }
-      if (tn.cc) { s.cc = tn.cc; try { localStorage.setItem("wat_login_cc", s.cc); } catch (e) {} }
-      s.full = "+" + (tn.cc ? tn.cc + " " : "") + tn.num;
-      s.err = ""; s.step = "wait"; s.nextAt = 0; s.waitUntil = Date.now() + 25000; s.shownPhone = s.full.slice(1);
-      renderLogin();
-      submitPhone(0);
+      askCode(ccEl ? ccEl.value : s.cc, numEl ? numEl.value : "");
     }
+  }
+  function askCode(cc, raw) {
+    var s = LOGIN, tn = tidyNum(cc, raw);
+    s.cc = cc; s.num = tn.num;
+    if (s.num.length < 6) { s.err = "请输入完整的手机号"; renderLogin(); return; }
+    if (tn.cc) { s.cc = tn.cc; try { localStorage.setItem("wat_login_cc", s.cc); } catch (e) {} }
+    s.full = "+" + (tn.cc ? tn.cc + " " : "") + tn.num;
+    s.err = ""; s.step = "wait"; s.nextAt = 0; s.waitUntil = Date.now() + 45000; s.shownPhone = s.full.slice(1);
+    keepForm(true);
+    renderLogin();
+    whenOk(0);
+  }
+  // 和 WhatsApp 的线路断着时，点了也没用：等它接上再填（最多 12 秒。要重新打开页面才好的，打开后会接着来）
+  function whenOk(tries) {
+    var s = LOGIN, ok = window.__watLoginOk === true;
+    if (s.step !== "wait") return;
+    if (!ok && tries < 30) return setTimeout(function () { whenOk(tries + 1); }, 400);
+    if (!ok && loginNet() === "net") { s.step = "form"; s.err = "现在连不上 WhatsApp：先看手机 VPN 开了没有，网通了再点一次"; keepForm(); return renderLogin(); }
+    submitPhone(0);
   }
   function submitPhone(tries) {
     var s = LOGIN;
@@ -213,7 +241,7 @@
     setTimeout(function () {
       var next = waButtonByText(/^(Next|下一步|继续|Continue)$/i);
       if (next) next.click();
-      s.nextAt = Date.now();
+      s.nextAt = Date.now(); s.waitUntil = s.nextAt + 25000;
       inp.blur();
     }, 500);
   }
@@ -221,7 +249,7 @@
   function drawQr() {
     var c = document.getElementById("wl-qrc");
     if (!c) return;
-    var src = waQrCanvas(), wait = document.querySelector(".wl-qr-wait"), rl = document.querySelector(".wl-reload");
+    var src = loginNet() ? null : waQrCanvas(), wait = document.querySelector(".wl-qr-wait"), rl = document.querySelector(".wl-reload"); // 网断着时，那个旧码扫了也没用，不给看
     var expired = !!waButtonByText(/(reload|重新加载|Click to reload)/i);
     if (rl) rl.hidden = !expired;
     if (!src || !src.width) {
@@ -229,7 +257,7 @@
       wait.hidden = false;
       // 等太久：多半是网络的事，直接告诉人该看哪里
       if (!LOGIN.qrSince) LOGIN.qrSince = Date.now();
-      var tip = Date.now() - LOGIN.qrSince > 15000 ? "还没出来：先看手机 VPN 开了没有，再点下面的「设置」测试代理" : "二维码加载中…";
+      var tip = loginNet() === "net" ? "网断了，先别扫。看看手机 VPN，网通了会自动出新码" : Date.now() - LOGIN.qrSince > 15000 ? "还没出来：先看手机 VPN 开了没有，再点下面的「设置」测试代理" : "二维码加载中…";
       if (wait.textContent !== tip) wait.textContent = tip;
       return;
     }
@@ -274,7 +302,7 @@
       s.step = "form"; s.code = ""; s.err = "";
       if (s.sawLogin || linkFresh()) linkOn();
     } else if (s.linking && s.step !== "code" && (loggedIn || back)) { linkOver(); if (N && N.linkDone) N.linkDone(loggedIn); }
-    if (loggedIn) s.sawLogin = false; else if (back || code) s.sawLogin = true;
+    if (loggedIn) { if (s.sawLogin) try { sessionStorage.removeItem(FORM); } catch (e) {} s.sawLogin = false; } else if (back || code) s.sawLogin = true;
     // 关联码页面上既没有二维码也没有号码框，也要算登录页
     var onLogin = !loggedIn && !syncing && !!document.body && !!(back || findPhoneLink() || s.step !== "form" || code);
     if (!onLogin || LOGIN.fallback) { if (box) box.remove(); html.classList.remove("wl-on"); return; }
@@ -288,18 +316,20 @@
       if (LOGIN.tab === "phone") waGoPhone(); else waGoQr();
       if (s.step === "form" && !s.linking && N && N.linking) N.linking(false); // 刷新过页面：上一次关联留下的后台服务收掉
       renderLogin();
+      box.addEventListener("input", function () { var n = document.getElementById("wl-num"), c = document.getElementById("wl-cc"); if (n) s.num = n.value; if (c) s.cc = c.value; keepForm(); });
+      if (s.resume) { s.resume = false; askCode(s.cc, s.num); }
     }
     if (s.tab === "qr") { drawQr(); return; }
     if (s.step === "wait" || s.step === "code") {
-      if (code && code !== s.code) { linkOn(); s.code = code; s.step = "code"; renderLogin(); return; }
+      if (code && code !== s.code) { linkOn(); s.code = code; s.step = "code"; keepForm(); renderLogin(); return; }
       if (s.step === "wait") {
         var er = s.nextAt && Date.now() - s.nextAt > 1500 ? waReadError() : ""; // 刚点下去时，页面上可能还留着上一次的提示
         if (er) {
-          s.step = "form"; s.err = /^(关联次数太多|号码不对)/.test(er) ? er : "WhatsApp 提示：" + er; renderLogin();
+          s.step = "form"; s.err = /^(关联次数太多|号码不对)/.test(er) ? er : "WhatsApp 提示：" + er; keepForm(); renderLogin();
           var ok = waButtonByText(/^(OK|确定|好)$/i); if (ok) ok.click();   // 关掉 WhatsApp 自己的提示框
           return;
         }
-        if (Date.now() > s.waitUntil && waPhoneInput()) { s.step = "form"; s.err = "没拿到关联码。看看号码对不对、手机 VPN 通不通，再点一次"; renderLogin(); return; }
+        if (Date.now() > s.waitUntil && waPhoneInput()) { s.step = "form"; s.err = "没拿到关联码。看看号码对不对、手机 VPN 通不通，再点一次"; keepForm(); renderLogin(); return; }
         if (Date.now() > s.waitUntil) { LOGIN.fallback = true; window.__watLoginFallback = true; loginTick(); }   // 读不到关联码：直接显示 WhatsApp 原来的页面
       }
     }

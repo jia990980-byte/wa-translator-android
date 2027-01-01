@@ -2261,7 +2261,7 @@
       netBar.append(m, btn("wsh-net-again", "再测一次", function (e) { testNet(e.currentTarget || netBar.querySelector(".wsh-net-again")); }), btn("wsh-net-x", "知道了", function () { netHide = netSt.title; drawNet(); }));
       document.body.appendChild(netBar);
     }
-    netBar.querySelector("b").textContent = s.title;
+    netBar.querySelector("b").textContent = s.title + (bootEl && bootPhase() === "qr" ? "，先别扫码" : ""); // 网断着时，屏幕上的码扫了也没用
     netBar.querySelector("span").textContent = s.detail;
   }
   function testNet(b, done) {
@@ -2758,7 +2758,7 @@
 
   // ---------- 还没进到聊天时（扫码登录、一直转圈、网页出错）也要能进设置 ----------
   // WhatsApp 的登录页会盖住整个窗口，右边的工具栏和底部标签这时都看不到，所以单独放一个浮在最上面的入口
-  var bootEl = null, bootSince = 0, qrSeen = false, bootSig = "", sigAt = 0, reviving = false;
+  var bootEl = null, bootSince = 0, qrSeen = false, bootSig = "", sigAt = 0, sickAt = 0, reviving = false;
   // 手机版：在网页里直接试（和 WhatsApp 走同一条网络）。网站回什么都算通
   function quit(ms) { var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; } // 旧手机没有 AbortSignal.timeout
   function reach(url) {
@@ -2910,7 +2910,12 @@
     if (BOOT && phase === "sync" && !linkingNow()) text = stuck && stuck.text || (waited < 20000 ? "" : "正在加载聊天，消息多的时候要等一会儿。卡住了软件会自己处理。");
     else if (BOOT && phase === "sync") text = stuck && stuck.text || (DESK ? "正在同步聊天，第一次要等几分钟。手机打开 WhatsApp 别切走、别锁屏。卡住了软件会自己处理。" : "已经连上，正在同步聊天。现在回到手机原来的 WhatsApp，停在那里等 3～5 分钟，别切走、别锁屏。好了会通知你。");
     else if (BOOT && phase === "qr") text = ""; // 登录页上不放字，免得挡住二维码
+    else if (BOOT && phase === "login" && html.getAttribute("data-wat-sick")) { // 该出二维码却没出，或者线路断着
+      if (!sickAt) sickAt = Date.now();
+      if (Date.now() - sickAt > 15000) text = html.getAttribute("data-wat-sick") === "net" ? "网断了，现在登录不了。先看" + (DESK ? "电脑" : "手机") + "的 VPN，网通了会自动好，不用点。" : Date.now() - sickAt > 60000 ? "一直连不上 WhatsApp：VPN 换个节点（香港、新加坡等），再点「刷新」。" : "正在重新连 WhatsApp，卡住了会自动重新打开。";
+    }
     else if (waited >= 15000 && phase === "load") text = BOOT ? "一直转圈进不去？先看" + (DESK ? "电脑" : "手机") + "的 VPN 开了没有，再点「查原因」。" : "一直转圈进不去？先看" + (DESK ? "电脑" : "手机") + "的 VPN 开了没有。用了静态 IP 的话，进设置点「测试代理」，或先关掉静态 IP 试一次。";
+    if (phase !== "login" || !html.getAttribute("data-wat-sick")) sickAt = 0;
     var p = bootEl.querySelector(":scope > p");
     if (p.textContent !== text) p.textContent = text;
     p.hidden = !text;

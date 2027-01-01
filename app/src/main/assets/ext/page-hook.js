@@ -82,6 +82,11 @@
       if (WAITING.test(String(s.state)) && typeof s.poke === "function") s.poke();
     } catch (_) {}
   }
+  // 网通没通：自己连一下 WhatsApp 的网站
+  async function webOk() {
+    const stop = new AbortController(), t = setTimeout(() => stop.abort(), 8000);
+    try { await fetch("https://web.whatsapp.com/favicon.ico?wat=" + Date.now(), { method: "HEAD", cache: "no-store", credentials: "omit", signal: stop.signal }); return true; } catch (_) { return false; } finally { clearTimeout(t); }
+  }
   // 电脑版的网络检查发现网恢复了
   window.addEventListener("message", (e) => { if (e.source === window && e.data && e.data.__wat === "net-back") nudge(); });
   // 登录后断开超过 12 秒：自己试一下网通没通，通了就催。20 秒最多一次，一次断线最多催 10 次
@@ -94,11 +99,51 @@
     if (!offAt) offAt = now;
     if (now - offAt < 12000 || now - askAt < 20000 || asked >= 10) return;
     askAt = now;
-    const stop = new AbortController(), t = setTimeout(() => stop.abort(), 8000);
-    try { await fetch("https://web.whatsapp.com/favicon.ico?wat=" + now, { method: "HEAD", cache: "no-store", credentials: "omit", signal: stop.signal }); } catch (_) { return; } finally { clearTimeout(t); }
+    if (!await webOk()) return;
     asked++;
     nudge();
   }, 3000);
+
+  // ---------- 登录页卡住：二维码一直转圈 ----------
+  // 二维码放着的时候网断几秒（VPN 换个节点也算），再接上，WhatsApp 有时会一直转圈，再也不出新码，用号码登录也拿不到关联码。
+  // 是它自己的毛病，只有重新打开页面才好。所以：网通了 9 秒它还没好，就替用户重新打开。手机已经扫过码的绝不动
+  const sick = { tick: 0, at: 0, okAt: 0, seenAt: 0, askAt: 0, busy: false, well: false, typeAt: 0 };
+  const byId = (id) => document.querySelector('#app [data-testid="' + id + '"]');
+  const phoneLink = () => [...document.querySelectorAll("#app [role=button], #app button, #app a")].some((x) => /^(使用电话号码登录|用电话号码(关联|登录)|log in with phone number|link with phone number)$/i.test((x.textContent || "").trim()));
+  // null 不是登录页；true 有毛病；false 好的
+  function loginSick() {
+    if (document.getElementById("side") || !document.getElementById("app")) return null;
+    const qr = document.querySelector("#app [data-ref]"), qrPage = !!qr || !!byId("link_device_qr_phone_number_link") || phoneLink();
+    if (!qrPage && !byId("link-device-phone-number-entry-screen")) return null;
+    let st = "";
+    try { st = String(window.require("WAWebSocketModel").Socket.state || ""); } catch (_) {}
+    return /^(OPENING|PAIRING|TIMEOUT)$/.test(st) || (qrPage && !qr);
+  }
+  function scanned() {
+    try { const m = window.require("WAWebUserPrefsMeUser"); return ["getMaybeMePnUser", "getMaybeMeDevicePn", "getMaybeMeLidUser"].some((k) => typeof m[k] === "function" && !!m[k]()); } catch (_) { return false; }
+  }
+  document.addEventListener("input", () => { sick.typeAt = Date.now(); }, true);
+  setInterval(() => {
+    const now = Date.now(), root = document.documentElement, bad = loginSick();
+    if (now - sick.tick > 10000) sick.at = sick.okAt = 0; // 手机切到后台停过：回来重新数
+    sick.tick = now;
+    window.__watLoginOk = !bad; // 手机版点「获取关联码」前先看这个
+    if (!bad) { sick.at = sick.okAt = 0; if (bad === false) sick.well = true; if (root.hasAttribute("data-wat-sick")) root.removeAttribute("data-wat-sick"); return; }
+    if (!sick.at) sick.at = now;
+    if (!sick.busy && now - sick.askAt > 4000) {
+      sick.busy = true; sick.askAt = now;
+      webOk().then((ok) => { sick.busy = false; if (!ok) sick.okAt = 0; else { sick.seenAt = Date.now(); if (!sick.okAt) sick.okAt = Date.now(); } });
+    }
+    // 给界面看：net 网断了；wait 网是通的，在等它出码
+    if (now - sick.at > 3000) root.setAttribute("data-wat-sick", sick.okAt ? "wait" : "net");
+    const k = sick.well ? 1 : 4; // 刚打开还没出过码的，可能只是网慢，多等一会儿
+    if (!sick.okAt || now - sick.at < 12000 * k || now - sick.okAt < 9000 * k || now - sick.seenAt > 9000 || now - sick.typeAt < 6000) return;
+    let old = [];
+    try { old = JSON.parse(sessionStorage.getItem("__wat_login_re") || "[]").filter((t) => now - t < 600000); } catch (_) {}
+    if (old.length >= 4 || scanned()) return; // 10 分钟最多 4 次
+    try { sessionStorage.setItem("__wat_login_re", JSON.stringify([...old, now])); } catch (_) { return; }
+    location.reload();
+  }, 2000);
 
   // ---------- 回车拦截 ----------
   // 只有扩展的 content.js 已经发来设置（说明它在运行）时才拦截，否则不影响正常使用。

@@ -23,18 +23,14 @@ function fakeVpn() {
 }
 const LOOK = `(()=>{const g=(f)=>{try{return f()}catch(e){return '?'}};const app=document.getElementById('app');if(!app)return {页:document.title||'空'};const s=g(()=>window.require('WAWebSocketModel').Socket);
 const r=document.querySelector('[data-ref]'),c=document.querySelector('#app canvas');const btn=r&&r.querySelector('button');const load=!!(r&&r.querySelector('svg circle,[role=progressbar],progress'));
-return {st:String(s.state),sm:String(s.stream),ref:r?r.dataset.ref:'',qr:!!c&&c.getBoundingClientRect().width>50,btn:btn?(btn.innerText||btn.getAttribute('aria-label')||'有按钮').slice(0,20):'',load,wat:[...document.querySelectorAll('.wsh-qr-old,.wsh-netbar')].map(x=>x.hidden||!x.offsetParent?'':x.innerText.replace(/\\n/g,' ').slice(0,40)).filter(Boolean).join('/'),m:window.__m||0}})()`;
-// 看真页面的结构：号码框、按钮、连接状态放在哪
-const DUMP = `(()=>{const o=[];const g=(f)=>{try{return f()}catch(e){return '报错 '+String(e).slice(0,80)}};
-const map=g(()=>window.require('__debug').modulesMap);o.push('模块数 '+g(()=>Object.keys(map).length));
-const st=g(()=>{const m=window.require('WAWebSocketModel');return m&&m.Socket?'有状态 '+m.Socket.state:'无状态 '+String(m)});o.push('类型 '+st);
-const names=Object.keys(map).filter(n=>/(Socket|Stream(?!ing)|Connectivity|NetworkStatus|Online|Offline|Backoff|WorkerBridge|WebWorker|SharedWorker|BackendApi|WorkerClient|WorkerInit|IsWorker|WorkerCompat)/.test(n)&&!/(WAM|Wam|Strings|\\.react|react$|Icon|Newsletter|Voip|Video|Image|Audio)/.test(n));
-o.push('有关的 '+names.length);
-for(const n of names){const m=map[n];const x=m&&(m.exports||m.defaultExport);const done=m&&(m.factoryFinished||m.hasError===false&&m.exports);o.push((done?'已加载 ':'没加载 ')+n+(done&&x&&typeof x==='object'?' → '+g(()=>Object.keys(x).slice(0,14).join(',')):typeof x==='function'?' → 函数':''))}
-o.push('模块的字段 '+g(()=>Object.keys(map[names[0]]).join(',')));
-o.push('线程 '+performance.getEntriesByType('resource').filter(e=>/worker/i.test(e.name)||e.initiatorType==='other').map(e=>e.name.replace(/\\?.*/,'').slice(-70)).slice(0,10).join(' ; '));
-return o.join('\\n')})()`;
-const CASES = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => ['看结构 ' + n, null, 0, 1, { dump: 1 }]);
+return {st:String(s.state),sm:String(s.stream),ref:r?r.dataset.ref:'',qr:!!c&&c.getBoundingClientRect().width>50,btn:btn?(btn.innerText||btn.getAttribute('aria-label')||'有按钮').slice(0,20):'',load,wat:[...document.querySelectorAll('.wsh-netbar,.wsh-boot>p')].map(x=>x.hidden||!x.offsetParent?'':x.innerText.replace(/\\n/g,' ').slice(0,40)).filter(Boolean).join('/'),m:window.__m||0,sick:document.documentElement.getAttribute('data-wat-sick')||''}})()`;
+// 号码登录：只用美国留给影视剧用的假号码（+1 202-555-01xx，永远不会分给真人），不会打扰任何人
+const NUM = '+1 202555014';
+const CASES = [
+  ['断 20 秒', 'refuse', 20, 100, {}], ['断 20 秒，第二次', 'refuse', 20, 100, {}], ['断 6 秒', 'refuse', 6, 100, {}], ['断 100 秒', 'refuse', 100, 100, {}], ['断 100 秒不吭声', 'hole', 100, 100, {}],
+  ['号码登录页，断 30 秒', 'refuse', 30, 100, { num: 1 }], ['一直放着不动', null, 0, 260, {}], ['一直放着不动，第二次', null, 0, 260, {}],
+  ['假号码，正常时', null, 0, 1, { ask: 'ok' }], ['假号码，正常时，第二次', null, 0, 1, { ask: 'ok' }], ['假号码，放了 200 秒再填', null, 0, 1, { ask: 'idle' }], ['假号码，卡住时填', null, 0, 1, { ask: 'stuck' }]
+];
 (async () => {
   const all = await Promise.all(CASES.filter((c) => !ONLY || ONLY.test(c[0])).map(async ([name, how, off, after, opt], i) => {
     const log = []; let app; await z(i * 2500);
@@ -50,22 +46,31 @@ const CASES = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => ['看结构 ' + n, null, 0, 1,
       log.push('登录页上有没有“我是谁”：' + await page().evaluate(`(()=>{const o={};try{const m=window.require('WAWebUserPrefsMeUser');for(const k of Object.keys(m))if(/^getMaybe/.test(k))try{o[k]=String(m[k]())}catch(e){o[k]='报错'}}catch(e){o.e=String(e).slice(0,60)}o.ls=Object.keys(localStorage).join(',').slice(0,400);return JSON.stringify(o)})()`));
       const shot = async (n) => { try { const b = await app.evaluate(async ({ BrowserWindow, session }) => (await BrowserWindow.getAllWindows().find((w) => w.webContents.session === session.fromPartition('persist:whatsapp')).webContents.capturePage()).toPNG().toString('base64')); fs.writeFileSync(path.join(OUT, n + '.png'), Buffer.from(b, 'base64')); } catch (e) { log.push('没拍到 ' + String(e).slice(0, 60)); } };
       let shots = 0;
-      if (opt.dump) { log.push('【二维码页】\n' + await page().evaluate(DUMP)); log.push('线程 ' + page().workers().map((w) => w.url().slice(0, 120)).join(' ; ') + ' 服务线程 ' + app.context().serviceWorkers().map((w) => w.url().slice(0, 100)).join(' ; ')); }
+const KIND = `(()=>{try{return '连接 '+String(window.require('WAWebSocketModel').Socket.state)}catch(e){return '轻量登录页'}})()`;
+      log.push(await page().evaluate(KIND));
+      if (opt.ask) {
+        if (opt.ask === 'idle') { await page().getByText(/使用电话号码登录/).last().click(); await z(200000); }
+        if (opt.ask === 'stuck') { await page().evaluate(`sessionStorage.setItem('__wat_login_re',JSON.stringify([1,2,3,4].map(()=>Date.now()+400000)))`); await page().getByText(/使用电话号码登录/).last().click(); v.set('refuse'); await z(20000); v.set('ok'); await z(20000); }
+        if (opt.ask === 'ok') { await page().getByText(/使用电话号码登录/).last().click(); await z(4000); }
+        log.push('填之前 ' + await page().evaluate(KIND));
+        const box = page().locator('input[data-testid="phone-number-input"]'); await box.click(); await box.fill(NUM + i % 10); await z(800); await page().getByText(/^下一步$/).last().click();
+        let was = '', t1 = Date.now(); while (Date.now() - t1 < 40000) { const n = await page().evaluate(`(()=>{const a=document.getElementById('app');const c=document.querySelector('[data-link-code]');return (c?'有关联码 ':'')+(a?a.innerText:'').replace(/\\s+/g,' ').replace(/^.*?共享等。 下载 /,'').slice(0,230)+' ｜testid '+[...document.querySelectorAll('#app [data-testid]')].map(x=>x.getAttribute('data-testid')).filter(x=>/link|code|phone/.test(x)).join(',').slice(0,200)})()`).catch(() => '读不到') + ' ｜' + await page().evaluate(KIND).catch(() => ''); if (n !== was) { was = n; log.push(Math.round((Date.now() - t1) / 1000) + ' 秒：' + n); } await z(1000); }
+        await shot('ask' + i);
+      }
       const ids = []; let last = '', phase = '通', start = Date.now(), cut = 0, back = 0, good = 0, stale = 0;
       const id = (x) => { if (!x) return '无'; const h = crypto.createHash('sha1').update(x).digest('hex').slice(0, 5); if (!ids.includes(h)) ids.push(h); return '码' + (ids.indexOf(h) + 1); };
       const now = () => Math.round((Date.now() - start) / 1000); let oldRefs = [];
       if (how) { v.set(how); cut = Date.now(); phase = '断'; }
       while (Date.now() - start < (off + after) * 1000) {
         if (how && !back && Date.now() - cut > off * 1000) { oldRefs = ids.slice(); v.set('ok'); back = Date.now(); phase = '接上'; log.push('—— ' + now() + ' 秒：VPN 接上'); }
-        r = await see(); const key = r.页 ? r.页 : [id(r.ref), r.qr ? '看得到码' : '没有码', r.load ? '转圈' : '', r.btn ? '按钮「' + r.btn + '」' : '', r.st + '/' + r.sm, r.m ? '' : '页面刷新过', r.wat ? '提示「' + r.wat + '」' : ''].filter(Boolean).join(' ');
+        r = await see(); const key = r.页 ? r.页 : [id(r.ref), r.qr ? '看得到码' : '没有码', r.load ? '转圈' : '', r.btn ? '按钮「' + r.btn + '」' : '', r.st + '/' + r.sm, r.m ? '' : '页面刷新过', r.sick ? '标记 ' + r.sick : '', r.wat ? '提示「' + r.wat + '」' : ''].filter(Boolean).join(' ');
         if (key !== last) { log.push(phase + ' ' + now() + ' 秒：' + key); last = key; }
-        if (back && r.qr && !r.btn && !r.load && !good) { if (r.st === 'UNPAIRED' && !oldRefs.includes(ids[ids.length - 1])) good = Date.now(); else stale++; }
+        if (back && r.qr && !r.btn && !r.load && !good) { if (/^UNPAIRED|undefined/.test(r.st) && !oldRefs.includes(crypto.createHash('sha1').update(r.ref).digest('hex').slice(0, 5))) good = Date.now(); else stale++; }
         const t = back ? (Date.now() - back) / 1000 : 0;
         if ((t > 5 && shots === 0) || (t > 45 && shots === 1) || (t > 120 && shots === 2)) { shots++; await shot(i + '_' + shots); log.push('   画面 ' + shots + '：' + await page().evaluate(`(()=>{const a=document.getElementById('app'),b=document.querySelector('.wsh-boot');return (a?a.innerText:'').replace(/\\s+/g,' ').slice(0,260)+' ｜进度条 '+!!(a&&a.querySelector('progress,[role=progressbar]'))+' ｜我们的提示 '+(b?b.innerText.replace(/\\n+/g,' '):'没有')})()`).catch(() => '读不到')); }
         await z(1000);
       }
-      if (opt.num) { const n = page(); const box = n.locator('#app input[type=text],#app input[type=tel]').last(); log.push('还有号码框 ' + await box.count()); }
-      if (how) log.push('结论：接上以后 ' + (good ? Math.round((good - back) / 1000) + ' 秒有新码' : '一直没有新码') + '；这中间旧码还露着 ' + stale + ' 秒');
+            if (how) log.push('结论：接上以后 ' + (good ? Math.round((good - back) / 1000) + ' 秒有新码' : '一直没有新码') + '；这中间旧码还露着 ' + stale + ' 秒');
     } catch (e) { log.push('出错 ' + String((e && e.stack) || e).slice(0, 500)); }
     try { await Promise.race([app.close(), z(5000)]); } catch (_) {}
     return '===== ' + name + '\n' + log.join('\n');
