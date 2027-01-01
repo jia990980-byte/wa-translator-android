@@ -259,6 +259,7 @@ html.wsh-desk .wsh-rail button.wsh-net.small { flex-direction: column; gap: 4px;
 .wsh-net-card b { display: block; font-size: 17px; line-height: 24px; }
 .wsh-net-card span { display: block; margin-top: 4px; font-size: 14.5px; line-height: 22px; color: var(--wsh-sub); }
 html.wsh-desk .wsh-netbar { position: fixed; z-index: 2147483050; left: 50%; top: 12px; transform: translateX(-50%); box-sizing: border-box; width: min(640px, calc(100% - 32px)); display: flex; align-items: center; gap: 10px; padding: 12px 14px 12px 18px; border-radius: 14px; background: #b3261e; color: #fff; font-family: var(--wsh-font); box-shadow: 0 10px 30px rgba(60, 10, 8, 0.35); }
+html.wsh-desk body:has(> .wsh-boot) .wsh-netbar { top: auto; bottom: 16px; } /* 登录页上面有「查原因」那排按钮，横条放下面，不能压住 */
 .wsh-netbar > div { flex: 1; min-width: 0; }
 .wsh-netbar b { display: block; font-size: 16.5px; line-height: 24px; }
 .wsh-netbar span { display: block; font-size: 14px; line-height: 20px; }

@@ -476,6 +476,7 @@ async function createWa() {
       try { await waFetch('https://web.whatsapp.com/favicon.ico?wat=' + Date.now(), { method: 'HEAD', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(8000) }); if (failBox === box) again(); } catch (_) {}
       trying = false;
     }, 5000);
+    waiting('offline'); // 提示框后面别留一张空白页
     const why = proxyConfig().on ? '现在连不上 WhatsApp：VPN 没开，或者静态 IP 连不上' : '现在连不上 WhatsApp：网络或 VPN 没开好';
     dialog.showMessageBox(waWin, { type: 'warning', message: why, detail: '先看 VPN 开了没有。网通了会自动进去，不用管这个窗口。\n（' + desc + '）', buttons: ['马上重试', '打开设置'], signal: box.signal })
       .then((r) => { if (box.signal.aborted) return; if (r.response === 1) openSettings(); else again(); }).catch(() => {});

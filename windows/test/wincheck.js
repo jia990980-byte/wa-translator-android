@@ -86,12 +86,12 @@ const install = () => execFileSync(SETUP, ['/S'], { timeout: 240000 });
   await step('开着时 VPN 断了，再接上', async () => {
     vpn(true); await app.evaluate(({ session }) => session.fromPartition('persist:whatsapp').closeAllConnections()); await z(75000);
     say('断了 75 秒', await look()); say('网络小圆点', await net()); await shot('6断开');
-    await page().locator('.wsh-boot-why').click(); await z(30000); say('断开时查原因', await J(`document.querySelector('.wsh-boot-list').innerText.replace(/\\n+/g,' ')`)); await J(`document.querySelector('.wsh-boot-x').click()`);
+    await page().locator('.wsh-boot-why').click(); await z(30000); await shot('6断开查原因'); say('断开时查原因', await J(`document.querySelector('.wsh-boot-list').innerText.replace(/\\n+/g,' ')`)); await J(`document.querySelector('.wsh-boot-x').click()`);
     vpn(false); await z(1000); await J(`window.__m=3`); await z(45000); say('接上 45 秒', await look()); say('网络小圆点', await net()); say('二维码换新了没', await J(`document.querySelector('[data-ref]')?document.querySelector('[data-ref]').dataset.ref.slice(0,12):'没有'`));
   });
   await step('软件比 VPN 先打开', async () => {
     await app.evaluate(({ app }) => app.quit()).catch(() => {}); await z(4000); vpn(true); await launch(); await z(1500); say('刚打开', await look()); await z(25000); say('25 秒', await look()); say('弹窗', (await dlg()).slice(-1)); await shot('6没开VPN');
-    await z(60000); say('85 秒', await look()); vpn(false); say('VPN 开了以后自己进去', await until(QR, 240000)); say('弹窗还开着几个', (await dlg()).filter((d) => d.open).length);
+    await z(60000); say('85 秒', await look()); vpn(false); await shot('6没开VPN久'); say('弹窗', (await dlg()).slice(-1)); say('VPN 开了以后自己进去', await until(QR, 240000)); say('弹窗还开着几个', (await dlg()).filter((d) => d.open).length);
   });
   await step('页面崩溃', async () => {
     await app.evaluate(({ BrowserWindow, session }) => BrowserWindow.getAllWindows().find((w) => w.webContents.session === session.fromPartition('persist:whatsapp')).webContents.forcefullyCrashRenderer());
