@@ -178,6 +178,7 @@ final class MsgNotify {
             .setAutoCancel(true)
             .setOnlyAlertOnce(!alert)
             .setCategory(Notification.CATEGORY_MESSAGE)
+            .setGroup("wat" + id) // 每个客户单独一条：不然手机会叠成一组，点一下只打开 App，到不了那个客户
             .setContentIntent(pi);
         if (Build.VERSION.SDK_INT < 26 && !fg) nb.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
         try {

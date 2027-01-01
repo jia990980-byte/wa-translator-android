@@ -99,7 +99,7 @@
   // 关联好了，正在把聊天记录传过来
   function waSyncing() {
     var app = document.getElementById("app");
-    return !waQrCanvas() && !waPhoneInput() && !waReadCode() && !!app && /正在加载你|正在加载您|正在載入你|正在同步|正在下载消息|loading your chats|syncing|downloading messages/i.test(app.innerText || "");
+    return !waQrCanvas() && !waPhoneInput() && !waReadCode() && !!app && /正在(加载|載入|加載)(你|您|.{0,6}(对话|對話|聊天|消息|訊息))|正在(同步|下载|下載|整理|登录|登入)|(请勿|請勿|不要)(关闭|關閉)|loading your (chats|messages)|syncing|downloading|organi[sz]ing|logging in|don.t close/i.test(app.innerText || "");
   }
   // 上一次没连成时，WhatsApp 会退回登录页并留一句提示
   function waLinkFailed() {
@@ -116,10 +116,26 @@
     if (!box) return "";
     var t = "";
     box.querySelectorAll("span, div").forEach(function (x) {
-      if (!t && x.children.length === 0 && /(invalid|not valid|无效|错误|try again|稍后|too many)/i.test(x.textContent || "")) t = x.textContent.trim();
+      if (!t && x.children.length === 0 && /(valid phone|number is required|invalid|not valid|有效的|有效電話|无效|無效|不正确|不正確|错误|錯誤|try again|稍后|稍後|too many)/i.test(x.textContent || "")) t = x.textContent.trim();
     });
+    if (/valid phone|number is required|invalid|not valid|有效|无效|無效|不正确|不正確/i.test(t)) return "号码不对：看看区号选对没有，有没有多一位、少一位";
     return t;
   }
+  // 号码有很多写法：带 +、带区号、前面多一个 0。都整理成 WhatsApp 要的样子
+  var NUM_MAX = { "60": 10, "86": 11, "234": 10, "213": 9, "966": 9, "971": 9, "254": 9, "91": 10, "65": 8, "852": 8, "1": 10, "44": 10 }; // 不带区号最多几位
+  function tidyNum(cc, raw) {
+    var d = String(raw || "").replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 65248); }), plus = /^\s*[(（]?\s*(\+|＋|00)/.test(d);
+    d = d.replace(/\D/g, "");
+    if (plus) {
+      d = d.replace(/^0+/, "");
+      var hit = Object.keys(NUM_MAX).sort(function (a, b) { return b.length - a.length; }).filter(function (k) { return d.indexOf(k) === 0 && d.length - k.length <= NUM_MAX[k] + 1 && d.length - k.length >= 6; })[0];
+      if (!hit) return { cc: "", num: d }; // 列表里没有的国家：整个交给 WhatsApp 认
+      cc = hit; d = d.slice(hit.length);
+    } else if (NUM_MAX[cc] && d.indexOf(cc) === 0 && d.length > NUM_MAX[cc]) d = d.slice(cc.length);
+    if (NUM_MAX[cc]) d = d.replace(/^0+/, ""); // 这些国家在国内打要加的 0，国际号码里不要
+    return { cc: cc, num: d };
+  }
+  window.__watTidyNum = tidyNum;
 
   function loginEl(html) { var d = document.createElement("div"); d.innerHTML = html; return d.firstElementChild; }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
@@ -132,7 +148,7 @@
       var chars = s.code.split("").map(function (c, i) { return (i === 4 ? '<i class="wl-dash">-</i>' : "") + "<b>" + esc(c) + "</b>"; }).join("");
       h = '<div class="wl-top"><div class="wl-title">输入关联码</div><div class="wl-desc">+' + esc(s.shownPhone) + ' · <button type="button" class="wl-link" data-a="edit">换号码</button></div></div>' +
           '<div class="wl-card"><div class="wl-code">' + chars + '</div><button type="button" class="wl-copy" data-a="copy">复制关联码</button>' +
-          '<div class="wl-steps"><p><span>1</span><em>打开手机上的 <b>WhatsApp Business</b></em></p><p><span>2</span><em>点 <b>⋮ → 已关联的设备 → 关联新设备</b></em></p>' +
+          '<div class="wl-steps"><p><span>1</span><em>打开手机上原来的 <b>WhatsApp</b></em></p><p><span>2</span><em>点 <b>⋮ → 已关联的设备 → 关联新设备</b></em></p>' +
           '<p><span>3</span><em>在扫码页面点 <b>改用电话号码关联</b></em></p><p><span>4</span><em>输入上面的 8 位关联码</em></p><p><span>5</span><em><b>输完留在 WhatsApp 等 3～5 分钟</b>，别切走、别锁屏，不然连不上。好了会通知你</em></p></div></div>' +
           '<div class="wl-note">关联码几分钟内有效，过期会自动换新的</div>';
     } else {
@@ -165,16 +181,18 @@
     else if (a === "doctor") { if (window.__watDoctor) window.__watDoctor(document.querySelector('.wl [data-a="doctor"]'), document.querySelector(".wl-doc")); }
     else if (a === "settings") { if (N && N.openSettings) N.openSettings(); }
     else if (a === "copy") { if (N && N.copyText) N.copyText(s.code); var c = document.querySelector(".wl-copy"); if (c) c.textContent = "已复制 ✓"; }
-    else if (a === "edit") { s.step = "form"; s.code = ""; location.reload(); }
+    else if (a === "edit") { s.step = "form"; s.code = ""; if (N && N.linking) N.linking(false); location.reload(); }
     else if (a === "reload") { var rb = waButtonByText(/(reload|重新加载|刷新|click)/i); if (rb) rb.click(); }
     else if (a === "submit") {
       ev.preventDefault();
       var ccEl = document.getElementById("wl-cc"), numEl = document.getElementById("wl-num");
       s.cc = ccEl ? ccEl.value : s.cc;
-      s.num = numEl ? numEl.value.replace(/[^\d]/g, "") : "";
-      try { localStorage.setItem("wat_login_cc", s.cc); } catch (e) {}
+      var tn = tidyNum(s.cc, numEl ? numEl.value : "");
+      s.num = tn.num;
       if (s.num.length < 6) { s.err = "请输入完整的手机号"; renderLogin(); return; }
-      s.err = ""; s.step = "wait"; s.waitUntil = Date.now() + 25000; s.shownPhone = s.cc + " " + s.num;
+      if (tn.cc) { s.cc = tn.cc; try { localStorage.setItem("wat_login_cc", s.cc); } catch (e) {} }
+      s.full = "+" + (tn.cc ? tn.cc + " " : "") + tn.num;
+      s.err = ""; s.step = "wait"; s.nextAt = 0; s.waitUntil = Date.now() + 25000; s.shownPhone = s.full.slice(1);
       renderLogin();
       submitPhone(0);
     }
@@ -185,11 +203,12 @@
     if (!inp) { waGoPhone(); if (tries < 20) return setTimeout(function () { submitPhone(tries + 1); }, 400); s.step = "form"; s.err = "打不开 WhatsApp 的手机号登录，请稍后再试"; return renderLogin(); }
     var setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
     inp.focus();
-    setter.call(inp, "+" + s.cc + " " + s.num);
+    setter.call(inp, s.full);
     inp.dispatchEvent(new Event("input", { bubbles: true }));
     setTimeout(function () {
       var next = waButtonByText(/^(Next|下一步|继续|Continue)$/i);
       if (next) next.click();
+      s.nextAt = Date.now();
       inp.blur();
     }, 500);
   }
@@ -219,16 +238,38 @@
     } catch (e) {}
   }
 
+  // 关联期间：让 App 在后台别被系统停掉，也别弹「登录掉了」把人从 WhatsApp 叫回来
+  // 平时打开（早就登录过的）也会有「正在加载你的对话」，那不算关联。关联到一半刷新过页面的，靠 sessionStorage 接着认
+  var LK = "__wat_link";
+  function linkFresh() { try { return Date.now() - Number(sessionStorage.getItem(LK) || 0) < 1800000; } catch (e) { return false; } }
+  function linkOn() {
+    if (LOGIN.linking) return;
+    LOGIN.linking = window.__watLinking = true;
+    try { sessionStorage.setItem(LK, String(Date.now())); } catch (e) {}
+    if (N && N.linking) N.linking(true);
+  }
+  function linkOver() {
+    LOGIN.linking = window.__watLinking = false;
+    try { sessionStorage.removeItem(LK); } catch (e) {}
+    if (N && N.linking) N.linking(false);
+  }
   function loginTick() {
-    var loggedIn = !!document.getElementById("side");
-    var box = document.querySelector(".wl"), syncing = !loggedIn && waSyncing();
+    var loggedIn = !!document.getElementById("side"), s = LOGIN;
+    var box = document.querySelector(".wl"), code = loggedIn ? "" : waReadCode();
+    // 关联码不见了：不是手机上输对了（WhatsApp 往下走），就是过期了（又要你填号码）
+    var gone = s.step === "code" && !code;
+    if (!gone) s.goneAt = 0; else if (!s.goneAt) s.goneAt = Date.now();
+    var left = gone && Date.now() - s.goneAt > 4000, back = !!(waPhoneInput() || waQrCanvas());
+    if (left && back && !loggedIn) { s.step = "form"; s.code = ""; s.err = "关联码过期了，再点一次「获取关联码」"; linkOver(); if (N && N.linkDone) N.linkDone(false); if (box) renderLogin(); }
+    var syncing = !loggedIn && (waSyncing() || (left && !back));
     // 连上以后不能还停在关联码那一页：收起来，露出 WhatsApp 的进度，并让 App 在后台别被系统停掉
     if (syncing) {
-      LOGIN.step = "form"; LOGIN.code = ""; LOGIN.err = "";
-      if (!LOGIN.linking && N && N.linking) { LOGIN.linking = true; N.linking(true); }
-    } else if (LOGIN.linking && (loggedIn || waQrCanvas() || waPhoneInput())) { LOGIN.linking = false; if (N.linking) N.linking(false); if (N.linkDone) N.linkDone(loggedIn); }
+      s.step = "form"; s.code = ""; s.err = "";
+      if (s.sawLogin || linkFresh()) linkOn();
+    } else if (s.linking && s.step !== "code" && (loggedIn || back)) { linkOver(); if (N && N.linkDone) N.linkDone(loggedIn); }
+    if (loggedIn) s.sawLogin = false; else if (back || code) s.sawLogin = true;
     // 关联码页面上既没有二维码也没有号码框，也要算登录页
-    var onLogin = !loggedIn && !syncing && !!document.body && !!(waQrCanvas() || waPhoneInput() || findPhoneLink() || LOGIN.step !== "form" || waReadCode());
+    var onLogin = !loggedIn && !syncing && !!document.body && !!(back || findPhoneLink() || s.step !== "form" || code);
     if (!onLogin || LOGIN.fallback) { if (box) box.remove(); html.classList.remove("wl-on"); return; }
     if (!box) {
       box = document.createElement("div");
@@ -238,20 +279,20 @@
       document.body.appendChild(box);
       html.classList.add("wl-on");
       if (LOGIN.tab === "phone") waGoPhone(); else waGoQr();
+      if (s.step === "form" && !s.linking && N && N.linking) N.linking(false); // 刷新过页面：上一次关联留下的后台服务收掉
       renderLogin();
     }
-    var s = LOGIN;
     if (s.tab === "qr") { drawQr(); return; }
     if (s.step === "wait" || s.step === "code") {
-      var code = waReadCode();
-      if (code && code !== s.code) { if (N && N.linking) N.linking(true); s.code = code; s.step = "code"; renderLogin(); return; }
+      if (code && code !== s.code) { linkOn(); s.code = code; s.step = "code"; renderLogin(); return; }
       if (s.step === "wait") {
-        var er = waReadError();
+        var er = s.nextAt && Date.now() - s.nextAt > 1500 ? waReadError() : ""; // 刚点下去时，页面上可能还留着上一次的提示
         if (er) {
-          s.step = "form"; s.err = /^关联次数太多/.test(er) ? er : "WhatsApp 提示：" + er; renderLogin();
+          s.step = "form"; s.err = /^(关联次数太多|号码不对)/.test(er) ? er : "WhatsApp 提示：" + er; renderLogin();
           var ok = waButtonByText(/^(OK|确定|好)$/i); if (ok) ok.click();   // 关掉 WhatsApp 自己的提示框
           return;
         }
+        if (Date.now() > s.waitUntil && waPhoneInput()) { s.step = "form"; s.err = "没拿到关联码。看看号码对不对、手机 VPN 通不通，再点一次"; renderLogin(); return; }
         if (Date.now() > s.waitUntil) { LOGIN.fallback = true; window.__watLoginFallback = true; loginTick(); }   // 读不到关联码：直接显示 WhatsApp 原来的页面
       }
     }

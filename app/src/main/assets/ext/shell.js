@@ -1024,7 +1024,12 @@
       date.value = c.next || "";
       date.setAttribute("aria-label", "选日期");
       date.addEventListener("change", function () { set({ next: date.value }); });
-      nx.appendChild(date);
+      if (DESK) nx.appendChild(date);
+      else { // 安卓上没选日期时是个空白框：盖一行字说明是干什么的
+        var dw = el("label", "wsh-datew" + (c.next ? "" : " none"));
+        dw.append(date, el("span", "", "选日期"));
+        nx.appendChild(dw);
+      }
       if (c.next) nx.appendChild(btn("wsh-chip", "不提醒", function () { set({ next: "" }); }));
       when.appendChild(nx);
       body.appendChild(when);
@@ -2754,8 +2759,9 @@
   // WhatsApp 的登录页会盖住整个窗口，右边的工具栏和底部标签这时都看不到，所以单独放一个浮在最上面的入口
   var bootEl = null, bootSince = 0, qrSeen = false, bootSig = "", sigAt = 0, reviving = false;
   // 手机版：在网页里直接试（和 WhatsApp 走同一条网络）。网站回什么都算通
+  function quit(ms) { var c = new AbortController(); setTimeout(function () { c.abort(); }, ms); return c.signal; } // 旧手机没有 AbortSignal.timeout
   function reach(url) {
-    var go = function () { return fetch(url + "?wat=" + Date.now(), { mode: "cors", credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(12000) }); };
+    var go = function () { return fetch(url + "?wat=" + Date.now(), { mode: "cors", credentials: "omit", cache: "no-store", signal: quit(12000) }); };
     return go().catch(go).catch(function () { return null; });
   }
   function webDoctor() {
@@ -2783,16 +2789,23 @@
   }
   var BOOT = DESK ? (N.boot && N.boot.doctor ? N.boot : null) : N.resetLogin ? { doctor: webDoctor, revive: webRevive, reset: function () { N.resetLogin(); } } : null;
   window.__watDoctor = function (b, box) { if (BOOT) runDoctor(b, box); };
-  // 现在停在哪：qr 二维码；sync 扫完码在同步；load 刚打开在加载
+  // 是不是正在关联（第一次同步）。平时打开软件时那十几秒的加载不算
+  var LK = "__wat_link";
+  function linkingNow() {
+    if (window.__watLinking || qrSeen) return true;
+    try { return Date.now() - Number(sessionStorage.getItem(LK) || 0) < 1800000; } catch (e) { return false; }
+  }
+  // 现在停在哪：qr 二维码；login 用号码登录；sync 扫完码在同步、或平时打开在加载对话；load 刚打开
   function bootPhase() {
     var app = document.getElementById("app") || document.body, bar = app.querySelector("progress, [role=progressbar]");
     var qr = !!app.querySelector("[data-ref], canvas");
     if (qr) qrSeen = true;
     // 已经登录、正在加载对话的（重新打开软件时也会有这一屏）都算同步，不能当成没打开
     // 「用电话号码登录」那一页没有二维码，也没有进度条：是 login，不能当成同步去自动刷新
-    var form = !!app.querySelector("input[type=text], input[type=tel]"), words = /正在加载你|正在加载您|正在載入你|正在同步|正在下载消息|loading your chats|syncing|downloading messages/i.test(app.innerText || "");
+    var form = !!app.querySelector("input[type=text], input[type=tel]"), words = window.__watLinking || /正在(加载|載入|加載)(你|您|.{0,6}(对话|對話|聊天|消息|訊息))|正在(同步|下载|下載|整理|登录|登入)|(请勿|請勿|不要)(关闭|關閉)|loading your (chats|messages)|syncing|downloading|organi[sz]ing|logging in|don.t close/i.test(app.innerText || "");
     var p = qr ? "qr" : form ? "login" : words || (qrSeen && bar) ? "sync" : qrSeen ? "login" : "load";
     var sig = p + (bar ? "|" + (bar.value || bar.getAttribute("aria-valuenow") || "") : "") + "|" + (app.innerText || "").slice(0, 300);
+    if (p === "sync" && qrSeen) try { if (!sessionStorage.getItem(LK)) sessionStorage.setItem(LK, String(Date.now())); } catch (e) {} // 中间刷新过也还认得
     if (sig !== bootSig) { bootSig = sig; sigAt = Date.now(); }
     return p;
   }
@@ -2807,7 +2820,7 @@
     if (!stuck) stuck = { at: 0, tried: false, over: false, text: "" };
     if (Date.now() - stuck.at > 15000) { stuck.at = Date.now(); window.postMessage({ __wat: "stuck-req" }, "*"); }
     if (stuck.state === undefined) return;
-    var line = stuck.state && !/^(CONNECTED|PAIRING)$/.test(stuck.state), phone = !line && stuck.synced === false;
+    var line = stuck.state && !/^(CONNECTED|PAIRING)$/.test(stuck.state), phone = !line && stuck.synced === false && linkingNow();
     // 手机还在传时多等一会儿；线路断了、或者已经传完只是页面没出来，马上重开
     if (!stuck.tried && still > (phone || !stuck.state ? 480000 : 180000)) {
       stuck.tried = true;
@@ -2828,7 +2841,8 @@
       li.append(el("i", "", x.ok ? "✓" : "✕"), t);
       box.append(li);
     });
-    if (r.ok) box.append(el("p", "", "网络这边都是好的。还是进不去，点「清空重登」再扫一次码；手机上的 WhatsApp 也更新到最新。"));
+    if (r.ok) box.append(el("p", "", "网络这边都是好的。" + (box.classList.contains("wl-doc") ? "看看号码有没有输错；还是不行，把原来的 WhatsApp 更新到最新，过几个小时再试。"
+      : bootEl && bootEl.contains(box) ? "还是进不去，点「清空重登」再" + (DESK ? "扫一次码" : "关联一次") + "；手机上的 WhatsApp 也更新到最新。" : "")));
     var x = btn("wsh-boot-x", "知道了", function () { box.hidden = true; });
     box.append(x);
     box.hidden = false;
@@ -2857,6 +2871,7 @@
     if (!document.body) return;
     // 手机版自己画的登录页（mobile.js 的 .wl）底部已经有设置入口
     if (document.getElementById("side") || html.classList.contains("wl-on")) {
+      if (bootSince && document.getElementById("side")) try { sessionStorage.removeItem(LK); } catch (e) {}
       bootSince = 0; qrSeen = false; bootSig = "";
       if (bootEl) { bootEl.remove(); bootEl = null; }
       return;
@@ -2886,9 +2901,13 @@
     }
     if (!bootEl.isConnected) document.body.appendChild(bootEl);
     var text = "";
-    if (BOOT && phase === "sync") text = stuck && stuck.text || (DESK ? "正在同步聊天，第一次要等几分钟。手机打开 WhatsApp 别切走、别锁屏。卡住了软件会自己处理。" : "已经连上，正在同步聊天。现在回到手机原来的 WhatsApp，停在那里等 3～5 分钟，别切走、别锁屏。好了会通知你。");
+    // 刚打开在加载时先不给这两个按钮，免得没必要就去清空
+    var quiet = waited < 15000 && (phase === "load" || (phase === "sync" && !linkingNow()));
+    bootEl.querySelectorAll(".wsh-boot-why, .wsh-boot-reset").forEach(function (b) { b.hidden = quiet; });
+    if (BOOT && phase === "sync" && !linkingNow()) text = stuck && stuck.text || (waited < 20000 ? "" : "正在加载聊天，消息多的时候要等一会儿。卡住了软件会自己处理。");
+    else if (BOOT && phase === "sync") text = stuck && stuck.text || (DESK ? "正在同步聊天，第一次要等几分钟。手机打开 WhatsApp 别切走、别锁屏。卡住了软件会自己处理。" : "已经连上，正在同步聊天。现在回到手机原来的 WhatsApp，停在那里等 3～5 分钟，别切走、别锁屏。好了会通知你。");
     else if (BOOT && phase === "qr") text = ""; // 登录页上不放字，免得挡住二维码
-    else if (waited >= 15000 && phase === "load") text = BOOT ? "一直转圈进不去？先看电脑的 VPN 开了没有，再点「查原因」。" : "一直转圈进不去？先看" + (DESK ? "电脑" : "手机") + "的 VPN 开了没有。用了静态 IP 的话，进设置点「测试代理」，或先关掉静态 IP 试一次。";
+    else if (waited >= 15000 && phase === "load") text = BOOT ? "一直转圈进不去？先看" + (DESK ? "电脑" : "手机") + "的 VPN 开了没有，再点「查原因」。" : "一直转圈进不去？先看" + (DESK ? "电脑" : "手机") + "的 VPN 开了没有。用了静态 IP 的话，进设置点「测试代理」，或先关掉静态 IP 试一次。";
     var p = bootEl.querySelector(":scope > p");
     if (p.textContent !== text) p.textContent = text;
     p.hidden = !text;

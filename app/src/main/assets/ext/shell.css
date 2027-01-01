@@ -188,6 +188,9 @@ input.wsh-big { font-size: 22px; font-weight: 700; height: 52px; }
 .wsh-chips .wsh-chip.on { background: var(--wsh-accent); color: #fff; font-weight: 700; }
 input.wsh-date { padding: 0 10px; min-width: 130px; }
 body.dark input.wsh-date { color-scheme: dark; }
+.wsh-datew { position: relative; display: inline-flex; }
+.wsh-datew span { display: none; }
+.wsh-datew.none span { display: block; position: absolute; left: 14px; top: 0; line-height: 34px; font-size: 13.5px; color: inherit; pointer-events: none; }
 @keyframes wsh-flash { 40% { box-shadow: 0 0 0 3px var(--wsh-accent); } }
 .wsh-flash { animation: wsh-flash 0.9s ease-out; }
 .wsh-sheet textarea.wsh-area + .wsh-primary { height: 42px; font-size: 14.5px; }
@@ -296,17 +299,18 @@ html:not(.wsh-desk) .wsh-boot { top: auto; bottom: calc(18px + env(safe-area-ins
 .wsh-boot p[hidden] { display: none; }
 .wsh-boot > p { white-space: pre-line; overflow-wrap: anywhere; }
 .wsh-boot button[disabled] { opacity: .6; }
+.wsh-boot button[hidden] { display: none; }
 .wsh-boot-list { width: 300px; box-sizing: border-box; padding: 6px 14px; border-radius: 12px; background: #fff; border: 1px solid #d6dde3; color: #111b21; font-size: 13px; line-height: 1.55; box-shadow: 0 4px 16px rgba(17, 27, 33, 0.1); }
 .wsh-boot-list[hidden] { display: none; }
 .wsh-boot-list.left { position: fixed; left: 14px; top: 14px; }
-.wsh-boot .wsh-boot-x { width: 100%; height: 36px; margin: 6px 0; justify-content: center; box-shadow: none; font-size: 14px; }
+.wsh-boot-list .wsh-boot-x { display: flex; align-items: center; width: 100%; height: 38px; margin: 6px 0; padding: 0; justify-content: center; border: 1px solid #d6dde3; border-radius: 19px; background: #fff; color: #111b21; box-shadow: none; font: 600 14px/1 var(--wsh-font, system-ui, sans-serif); }
 .wsh-boot-list > div { display: flex; gap: 9px; padding: 7px 0; border-bottom: 1px solid #edf0f2; }
 .wsh-boot-list > div:last-child { border-bottom: 0; }
 .wsh-boot-list i { flex: none; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; background: #1f9d55; color: #fff; font: 700 11px/18px sans-serif; text-align: center; }
 .wsh-boot-list .bad i { background: #d93025; }
 .wsh-boot-list b { display: block; font-weight: 600; }
 .wsh-boot-list span { display: block; color: #5b6770; }
-.wsh-boot .wsh-boot-list p { padding: 8px 0; border: 0; border-top: 1px solid #edf0f2; border-radius: 0; box-shadow: none; }
+.wsh-boot-list p { margin: 0; max-width: none; padding: 8px 0; background: none; color: #5b6770; font-size: 13px; line-height: 1.6; border: 0; border-top: 1px solid #edf0f2; border-radius: 0; box-shadow: none; }
 .wsh-sheet .wsh-boot-list { width: 100%; margin-top: 10px; box-shadow: none; }
 
 /* ---------- 来电 / 通话时让位：底部导航、我们的整页和翻译浮球先收起，来电卡片完整露出来 ---------- */

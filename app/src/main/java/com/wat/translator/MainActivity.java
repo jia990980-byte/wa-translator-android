@@ -254,7 +254,7 @@ public class MainActivity extends Activity {
             if (saved == null || web.restoreState(saved) == null || web.getUrl() == null) web.loadUrl(WA);
         });
 
-        if (!Prefs.configured(this)) {
+        if (!Prefs.configured(this) && saved == null) { // 界面被系统重建时不再开一次，不然「设置」会叠两层
             // 第一次打开：先去设置页填阿里云
             startActivity(new Intent(this, SettingsActivity.class));
             Toast.makeText(this, "先填写阿里云 Key 和业务空间 ID，测试成功后返回", Toast.LENGTH_LONG).show();
@@ -386,6 +386,7 @@ public class MainActivity extends Activity {
             .setMessage("会删掉这个 App 里的 WhatsApp 登录和聊天记录，原来 WhatsApp 里的聊天不会少。\n客户资料、备注、设置都留着。\n\n清空后，先在 WhatsApp「已关联的设备」里退出这台旧的登录，再重新关联。")
             .setPositiveButton("清空，重新关联", (d, w) -> {
                 showCover("正在清空，等一下就好");
+                BgHealth.relogin();
                 web.loadUrl("about:blank"); // 先离开页面，资料库才删得掉
                 ui.postDelayed(() -> {
                     if (isFinishing() || webGone) return;

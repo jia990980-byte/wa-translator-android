@@ -91,8 +91,8 @@ public class KeepAlive extends Service {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
         return b.setSmallIcon(R.drawable.ic_stat)
             .setColor(ok ? 0xFF2B6CF0 : 0xFFD93025)
-            .setContentTitle(ok ? "后台接收消息中" : "已断开，收不到消息")
-            .setContentText(ok ? "客户发来消息会另外提醒" : why(trouble))
+            .setContentTitle(linkOnly ? "正在关联 WhatsApp" : ok ? "后台接收消息中" : "已断开，收不到消息")
+            .setContentText(linkOnly ? "关联好之前，别划掉这个 App" : ok ? "客户发来消息会另外提醒" : why(trouble))
             .setVisibility(Notification.VISIBILITY_SECRET)
             .setShowWhen(false)
             .setOnlyAlertOnce(true)
@@ -143,6 +143,7 @@ public class KeepAlive extends Service {
     /** 关联时人要切到 WhatsApp 去输码、等同步，这几分钟 App 在后台不能被停掉（还没填阿里云、没开提醒时也一样） */
     static void linking(Context c, boolean want) {
         if (want) {
+            BgHealth.relogin(); // 别弹「登录掉了」把人从 WhatsApp 叫回来
             if (on) return;
             linkOnly = true;
             try {

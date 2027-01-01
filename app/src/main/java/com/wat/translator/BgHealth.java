@@ -37,6 +37,13 @@ final class BgHealth {
 
     private static SharedPreferences sp(Context c) { return c.getSharedPreferences("bghealth", Context.MODE_PRIVATE); }
 
+    /** 重新登录、正在关联：这时没连上是正常的，连上一次以后才重新开始盯 */
+    static synchronized void relogin() {
+        wasOn = false;
+        socket = "";
+        offlineAt = 0;
+    }
+
     /** 网页每隔十几秒报一次 */
     static void beat(String state) {
         socket = state == null ? "" : state;
