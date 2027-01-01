@@ -66,6 +66,11 @@ if (here) {
         test: () => ipcRenderer.invoke('net-test'),
         on: (f) => { ipcRenderer.on('net-state', (_, s) => f(s)); }
       },
+      boot: {
+        doctor: () => ipcRenderer.invoke('wa-doctor'),
+        revive: () => ipcRenderer.invoke('wa-revive'),
+        reset: () => ipcRenderer.invoke('wa-reset')
+      },
       catalog: {
         list: () => ipcRenderer.invoke('cat-list'),
         thumb: (id) => ipcRenderer.invoke('cat-thumb', String(id)),

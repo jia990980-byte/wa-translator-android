@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls, openDocs, windows, askBg, waErrors, rates, watch }) => {
+module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls, openDocs, windows, askBg, waErrors, rates, watch, doctor }) => {
   const out = { ok: false, errors: waErrors, console: [] };
   const write = () => fs.writeFileSync(path.join(dir, 'status.json'), JSON.stringify(out, null, 1));
   fs.mkdirSync(dir, { recursive: true });
@@ -26,6 +26,9 @@ module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls
     // 网络检查能不能跑出结果
     const nw = await watch.reset();
     out.net = { level: nw.level, ms: nw.ms, title: nw.title };
+    out.doctor = doctor ? await doctor() : null; // 「查原因」跑不跑得出来
+    if (!out.doctor || out.doctor.list.length < 3) out.errors.push('查原因没有结果');
+    else if (out.doctor.list.slice(0, 3).some((x) => !x.ok)) out.errors.push('查原因误报 ' + JSON.stringify(out.doctor.list));
     if (!/^(ok|slow|bad)$/.test(nw.level)) out.errors.push('网络检查没有结果 ' + JSON.stringify(out.net));
     // 款式图片：建一个小文件夹，看读不读得到、缩略图出不出得来
     const cdir = path.join(dir, 'cat');

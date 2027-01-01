@@ -11,6 +11,7 @@ const bank = require('./bankrate');
 const makeDocs = require('./docs');
 const makeCatalog = require('./catalog');
 const makeNetWatch = require('./netwatch');
+const makeDoctor = require('./doctor');
 
 const SMOKE = process.env.WAT_SMOKE || ''; // 云端试跑：结果写到这个文件夹
 if (SMOKE) app.setPath('userData', path.join(SMOKE, 'profile'));
@@ -365,6 +366,12 @@ function createBg() {
   kinds.set(bgWin.webContents.id, 'bg');
   setupBgSession(bgWin.webContents.session);
   bgReady = new Promise((resolve) => bgWin.webContents.once('did-finish-load', resolve));
+  // 管翻译的后台页崩了：不重开的话，以后每句都翻译不了
+  bgWin.webContents.on('render-process-gone', (_, d) => {
+    if (quitting || d.reason === 'clean-exit') return;
+    bgReady = new Promise((resolve) => bgWin.webContents.once('did-finish-load', resolve));
+    setTimeout(() => { if (!quitting && !bgWin.isDestroyed()) bgWin.loadFile(path.join(__dirname, 'background.html')); }, 500);
+  });
   bgWin.loadFile(path.join(__dirname, 'background.html'));
 }
 
@@ -406,6 +413,41 @@ function setupWaSession() {
   s.setPermissionCheckHandler((wc, permission, origin) => ok.has(permission) && /^https:\/\/web\.whatsapp\.com/.test(origin || ''));
 }
 
+// ---------------- 进不去 WhatsApp 时 ----------------
+let failTimer = null, failBox = null, revived = [];
+const waFetch = (u, o) => session.fromPartition('persist:whatsapp').fetch(u, o);
+const doctor = makeDoctor({ fetch: waFetch, net: () => watch.test(), dir: app.getPath('userData') });
+const loadWa = () => { if (waWin) waWin.loadURL(WA_URL, { userAgent: UA }).catch(() => {}); };
+ipcMain.handle('wa-doctor', (e) => (oneWa(e) ? doctor() : null));
+// 页面一直转圈、网又是好的：第一次只刷新；还不行就清掉网页的旧文件再打开（不动登录）。半小时最多两次
+ipcMain.handle('wa-revive', async (e) => {
+  if (!oneWa(e)) return false;
+  revived = revived.filter((t) => Date.now() - t < 1800000);
+  if (revived.length >= 2) return false;
+  revived.push(Date.now());
+  if (revived.length === 2) await clearPageFiles();
+  loadWa();
+  return true;
+});
+async function clearPageFiles() {
+  const s = session.fromPartition('persist:whatsapp');
+  await s.clearStorageData({ storages: ['serviceworkers', 'cachestorage', 'shadercache'] }).catch(() => {});
+  await s.clearCache().catch(() => {});
+}
+// 登录坏了、同步老是不成：清掉这台电脑上的 WhatsApp 登录，重新扫码。客户资料和设置在 data.json 里，不动
+ipcMain.handle('wa-reset', async (e) => {
+  if (!oneWa(e)) return false;
+  const r = await dialog.showMessageBox(waWin, { type: 'question', message: '清空后重新扫码？', detail: '会删掉这台电脑上的 WhatsApp 登录和聊天记录，手机上的聊天不会少。\n客户资料、备注、设置都留着。\n\n清空后，请先在手机 WhatsApp「已关联的设备」里，把这台电脑旧的登录退出，再扫码。', buttons: ['清空，重新扫码', '取消'], defaultId: 1, cancelId: 1 });
+  if (r.response !== 0 || !waWin) return false;
+  await waWin.loadURL('about:blank').catch(() => {}); // 先离开页面，资料库才删得掉
+  const s = session.fromPartition('persist:whatsapp');
+  await s.clearStorageData().catch(() => {});
+  await s.clearCache().catch(() => {});
+  revived = [];
+  loadWa();
+  return true;
+});
+
 async function createWa() {
   // 菜单栏收起来（按 Alt 才出现），常用的功能都在右边工具栏里
   waWin = new BrowserWindow({ width: 1320, height: 860, minWidth: 820, minHeight: 560, icon: ICON, title: 'WA翻译助手', show: !SMOKE, autoHideMenuBar: true, backgroundColor: '#f2f3f6', webPreferences: waPrefs() });
@@ -414,8 +456,21 @@ async function createWa() {
   waWin.on('page-title-updated', (e, t) => { e.preventDefault(); const m = t.match(/^\((\d+)\)/); waWin.setTitle(m ? `(${m[1]}) WA翻译助手` : 'WA翻译助手'); });
   waWin.webContents.on('did-fail-load', (_, code, desc, url, isMain) => {
     if (!isMain || code === -3 || SMOKE) return;
-    const why = proxyConfig().on ? '打不开 WhatsApp：代理可能连不上（到「设置 → 静态 IP」里测试一下）' : '打不开 WhatsApp：请检查网络或 VPN';
-    dialog.showMessageBox(waWin, { type: 'warning', message: why, detail: desc, buttons: ['重试', '打开设置'] }).then((r) => { if (r.response === 1) openSettings(); else waWin.loadURL(WA_URL, { userAgent: UA }); });
+    // 常见的是软件比 VPN 先打开：不用人点，网一通就自己进去
+    clearInterval(failTimer);
+    if (failBox) failBox.abort();
+    const box = failBox = new AbortController();
+    const again = () => { clearInterval(failTimer); if (failBox === box) failBox = null; box.abort(); if (waWin) waWin.loadURL(WA_URL, { userAgent: UA }).catch(() => {}); };
+    let trying = false;
+    failTimer = setInterval(async () => {
+      if (trying) return;
+      trying = true;
+      try { await waFetch('https://web.whatsapp.com/favicon.ico?wat=' + Date.now(), { method: 'HEAD', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(8000) }); if (failBox === box) again(); } catch (_) {}
+      trying = false;
+    }, 5000);
+    const why = proxyConfig().on ? '现在连不上 WhatsApp：VPN 没开，或者静态 IP 连不上' : '现在连不上 WhatsApp：网络或 VPN 没开好';
+    dialog.showMessageBox(waWin, { type: 'warning', message: why, detail: '先看 VPN 开了没有。网通了会自动进去，不用管这个窗口。\n（' + desc + '）', buttons: ['马上重试', '打开设置'], signal: box.signal })
+      .then((r) => { if (box.signal.aborted) return; if (r.response === 1) openSettings(); else again(); }).catch(() => {});
   });
   waWin.on('close', (e) => {
     if (quitting || !store.get('bgNotify', true)) return;
@@ -427,6 +482,15 @@ async function createWa() {
     }
   });
   waWin.on('closed', () => { waWin = null; if (!quitting) app.quit(); });
+  // 网页内核崩了（多半是内存不够）：不处理会一直白屏。自己重新打开，5 分钟内连崩 3 次就停下来说清楚
+  let crashes = [];
+  waWin.webContents.on('render-process-gone', (_, d) => {
+    if (quitting || SMOKE || !waWin || d.reason === 'clean-exit') return;
+    crashes = crashes.filter((t) => Date.now() - t < 300000).concat(Date.now());
+    if (crashes.length < 3) return void setTimeout(loadWa, 1000);
+    crashes = [];
+    dialog.showMessageBox(waWin, { type: 'warning', message: 'WhatsApp 页面一直崩溃', detail: '多半是电脑内存不够。先关掉一些软件，再点「重新打开」。', buttons: ['重新打开'] }).then(loadWa).catch(() => {});
+  });
   await applyProxy();
   waWin.loadURL(WA_URL, { userAgent: UA }).catch(() => {});
 }
@@ -585,7 +649,7 @@ app.whenReady().then(async () => {
   setupWaSession();
   createBg();
   await createWa();
-  if (SMOKE) return require('./smoke')({ dir: SMOKE, app, store, waWin, bgWin, openSettings, openCalls, openDocs: () => docs.open(), windows: () => ({ setWin, callsWin }), askBg, waErrors, rates, watch });
+  if (SMOKE) return require('./smoke')({ dir: SMOKE, app, store, waWin, bgWin, openSettings, openCalls, openDocs: () => docs.open(), windows: () => ({ setWin, callsWin }), askBg, waErrors, rates, watch, doctor });
   buildTray();
   setTimeout(remindDue, 20000);
   setTimeout(pickAliRoute, 10000); // 打电话前先选好走哪条路

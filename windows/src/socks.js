@@ -140,6 +140,8 @@ function start(proxy) {
       }
       try {
         const up = await open(proxy, m[1], Number(m[2]));
+        if (client.destroyed) return up.destroy(); // 等的时候页面已经不要了，别占着静态 IP 的连接数
+        for (const s of [client, up]) { s.setNoDelay(true); s.setKeepAlive(true, 30000); } // 长时间没消息时，线路断了能早点发现
         client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
         if (rest.length) up.write(rest);
         client.pipe(up);

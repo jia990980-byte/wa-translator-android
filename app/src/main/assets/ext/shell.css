@@ -294,6 +294,17 @@ html:not(.wsh-desk) .wsh-boot { top: auto; bottom: calc(18px + env(safe-area-ins
 .wsh-boot button:focus-visible { outline: 2px solid #111b21; outline-offset: 2px; }
 .wsh-boot p { margin: 0; max-width: 300px; padding: 10px 13px; border-radius: 12px; background: #fff; border: 1px solid #f0d9a8; color: #5c4408; font-size: 13px; line-height: 1.6; box-shadow: 0 4px 16px rgba(17, 27, 33, 0.1); }
 .wsh-boot p[hidden] { display: none; }
+.wsh-boot button[disabled] { opacity: .6; }
+.wsh-boot-list { width: 300px; box-sizing: border-box; padding: 6px 14px; border-radius: 12px; background: #fff; border: 1px solid #d6dde3; color: #111b21; font-size: 13px; line-height: 1.55; box-shadow: 0 4px 16px rgba(17, 27, 33, 0.1); }
+.wsh-boot-list[hidden] { display: none; }
+.wsh-boot-list > div { display: flex; gap: 9px; padding: 7px 0; border-bottom: 1px solid #edf0f2; }
+.wsh-boot-list > div:last-child { border-bottom: 0; }
+.wsh-boot-list i { flex: none; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; background: #1f9d55; color: #fff; font: 700 11px/18px sans-serif; text-align: center; }
+.wsh-boot-list .bad i { background: #d93025; }
+.wsh-boot-list b { display: block; font-weight: 600; }
+.wsh-boot-list span { display: block; color: #5b6770; }
+.wsh-boot .wsh-boot-list p { padding: 8px 0; border: 0; border-top: 1px solid #edf0f2; border-radius: 0; box-shadow: none; }
+.wsh-sheet .wsh-boot-list { width: 100%; margin-top: 10px; box-shadow: none; }
 
 /* ---------- 来电 / 通话时让位：底部导航、我们的整页和翻译浮球先收起，来电卡片完整露出来 ---------- */
 html.wsh-call .wsh-tabs, html.wsh-call .wsh-page, html.wsh-call .wsh-mask, html.wsh-call .wat-widget,

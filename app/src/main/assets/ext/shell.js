@@ -2279,7 +2279,9 @@
       card.append(el("i"), m);
     }
     draw();
-    s.body.append(card, again, btn("wsh-row wsh-link", "静态 IP 设置", function () { N.openSettings(); }), note("每分钟自动检查一次。掉线或者一直很慢时会提醒你。"));
+    var box = el("div", "wsh-boot-list"), all = N.boot ? btn("wsh-ghost", "查原因（同步不了、图片打不开）", function () { runDoctor(all, box); }) : el("span");
+    box.hidden = true;
+    s.body.append(card, again, all, box, btn("wsh-row wsh-link", "静态 IP 设置", function () { N.openSettings(); }), note("每分钟自动检查一次。掉线或者一直很慢时会提醒你。"));
   }
   if (NET) {
     NET.on(function (s) {
@@ -2750,30 +2752,74 @@
 
   // ---------- 还没进到聊天时（扫码登录、一直转圈、网页出错）也要能进设置 ----------
   // WhatsApp 的登录页会盖住整个窗口，右边的工具栏和底部标签这时都看不到，所以单独放一个浮在最上面的入口
-  var bootEl = null, bootSince = 0;
+  var bootEl = null, bootSince = 0, qrSeen = false, bootSig = "", sigAt = 0, reviving = false;
+  var BOOT = DESK && N.boot && N.boot.doctor ? N.boot : null;
+  // 现在停在哪：qr 二维码；sync 扫完码在同步；load 刚打开在加载
+  function bootPhase() {
+    var app = document.getElementById("app") || document.body, bar = app.querySelector("progress, [role=progressbar]");
+    var qr = !!app.querySelector("[data-ref], canvas");
+    if (qr) qrSeen = true;
+    var p = qr ? "qr" : qrSeen ? "sync" : "load";
+    var sig = p + (bar ? "|" + (bar.value || bar.getAttribute("aria-valuenow") || "") : "") + "|" + (app.innerText || "").slice(0, 300);
+    if (sig !== bootSig) { bootSig = sig; sigAt = Date.now(); }
+    return p;
+  }
+  function drawDoctor(box, r) {
+    box.textContent = "";
+    r.list.forEach(function (x) {
+      var li = el("div", x.ok ? "ok" : "bad"), t = el("div");
+      t.append(el("b", "", x.name));
+      if (x.tip) t.append(el("span", "", x.tip));
+      li.append(el("i", "", x.ok ? "✓" : "✕"), t);
+      box.append(li);
+    });
+    if (r.ok) box.append(el("p", "", "网络这边都是好的。还是进不去，点「清空重登」再扫一次码；手机上的 WhatsApp 也更新到最新。"));
+    box.hidden = false;
+  }
+  function runDoctor(b, box) {
+    var old = b.textContent;
+    b.disabled = true; b.textContent = "正在查…";
+    var end = function () { b.disabled = false; b.textContent = old; };
+    N.boot.doctor().then(function (r) { end(); if (r) drawDoctor(box, r); }, function () { end(); toast("没查成，再点一次", true); });
+  }
   function bootBar() {
     if (!document.body) return;
     // 手机版自己画的登录页（mobile.js 的 .wl）底部已经有设置入口
     if (document.getElementById("side") || html.classList.contains("wl-on")) {
-      bootSince = 0;
+      bootSince = 0; qrSeen = false; bootSig = "";
       if (bootEl) { bootEl.remove(); bootEl = null; }
       return;
     }
     if (!bootSince) bootSince = Date.now();
-    var waited = Date.now() - bootSince;
+    var waited = Date.now() - bootSince, phase = bootPhase(), still = Date.now() - sigAt;
+    // 刚打开就一直不动、网又是好的：自动再打开一次。扫过码以后绝不自动刷新，不然会打断同步
+    if (BOOT && phase === "load" && still > 90000 && !reviving && netSt && netSt.level === "ok") {
+      reviving = true;
+      BOOT.revive().then(function (ok) { if (ok) toast("一直没打开，正在重新打开"); }, function () {});
+    }
     if (waited < 2000) return;
     if (!bootEl) {
       bootEl = el("div", "wsh-boot");
-      var row = el("div", "wsh-boot-btns");
+      var row = el("div", "wsh-boot-btns"), box = el("div", "wsh-boot-list");
+      box.hidden = true;
       var set = btn("wsh-boot-set", "", function () { N.openSettings(); });
       set.append(icon("gear", 18), el("span", "", "设置"));
       row.append(set, btn("wsh-boot-re", "刷新", function () { location.reload(); }));
-      var tip = el("p", "", "一直转圈进不去？先看" + (DESK ? "电脑" : "手机") + "的 VPN 开了没有。用了静态 IP 的话，进设置点「测试代理」，或先关掉静态 IP 试一次。");
-      tip.hidden = true;
-      bootEl.append(row, tip);
+      if (BOOT) {
+        var why = btn("wsh-boot-why", "查原因", function () { runDoctor(why, box); });
+        row.append(why, btn("wsh-boot-reset", "清空重登", function () { BOOT.reset(); }));
+      }
+      var tip = el("p");
+      bootEl.append(row, tip, box);
     }
     if (!bootEl.isConnected) document.body.appendChild(bootEl);
-    bootEl.querySelector("p").hidden = waited < 15000;
+    var text = "";
+    if (BOOT && phase === "sync") text = still < 180000 ? "正在同步聊天，第一次要等几分钟。手机别锁屏，WhatsApp 开着，这个窗口别关，也别刷新。" : "已经 3 分钟没动了，可能卡住了。先点「查原因」；都是好的，再点「清空重登」。";
+    else if (BOOT && phase === "qr") text = waited < 15000 ? "" : "扫码后手机说不行，或者一直同步不了？点「查原因」。";
+    else if (waited >= 15000) text = BOOT ? "一直转圈进不去？先看电脑的 VPN 开了没有，再点「查原因」。" : "一直转圈进不去？先看" + (DESK ? "电脑" : "手机") + "的 VPN 开了没有。用了静态 IP 的话，进设置点「测试代理」，或先关掉静态 IP 试一次。";
+    var p = bootEl.querySelector(":scope > p");
+    if (p.textContent !== text) p.textContent = text;
+    p.hidden = !text;
   }
   setInterval(bootBar, 1000);
 

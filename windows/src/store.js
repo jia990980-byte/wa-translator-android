@@ -10,7 +10,12 @@ class Store {
     this.file = file;
     this.listeners = [];
     this.data = {};
-    try { this.data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) {}
+    // 断电、硬盘满可能把文件写坏：坏了就用上一份，不能当成空的（不然客户资料全没了）
+    const read = (f) => { try { const o = JSON.parse(fs.readFileSync(f, 'utf8')); return o && typeof o === 'object' ? o : null; } catch (_) { return null; } };
+    const good = read(file);
+    this.data = good || read(file + '.bak') || {};
+    if (good) { try { fs.copyFileSync(file, file + '.bak'); } catch (_) {} }
+    else if (fs.existsSync(file)) { try { fs.copyFileSync(file, file + '.bad'); } catch (_) {} }
     for (const k of SECRET) {
       const v = this.data[k];
       if (typeof v === 'string' && v.startsWith('enc:')) {
@@ -38,8 +43,12 @@ class Store {
     try { canEncrypt = safeStorage.isEncryptionAvailable(); } catch (_) {}
     for (const k of SECRET) if (canEncrypt && out[k]) out[k] = 'enc:' + safeStorage.encryptString(String(out[k])).toString('base64');
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(this.file + '.tmp', JSON.stringify(out));
-    fs.renameSync(this.file + '.tmp', this.file);
+    fs.writeFileSync(this.file + '.tmp', JSON.stringify(out), { flush: true });
+    // 杀毒软件正在扫这个文件时会改名失败：等一下再试
+    for (let i = 0; ; i++) {
+      try { fs.renameSync(this.file + '.tmp', this.file); return; }
+      catch (e) { if (i >= 5) { fs.copyFileSync(this.file + '.tmp', this.file); return; } Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 40); }
+    }
   }
 }
 module.exports = Store;
