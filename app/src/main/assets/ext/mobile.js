@@ -87,6 +87,9 @@
   function waGoQr() { if (waQrCanvas()) return true; var b = waButtonByText(/(QR|二维码|扫码)/i); if (b) b.click(); return false; }
   // 关联码：8 个字母数字（可能被拆成一格一格）
   function waReadCode() {
+    var own = document.querySelector("[data-link-code]");
+    var c8 = own ? String(own.getAttribute("data-link-code") || "").replace(/[^A-Z0-9]/g, "") : "";
+    if (c8.length === 8) return c8;
     var els = document.querySelectorAll("div, span");
     for (var i = 0; i < els.length; i++) {
       var e = els[i];
@@ -112,8 +115,10 @@
     if (/Too many attempts|尝试次数过多|尝试次数太多|次数过多/i.test(body)) return "关联次数太多，WhatsApp 暂时不让这个号码关联新设备，请过几个小时再试";
     if (!waPhoneInput()) return "";
     // 提示放在页面哪个位置会变，所以整页找：只看最里层、不长的那句
-    var t = "", app = document.getElementById("app");
-    if (app) app.querySelectorAll("span, div, p").forEach(function (x) {
+    var t = "", app = document.getElementById("app"), own = document.getElementById("link-device-phone-number-entry-screen-error");
+    if (own) t = (own.textContent || "").trim();
+    if (t && !/again|later|稍后|稍後|too many/i.test(t)) return "号码不对：看看区号选对没有，有没有多一位、少一位";
+    if (!t && app) app.querySelectorAll("span, div, p").forEach(function (x) {
       if (t || x.children.length) return;
       var v = (x.textContent || "").trim();
       if (v.length > 3 && v.length < 140 && /(valid phone|number is required|invalid|not valid|有效的|有效電話|无效|無效|不正确|不正確|错误|錯誤|try again|稍后|稍後|too many)/i.test(v)) t = v;
