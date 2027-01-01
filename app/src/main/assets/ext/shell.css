@@ -297,6 +297,8 @@ html:not(.wsh-desk) .wsh-boot { top: auto; bottom: calc(18px + env(safe-area-ins
 .wsh-boot button[disabled] { opacity: .6; }
 .wsh-boot-list { width: 300px; box-sizing: border-box; padding: 6px 14px; border-radius: 12px; background: #fff; border: 1px solid #d6dde3; color: #111b21; font-size: 13px; line-height: 1.55; box-shadow: 0 4px 16px rgba(17, 27, 33, 0.1); }
 .wsh-boot-list[hidden] { display: none; }
+.wsh-boot-list.left { position: fixed; left: 14px; top: 14px; }
+.wsh-boot .wsh-boot-x { width: 100%; height: 36px; margin: 6px 0; justify-content: center; box-shadow: none; font-size: 14px; }
 .wsh-boot-list > div { display: flex; gap: 9px; padding: 7px 0; border-bottom: 1px solid #edf0f2; }
 .wsh-boot-list > div:last-child { border-bottom: 0; }
 .wsh-boot-list i { flex: none; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; background: #1f9d55; color: #fff; font: 700 11px/18px sans-serif; text-align: center; }
