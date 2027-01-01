@@ -3,7 +3,7 @@ name: 电脑版检查（只测试，不发布）
 on:
   push:
     branches: [wa-pages]
-    paths: ['windows/test/**', '.github/workflows/wincheck.yml']
+    paths: ['windows/test/wincheck.js', '.github/workflows/wincheck.yml']
   workflow_dispatch:
 
 permissions:

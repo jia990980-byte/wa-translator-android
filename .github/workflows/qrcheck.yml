@@ -19,7 +19,7 @@ jobs:
           node-version: '22'
       - name: 检查
         run: |
-          cd windows && npm ci --no-audit --no-fund && node scripts/prepare.js && cd ..
+          cd windows && npm ci --no-audit --no-fund && node scripts/prepare.js && (node node_modules/electron/install.js || true) && ls -la node_modules/electron/dist/electron && cd ..
           mkdir -p "$RUNNER_TEMP/out" "$RUNNER_TEMP/t" && cp windows/test/qrcheck.js "$RUNNER_TEMP/t/" && cd "$RUNNER_TEMP/t"
           npm init -y > /dev/null && npm i --no-audit --no-fund playwright-core@1.56.1 > /dev/null
           export OUT="$RUNNER_TEMP/out" APP="$GITHUB_WORKSPACE/windows"
