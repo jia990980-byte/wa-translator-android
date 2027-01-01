@@ -154,7 +154,7 @@
       }
     }
     if (s.step !== "code" && waLinkFailed()) h += '<div class="wl-err wl-fail">上次没连成：输完关联码后，手机上的 WhatsApp 要一直开着，别切走。手机 VPN 也要通。</div>';
-    h += '<div class="wl-doc wsh-boot-list" hidden></div><div class="wl-foot"><span>🔒 消息端到端加密</span><button type="button" data-a="doctor">连不上？查原因</button><button type="button" data-a="settings">⚙ 设置（静态 IP · 阿里云）</button></div>';
+    h += '<div class="wl-doc wsh-boot-list" hidden></div><div class="wl-foot"><button type="button" data-a="doctor">连不上？查原因</button><button type="button" data-a="settings">⚙ 设置</button></div>';
     box.innerHTML = h;
   }
 

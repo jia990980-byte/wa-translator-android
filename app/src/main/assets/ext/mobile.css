@@ -275,8 +275,9 @@ html.wl-on .wat-gear, html.wl-on .wat-gear-menu { display: none !important; }
 .wl-foot { margin-top: auto; padding-top: 18px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #8696a0; }
 .wl-fail { padding: 10px 14px; border-radius: 12px; background: #fff4f2; }
 .wl-doc.wsh-boot-list { width: auto; margin-top: 12px; box-shadow: none; }
-.wl-foot { flex-wrap: wrap; gap: 8px; }
-.wl-foot button { border: 1px solid #e6e9ec; background: #fff; border-radius: 18px; padding: 7px 12px; color: #3b4a54; font-size: 13px; font-weight: 600; }
+
+.wl-foot { gap: 10px; }
+.wl-foot button { flex: 1; min-height: 44px; border: 1px solid #e6e9ec; background: #fff; border-radius: 18px; padding: 7px 12px; color: #3b4a54; font-size: 13px; font-weight: 600; }
 
 /* 消息下面的「重试」等小按钮：按内容宽度，不要拉满 */
 html.wat-mobile #main .wat-btn { display: inline-block !important; align-self: flex-start !important; width: auto !important; max-width: max-content !important; min-width: 0 !important; padding: 2px 12px !important; margin-top: 4px !important; }

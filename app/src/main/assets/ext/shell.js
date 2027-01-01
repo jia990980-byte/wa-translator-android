@@ -2755,7 +2755,7 @@
   var bootEl = null, bootSince = 0, qrSeen = false, bootSig = "", sigAt = 0, reviving = false;
   // 手机版：在网页里直接试（和 WhatsApp 走同一条网络）。网站回什么都算通
   function reach(url) {
-    var go = function () { return fetch(url + "?wat=" + Date.now(), { mode: "no-cors", credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(12000) }); };
+    var go = function () { return fetch(url + "?wat=" + Date.now(), { mode: "cors", credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(12000) }); };
     return go().catch(go).catch(function () { return null; });
   }
   function webDoctor() {
