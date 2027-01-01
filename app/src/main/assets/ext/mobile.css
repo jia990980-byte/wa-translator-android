@@ -218,6 +218,9 @@ html.wat-chat-open .wat-gear, html.wat-layer-open .wat-gear { display: none; }
   .wat-gear-menu button:active { background: #2a3942; }
 }
 
+/* 刚打开时别让 WhatsApp 原来的登录页闪一下：先藏 3 秒，等我们的登录页盖上来 */
+html.wat-app #app:has([data-testid="link_device_qr_phone_number_link"]) { animation: watHold 3s step-end; }
+@keyframes watHold { from { opacity: 0; } to { opacity: 1; } }
 /* ---------- 登录页：App 自己的登录界面 ---------- */
 html.wl-on .wat-gear, html.wl-on .wat-gear-menu { display: none !important; }
 .wl {

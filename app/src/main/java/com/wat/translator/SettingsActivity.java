@@ -106,7 +106,7 @@ public class SettingsActivity extends Activity {
         if (!calls) {
             final String pkg = wvPkg;
             Button update = Ui.button(this, "去应用商店更新", false);
-            update.setOnClickListener(v -> openStore(pkg));
+            update.setOnClickListener(v -> openStore(this, pkg));
             c2.addView(update, full(44, 10));
             c2.addView(text("更新不了，就用下面的方法，更便宜。", 12.5f, SUB));
         }
@@ -290,12 +290,12 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    private void openStore(String pkg) {
+    static void openStore(Activity a, String pkg) {
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=" + pkg)));
+            a.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=" + pkg)));
         } catch (Exception e) {
-            try { startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=" + pkg))); }
-            catch (Exception ignored) { android.widget.Toast.makeText(this, "打不开应用商店", android.widget.Toast.LENGTH_SHORT).show(); }
+            try { a.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=" + pkg))); }
+            catch (Exception ignored) { android.widget.Toast.makeText(a, "打不开应用商店", android.widget.Toast.LENGTH_SHORT).show(); }
         }
     }
 

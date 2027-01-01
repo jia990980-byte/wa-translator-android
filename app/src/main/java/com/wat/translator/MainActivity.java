@@ -287,7 +287,7 @@ public class MainActivity extends Activity {
         String shim = asset("ext/shim.js");
         String content = asset("ext/content.js");
         String css = asset("ext/content.css") + "\n" + asset("ext/mobile.css") + "\n" + asset("ext/shell.css");
-        return asset("ext/spoof.js") + "\n" + "(function(){ if (window.__watAppHook) return; window.__watAppHook = true;\n" + pageHook + "\n})();\n"
+        return (webTooOld() ? "window.__watOldWeb = " + webVersion() + ";\n" : "") + asset("ext/spoof.js") + "\n" + "(function(){ if (window.__watAppHook) return; window.__watAppHook = true;\n" + pageHook + "\n})();\n"
             + "(function(){\n"
             + "  function go(){ if (window.__watContent) return; window.__watContent = true;\n"
             + "    var st = document.createElement('style'); st.id = 'wat-style'; st.textContent = " + JSONObject.quote(css) + ";\n"
@@ -355,6 +355,34 @@ public class MainActivity extends Activity {
             fileCb.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
             fileCb = null;
         }
+    }
+
+    private static boolean oldTold;
+    /** 手机自带的网页组件的真实版本（各家手机的版本号写法不一样，所以看它默认的浏览器标识）。认不出来是 0 */
+    private int webVersion() {
+        try {
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("Chrome/(\\d+)").matcher(WebSettings.getDefaultUserAgent(this));
+            return m.find() ? Integer.parseInt(m.group(1)) : 0;
+        } catch (Throwable e) { return 0; }
+    }
+    private boolean webTooOld() { int v = webVersion(); return v > 0 && v < 100; }
+
+    /** 老手机：网页组件太旧，WhatsApp 直接打不开，看着像没网。说清楚是哪里的问题 */
+    private void tellOldWeb() {
+        if (oldTold || !webTooOld()) return;
+        oldTold = true;
+        String p = "com.google.android.webview";
+        try {
+            String now = WebViewCompat.getCurrentWebViewPackage(this).packageName;
+            if (!"com.android.webview".equals(now)) p = now;
+        } catch (Throwable ignore) {}
+        final String pkg = p;
+        new AlertDialog.Builder(this)
+            .setTitle("手机的网页组件太旧了")
+            .setMessage("现在是 " + webVersion() + " 版，WhatsApp 会打不开，要更新到 100 以上。这不是网络的问题。\n\n点「去更新」，更新「Android System WebView」。应用商店里搜不到，就更新手机系统。")
+            .setPositiveButton("去更新", (d, w) -> SettingsActivity.openStore(this, pkg))
+            .setNegativeButton("先不管", null)
+            .show();
     }
 
     private AlertDialog loadErrorDialog;
@@ -447,6 +475,7 @@ public class MainActivity extends Activity {
         super.onResume();
         foreground = true;
         web.onResume();
+        tellOldWeb();
         String sig = NetProxy.signature(this);
         if (!sig.equals(proxySig)) {
             // 代理设置改过：换好网络再重新打开
