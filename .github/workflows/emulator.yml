@@ -6,9 +6,13 @@ on:
       minutes:
         description: "开多久（分钟，最多 330）"
         default: "120"
+      run:
+        description: "试哪次编译（编译任务的编号；不填就用已发布的最新版）"
+        default: ""
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: emulator
@@ -28,7 +32,16 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       - name: 下载最新版 App
-        run: curl -sSL -o app.apk https://github.com/jia990980-byte/wa-translator-android/releases/latest/download/WA-translator.apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.inputs.run }}
+        run: |
+          if [ -n "$RUN" ]; then
+            gh run download "$RUN" -D dl && find dl -name '*.apk' -exec cp {} app.apk \;
+          else
+            curl -sSL -o app.apk https://github.com/jia990980-byte/wa-translator-android/releases/latest/download/WA-translator.apk
+          fi
+          ls -l app.apk
 
       - name: 准备网页调试工具
         run: npm install --no-save ws@8.18.0

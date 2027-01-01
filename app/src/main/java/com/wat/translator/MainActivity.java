@@ -85,7 +85,24 @@ public class MainActivity extends Activity {
                 super.onWindowVisibilityChanged(Prefs.sp(getContext()).getBoolean("bgNotify", true) ? VISIBLE : v);
             }
         };
-        setContentView(web);
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+        frame.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        // 网页还没出来时不要一片白：写清楚正在做什么
+        cover = new android.widget.LinearLayout(this);
+        cover.setOrientation(android.widget.LinearLayout.VERTICAL);
+        cover.setGravity(android.view.Gravity.CENTER);
+        cover.setBackgroundColor(android.graphics.Color.WHITE);
+        cover.addView(new android.widget.ProgressBar(this), new android.widget.LinearLayout.LayoutParams(-2, -2));
+        coverText = new android.widget.TextView(this);
+        coverText.setTextSize(16);
+        coverText.setTextColor(0xFF3B4A54);
+        coverText.setGravity(android.view.Gravity.CENTER);
+        int pad = Math.round(24 * getResources().getDisplayMetrics().density);
+        coverText.setPadding(pad, pad / 2, pad, 0);
+        cover.addView(coverText, new android.widget.LinearLayout.LayoutParams(-1, -2));
+        frame.addView(cover, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        setContentView(frame);
+        showCover("正在打开 WhatsApp，等一下就好");
 
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -155,6 +172,7 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                loadFailed = false;
                 if (!startScriptSupported && url != null && url.startsWith("https://web.whatsapp.com")) view.evaluateJavascript(injectScript, null);
             }
 
@@ -186,7 +204,18 @@ public class MainActivity extends Activity {
             @Override
             public void onReceivedError(WebView view, WebResourceRequest req, android.webkit.WebResourceError err) {
                 // 网页整个打不开时页面上什么按钮都没有，这里弹框给出进设置和重试的入口
-                if (req.isForMainFrame()) showLoadError();
+                if (!req.isForMainFrame()) return;
+                loadFailed = true;
+                showLoadError();
+            }
+
+            @Override
+            public void onPageCommitVisible(WebView view, String url) {
+                if (loadFailed || url == null || !url.startsWith("https://web.whatsapp.com")) return;
+                // 网通了：收掉等待画面和报错框
+                cover.setVisibility(android.view.View.GONE);
+                ui.removeCallbacks(slowCover);
+                if (loadErrorDialog != null && loadErrorDialog.isShowing()) loadErrorDialog.dismiss();
             }
 
             @Override
@@ -329,16 +358,60 @@ public class MainActivity extends Activity {
     }
 
     private AlertDialog loadErrorDialog;
+    private android.widget.LinearLayout cover;
+    private android.widget.TextView coverText;
+    private boolean loadFailed;
+    private final android.os.Handler ui = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable slowCover = () -> coverText.setText("网有点慢，正在等 WhatsApp。\n可以看一下手机 VPN，换个节点会更快");
+    /** 常见的是 App 比 VPN 先打开：每 6 秒自己再试，网一通就进去 */
+    private final Runnable retryLoad = new Runnable() {
+        @Override public void run() {
+            if (isFinishing() || webGone || !loadFailed) return;
+            web.loadUrl(WA);
+        }
+    };
+
+    private void showCover(String text) {
+        coverText.setText(text);
+        cover.setVisibility(android.view.View.VISIBLE);
+        ui.removeCallbacks(slowCover);
+        ui.postDelayed(slowCover, 20_000);
+    }
+
+    /** 网页上点了「清空重登」 */
+    void resetLogin() {
+        if (isFinishing() || webGone) return;
+        new AlertDialog.Builder(this)
+            .setTitle("清空后重新关联？")
+            .setMessage("会删掉这个 App 里的 WhatsApp 登录和聊天记录，原来 WhatsApp 里的聊天不会少。\n客户资料、备注、设置都留着。\n\n清空后，先在 WhatsApp「已关联的设备」里退出这台旧的登录，再重新关联。")
+            .setPositiveButton("清空，重新关联", (d, w) -> {
+                showCover("正在清空，等一下就好");
+                web.loadUrl("about:blank"); // 先离开页面，资料库才删得掉
+                ui.postDelayed(() -> {
+                    if (isFinishing() || webGone) return;
+                    android.webkit.WebStorage.getInstance().deleteAllData();
+                    CookieManager.getInstance().removeAllCookies(v -> {
+                        CookieManager.getInstance().flush();
+                        ui.postDelayed(() -> { if (!isFinishing() && !webGone) { web.loadUrl(WA); web.clearHistory(); } }, 1500);
+                    });
+                }, 800);
+            })
+            .setNegativeButton("取消", null)
+            .show();
+    }
 
     private void showLoadError() {
-        if (isFinishing() || (loadErrorDialog != null && loadErrorDialog.isShowing())) return;
+        if (isFinishing()) return;
+        ui.removeCallbacks(retryLoad);
+        ui.postDelayed(retryLoad, 6_000);
+        if (!foreground || (loadErrorDialog != null && loadErrorDialog.isShowing())) return;
         loadErrorDialog = new AlertDialog.Builder(this)
-            .setTitle("打不开 WhatsApp")
+            .setTitle("现在连不上 WhatsApp")
             .setMessage(NetProxy.enabled(this)
-                ? "现在走的是静态 IP。先看手机 VPN 开了没有；还不行就到设置里点「测试代理」，或先关掉静态 IP。"
-                : "先看手机 VPN 开了没有、网络通不通，然后重试。")
+                ? "现在走的是静态 IP。先看手机 VPN 开了没有，网通了会自动进去。还不行就到设置里点「测试代理」，或先关掉静态 IP。"
+                : "先看手机 VPN 开了没有。网通了会自动进去，不用一直点。")
             .setPositiveButton("打开设置", (d, w) -> startActivity(new Intent(this, SettingsActivity.class)))
-            .setNegativeButton("重试", (d, w) -> web.loadUrl(WA))
+            .setNegativeButton("马上重试", (d, w) -> web.loadUrl(WA))
             .show();
     }
 
@@ -466,6 +539,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (!isChangingConfigurations()) KeepAlive.lost(getApplicationContext());
+        ui.removeCallbacksAndMessages(null);
         bridge.closeAll();
         if (!webGone) web.destroy();
         super.onDestroy();

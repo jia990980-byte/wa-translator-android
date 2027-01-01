@@ -96,6 +96,16 @@
     }
     return "";
   }
+  // 关联好了，正在把聊天记录传过来
+  function waSyncing() {
+    var app = document.getElementById("app");
+    return !waQrCanvas() && !waPhoneInput() && !waReadCode() && !!app && /正在加载你|正在加载您|正在載入你|正在同步|正在下载消息|loading your chats|syncing|downloading messages/i.test(app.innerText || "");
+  }
+  // 上一次没连成时，WhatsApp 会退回登录页并留一句提示
+  function waLinkFailed() {
+    var app = document.getElementById("app");
+    return !!app && /无法关联设备|無法連結裝置|Couldn.t link device/i.test(app.innerText || "");
+  }
   function waReadError() {
     // WhatsApp 弹出的提示框（比如「尝试次数太多」）
     var body = document.body ? document.body.innerText : "";
@@ -123,7 +133,7 @@
       h = '<div class="wl-top"><div class="wl-title">输入关联码</div><div class="wl-desc">+' + esc(s.shownPhone) + ' · <button type="button" class="wl-link" data-a="edit">换号码</button></div></div>' +
           '<div class="wl-card"><div class="wl-code">' + chars + '</div><button type="button" class="wl-copy" data-a="copy">复制关联码</button>' +
           '<div class="wl-steps"><p><span>1</span><em>打开手机上的 <b>WhatsApp Business</b></em></p><p><span>2</span><em>点 <b>⋮ → 已关联的设备 → 关联新设备</b></em></p>' +
-          '<p><span>3</span><em>在扫码页面点 <b>改用电话号码关联</b></em></p><p><span>4</span><em>输入上面的 8 位关联码，完成</em></p></div></div>' +
+          '<p><span>3</span><em>在扫码页面点 <b>改用电话号码关联</b></em></p><p><span>4</span><em>输入上面的 8 位关联码</em></p><p><span>5</span><em><b>输完留在 WhatsApp 等 3～5 分钟</b>，别切走、别锁屏，不然连不上。好了会通知你</em></p></div></div>' +
           '<div class="wl-note">关联码几分钟内有效，过期会自动换新的</div>';
     } else {
       h = '<div class="wl-brand"><div class="wl-logo">' + WA_ICON + '<span>译</span></div><div class="wl-title">WA翻译助手</div><div class="wl-desc">关联你的 WhatsApp，聊天自动翻译</div></div>' +
@@ -140,10 +150,11 @@
       } else {
         h += '<div class="wl-card"><div class="wl-qr"><canvas id="wl-qrc" width="264" height="264"></canvas><div class="wl-qr-wait">二维码加载中…</div></div>' +
              '<div class="wl-hint wl-center">二维码会自动刷新</div><button type="button" class="wl-link wl-reload" data-a="reload" hidden>二维码过期了，点这里刷新</button>' +
-             '<div class="wl-steps"><p><span>1</span><em>用<b>另一台</b>装着 WhatsApp 的手机打开 WhatsApp</em></p><p><span>2</span><em>点 <b>⋮ → 已关联的设备 → 关联新设备</b></em></p><p><span>3</span><em>对准上面的二维码扫一下</em></p></div></div>';
+             '<div class="wl-steps"><p><span>1</span><em>用<b>另一台</b>装着 WhatsApp 的手机打开 WhatsApp</em></p><p><span>2</span><em>点 <b>⋮ → 已关联的设备 → 关联新设备</b></em></p><p><span>3</span><em>对准上面的二维码扫一下，<b>那台手机停在 WhatsApp 等 3～5 分钟</b></em></p></div></div>';
       }
     }
-    h += '<div class="wl-foot"><span>🔒 消息端到端加密</span><button type="button" data-a="settings">⚙ 设置（静态 IP · 阿里云）</button></div>';
+    if (s.step !== "code" && waLinkFailed()) h += '<div class="wl-err wl-fail">上次没连成：输完关联码后，手机上的 WhatsApp 要一直开着，别切走。手机 VPN 也要通。</div>';
+    h += '<div class="wl-doc wsh-boot-list" hidden></div><div class="wl-foot"><span>🔒 消息端到端加密</span><button type="button" data-a="doctor">连不上？查原因</button><button type="button" data-a="settings">⚙ 设置（静态 IP · 阿里云）</button></div>';
     box.innerHTML = h;
   }
 
@@ -151,6 +162,7 @@
     var s = LOGIN;
     if (a === "tab-phone") { s.tab = "phone"; s.err = ""; waGoPhone(); renderLogin(); }
     else if (a === "tab-qr") { s.tab = "qr"; s.step = "form"; waGoQr(); renderLogin(); drawQr(); }
+    else if (a === "doctor") { if (window.__watDoctor) window.__watDoctor(document.querySelector('.wl [data-a="doctor"]'), document.querySelector(".wl-doc")); }
     else if (a === "settings") { if (N && N.openSettings) N.openSettings(); }
     else if (a === "copy") { if (N && N.copyText) N.copyText(s.code); var c = document.querySelector(".wl-copy"); if (c) c.textContent = "已复制 ✓"; }
     else if (a === "edit") { s.step = "form"; s.code = ""; location.reload(); }
@@ -209,9 +221,14 @@
 
   function loginTick() {
     var loggedIn = !!document.getElementById("side");
-    var box = document.querySelector(".wl");
+    var box = document.querySelector(".wl"), syncing = !loggedIn && waSyncing();
+    // 连上以后不能还停在关联码那一页：收起来，露出 WhatsApp 的进度，并让 App 在后台别被系统停掉
+    if (syncing) {
+      LOGIN.step = "form"; LOGIN.code = ""; LOGIN.err = "";
+      if (!LOGIN.linking && N && N.linking) { LOGIN.linking = true; N.linking(true); }
+    } else if (LOGIN.linking && (loggedIn || waQrCanvas() || waPhoneInput())) { LOGIN.linking = false; if (N.linking) N.linking(false); if (N.linkDone) N.linkDone(loggedIn); }
     // 关联码页面上既没有二维码也没有号码框，也要算登录页
-    var onLogin = !loggedIn && !!document.body && !!(waQrCanvas() || waPhoneInput() || findPhoneLink() || LOGIN.step !== "form" || waReadCode());
+    var onLogin = !loggedIn && !syncing && !!document.body && !!(waQrCanvas() || waPhoneInput() || findPhoneLink() || LOGIN.step !== "form" || waReadCode());
     if (!onLogin || LOGIN.fallback) { if (box) box.remove(); html.classList.remove("wl-on"); return; }
     if (!box) {
       box = document.createElement("div");
@@ -227,7 +244,7 @@
     if (s.tab === "qr") { drawQr(); return; }
     if (s.step === "wait" || s.step === "code") {
       var code = waReadCode();
-      if (code && code !== s.code) { s.code = code; s.step = "code"; renderLogin(); return; }
+      if (code && code !== s.code) { if (N && N.linking) N.linking(true); s.code = code; s.step = "code"; renderLogin(); return; }
       if (s.step === "wait") {
         var er = waReadError();
         if (er) {

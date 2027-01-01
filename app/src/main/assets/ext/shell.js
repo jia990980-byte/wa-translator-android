@@ -2279,7 +2279,7 @@
       card.append(el("i"), m);
     }
     draw();
-    var box = el("div", "wsh-boot-list"), all = N.boot ? btn("wsh-ghost", "查原因（同步不了、图片打不开）", function () { runDoctor(all, box); }) : el("span");
+    var box = el("div", "wsh-boot-list"), all = BOOT ? btn("wsh-ghost", "查原因（同步不了、图片打不开）", function () { runDoctor(all, box); }) : el("span");
     box.hidden = true;
     s.body.append(card, again, all, box, btn("wsh-row wsh-link", "静态 IP 设置", function () { N.openSettings(); }), note("每分钟自动检查一次。掉线或者一直很慢时会提醒你。"));
   }
@@ -2753,14 +2753,45 @@
   // ---------- 还没进到聊天时（扫码登录、一直转圈、网页出错）也要能进设置 ----------
   // WhatsApp 的登录页会盖住整个窗口，右边的工具栏和底部标签这时都看不到，所以单独放一个浮在最上面的入口
   var bootEl = null, bootSince = 0, qrSeen = false, bootSig = "", sigAt = 0, reviving = false;
-  var BOOT = DESK && N.boot && N.boot.doctor ? N.boot : null;
+  // 手机版：在网页里直接试（和 WhatsApp 走同一条网络）。网站回什么都算通
+  function reach(url) {
+    var go = function () { return fetch(url + "?wat=" + Date.now(), { mode: "no-cors", credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(12000) }); };
+    return go().catch(go).catch(function () { return null; });
+  }
+  function webDoctor() {
+    return Promise.all([reach("https://web.whatsapp.com/favicon.ico"), reach("https://mmg.whatsapp.net/"), navigator.storage && navigator.storage.estimate ? navigator.storage.estimate().catch(function () { return {}; }) : {}]).then(function (r) {
+      var list = [], add = function (ok, a, b, tip) { list.push({ ok: ok, name: ok ? a : b, tip: ok ? "" : tip }); };
+      add(!!r[0], "WhatsApp 能连上", "WhatsApp 连不上", "先看手机 VPN 开了没有，再换个节点。用了静态 IP 的话，到设置里点「测试代理」。");
+      if (r[0]) {
+        add(!!r[1], "聊天记录能下载", "聊天记录下载不了", "会卡在同步。VPN 换个节点，或者改成「全局模式」。");
+        var d = Date.parse(r[0].headers.get("date") || ""), off = Math.round(Math.abs(Date.now() - d) / 60000);
+        if (d) add(off < 3, "手机时间是准的", "手机时间差了 " + off + " 分钟", "手机设置 → 日期和时间 → 打开「自动设置」。");
+      }
+      var free = (r[2].quota || 0) - (r[2].usage || 0);
+      if (r[2].quota) add(free > 5e8, "手机空间够", "手机空间快满了", "聊天记录存不下就同步不了，清一些东西。");
+      return { ok: list.every(function (x) { return x.ok; }), list: list };
+    });
+  }
+  function webRevive() {
+    var k = "__wat_revive", a = [];
+    try { a = JSON.parse(sessionStorage.getItem(k) || "[]").filter(function (t) { return Date.now() - t < 1800000; }); } catch (e) {}
+    if (a.length >= 2) return Promise.resolve(false);
+    a.push(Date.now());
+    try { sessionStorage.setItem(k, JSON.stringify(a)); } catch (e) { return Promise.resolve(false); }
+    location.reload();
+    return Promise.resolve(true);
+  }
+  var BOOT = DESK ? (N.boot && N.boot.doctor ? N.boot : null) : N.resetLogin ? { doctor: webDoctor, revive: webRevive, reset: function () { N.resetLogin(); } } : null;
+  window.__watDoctor = function (b, box) { if (BOOT) runDoctor(b, box); };
   // 现在停在哪：qr 二维码；sync 扫完码在同步；load 刚打开在加载
   function bootPhase() {
     var app = document.getElementById("app") || document.body, bar = app.querySelector("progress, [role=progressbar]");
     var qr = !!app.querySelector("[data-ref], canvas");
     if (qr) qrSeen = true;
     // 已经登录、正在加载对话的（重新打开软件时也会有这一屏）都算同步，不能当成没打开
-    var p = qr ? "qr" : qrSeen || /正在加载你|正在加载您|正在載入|同步|正在下载消息|端到端加密|end-to-end|loading your chats|syncing|downloading messages/i.test(app.innerText || "") ? "sync" : "load";
+    // 「用电话号码登录」那一页没有二维码，也没有进度条：是 login，不能当成同步去自动刷新
+    var form = !!app.querySelector("input[type=text], input[type=tel]"), words = /正在加载你|正在加载您|正在載入你|正在同步|正在下载消息|loading your chats|syncing|downloading messages/i.test(app.innerText || "");
+    var p = qr ? "qr" : form ? "login" : words || (qrSeen && bar) ? "sync" : qrSeen ? "login" : "load";
     var sig = p + (bar ? "|" + (bar.value || bar.getAttribute("aria-valuenow") || "") : "") + "|" + (app.innerText || "").slice(0, 300);
     if (sig !== bootSig) { bootSig = sig; sigAt = Date.now(); }
     return p;
@@ -2783,9 +2814,9 @@
       BOOT.revive().then(function (ok) { if (!ok && stuck) stuck.over = true; }, function () { if (stuck) stuck.over = true; });
     }
     var code = "\n（" + (stuck.state || "未知") + "，" + (stuck.synced === false ? "没传完" : stuck.synced ? "已传完" : "不清楚") + (stuck.err ? "，" + stuck.err : "") + "）";
-    stuck.text = (line ? (stuck.over ? "电脑到 WhatsApp 的线路一直不通。VPN 换个节点（香港、新加坡等），会自动接上，不用重新扫码。" : "电脑到 WhatsApp 的线路断了，正在自动重连。VPN 换个节点会更快。")
-      : stuck.over ? "这次登录坏了，自动重开也没用。手机 WhatsApp「已关联的设备」里退出这台电脑，再点上面的「清空重登」扫码。"
-      : phone ? "电脑这边是好的，在等手机把聊天记录传过来。手机打开 WhatsApp 停在那里，别切走、别锁屏。"
+    stuck.text = (line ? (stuck.over ? (DESK ? "电脑" : "手机") + "到 WhatsApp 的线路一直不通。VPN 换个节点（香港、新加坡等），会自动接上，不用重新扫码。" : (DESK ? "电脑" : "手机") + "到 WhatsApp 的线路断了，正在自动重连。VPN 换个节点会更快。")
+      : stuck.over ? "这次登录坏了，自动重开也没用。手机 WhatsApp「已关联的设备」里退出这台" + (DESK ? "电脑，再点上面的「清空重登」扫码。" : "设备，再点「清空重登」。")
+      : phone ? (DESK ? "电脑这边是好的，" : "这边是好的，") + "在等手机把聊天记录传过来。手机打开" + (DESK ? "" : "原来的") + " WhatsApp 停在那里，别切走、别锁屏。"
       : "有点久了，正在自动处理，不用管。") + code;
   }
   function drawDoctor(box, r) {
@@ -2820,7 +2851,7 @@
     var old = b.textContent;
     b.disabled = true; b.textContent = "正在查…";
     var end = function () { b.disabled = false; b.textContent = old; };
-    N.boot.doctor().then(function (r) { end(); if (r) { drawDoctor(box, r); if (bootEl && bootEl.contains(box)) placeList(bootPhase()); } }, function () { end(); toast("没查成，再点一次", true); });
+    BOOT.doctor().then(function (r) { end(); if (r) { drawDoctor(box, r); if (bootEl && bootEl.contains(box)) placeList(bootPhase()); } }, function () { end(); toast("没查成，再点一次", true); });
   }
   function bootBar() {
     if (!document.body) return;
@@ -2833,9 +2864,9 @@
     if (!bootSince) bootSince = Date.now();
     var waited = Date.now() - bootSince, phase = bootPhase(), still = Date.now() - sigAt;
     // 刚打开就一直不动、网又是好的：自动再打开一次。扫过码以后绝不自动刷新，不然会打断同步
-    if (BOOT && phase === "load" && still > 90000 && !reviving && netSt && netSt.level === "ok") {
+    if (BOOT && phase === "load" && still > 90000 && !reviving && (!DESK || (netSt && netSt.level === "ok"))) {
       reviving = true;
-      BOOT.revive().then(function (ok) { if (ok) toast("一直没打开，正在重新打开"); }, function () {});
+      (DESK ? BOOT.revive() : reach("https://web.whatsapp.com/favicon.ico").then(function (ok) { return ok ? BOOT.revive() : false; })).then(function (ok) { if (ok) toast("一直没打开，正在重新打开"); }, function () {});
     }
     if (BOOT && phase === "sync") helpSync(still); else stuck = null;
     if (waited < 2000) return;
@@ -2855,7 +2886,7 @@
     }
     if (!bootEl.isConnected) document.body.appendChild(bootEl);
     var text = "";
-    if (BOOT && phase === "sync") text = stuck && stuck.text || "正在同步聊天，第一次要等几分钟。手机打开 WhatsApp 别切走、别锁屏。卡住了软件会自己处理。";
+    if (BOOT && phase === "sync") text = stuck && stuck.text || (DESK ? "正在同步聊天，第一次要等几分钟。手机打开 WhatsApp 别切走、别锁屏。卡住了软件会自己处理。" : "已经连上，正在同步聊天。现在回到手机原来的 WhatsApp，停在那里等 3～5 分钟，别切走、别锁屏。好了会通知你。");
     else if (BOOT && phase === "qr") text = ""; // 登录页上不放字，免得挡住二维码
     else if (waited >= 15000) text = BOOT ? "一直转圈进不去？先看电脑的 VPN 开了没有，再点「查原因」。" : "一直转圈进不去？先看" + (DESK ? "电脑" : "手机") + "的 VPN 开了没有。用了静态 IP 的话，进设置点「测试代理」，或先关掉静态 IP 试一次。";
     var p = bootEl.querySelector(":scope > p");

@@ -119,6 +119,20 @@ final class Bridge {
     public void cancelNotif(int id) { MsgNotify.cancel(ctx, id); }
 
     @JavascriptInterface
+    public void linking(final boolean on) { web.post(() -> KeepAlive.linking(ctx, on)); }
+
+    /** 关联结束：好了或没成，人在别的 App 里时发一条提醒 */
+    @JavascriptInterface
+    public void linkDone(boolean ok) {
+        if (MainActivity.visible) return;
+        MsgNotify.incoming(ctx, "link", 0, null, ok ? "登录好了" : "没连上", ok ? "聊天已经同步好，点这里打开" : "点这里回来再试一次，输完码后要留在 WhatsApp", banner);
+    }
+
+    /** 登录坏了时：清掉 App 里的 WhatsApp 登录，重新关联 */
+    @JavascriptInterface
+    public void resetLogin() { web.post(() -> { if (web.getContext() instanceof MainActivity) ((MainActivity) web.getContext()).resetLogin(); }); }
+
+    @JavascriptInterface
     public void openCalls() {
         android.content.Intent i = new android.content.Intent(ctx, CallsActivity.class);
         i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);

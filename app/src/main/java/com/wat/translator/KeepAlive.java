@@ -139,6 +139,22 @@ public class KeepAlive extends Service {
         } catch (Exception ignored) {} // 后台时不让启动：下次打开 App 再启动
     }
 
+    private static boolean linkOnly;
+    /** 关联时人要切到 WhatsApp 去输码、等同步，这几分钟 App 在后台不能被停掉（还没填阿里云、没开提醒时也一样） */
+    static void linking(Context c, boolean want) {
+        if (want) {
+            if (on) return;
+            linkOnly = true;
+            try {
+                Intent i = new Intent(c, KeepAlive.class);
+                if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
+            } catch (Exception e) { linkOnly = false; }
+        } else if (linkOnly) {
+            linkOnly = false;
+            if (!Prefs.configured(c) || !Prefs.sp(c).getBoolean("bgNotify", true)) stop(c);
+        }
+    }
+
     static void stop(Context c) { on = false; c.stopService(new Intent(c, KeepAlive.class)); }
 
     /** 主界面被划掉或被系统关掉：网页没了，收不到消息了。停掉常驻通知，并提醒用户重新打开 */
