@@ -26,14 +26,13 @@ const r=document.querySelector('[data-ref]'),c=document.querySelector('#app canv
 return {st:String(s.state),sm:String(s.stream),ref:r?r.dataset.ref:'',qr:!!c&&c.getBoundingClientRect().width>50,btn:btn?(btn.innerText||btn.getAttribute('aria-label')||'有按钮').slice(0,20):'',load,wat:[...document.querySelectorAll('.wsh-qr-old,.wsh-netbar')].map(x=>x.hidden||!x.offsetParent?'':x.innerText.replace(/\\n/g,' ').slice(0,40)).filter(Boolean).join('/'),m:window.__m||0}})()`;
 // 看真页面的结构：号码框、按钮、连接状态放在哪
 const DUMP = `(()=>{const o=[];const g=(f)=>{try{return f()}catch(e){return '报错 '+String(e).slice(0,80)}};
-o.push('版本 '+g(()=>window.Debug&&window.Debug.VERSION||'')+' '+g(()=>JSON.stringify(window.require('WAWebBuildConstants'))).slice(0,160));
-const m=g(()=>window.require('WAWebSocketModel'));o.push('SocketModel '+typeof m+' '+g(()=>Object.keys(m).join(',')));
-const s=g(()=>m.Socket);o.push('Socket '+typeof s+' 名字 '+g(()=>s.constructor.name)+' 自己的 '+g(()=>Object.keys(s).slice(0,60).join(','))+' 上一层 '+g(()=>Object.getOwnPropertyNames(Object.getPrototypeOf(s)).slice(0,80).join(',')));
-for(const n of ['WAWebStreamModel','WAWebConnModel','WAWebNetworkStatusModel','WAWebOfflineHandler','WAWebSocketState','WAWebStreamStateModel','WAWebCmd','WAWebSocketConstants']){const x=g(()=>window.require(n));o.push(n+' '+(typeof x==='object'&&x?Object.keys(x).slice(0,30).join(','):String(x)));if(typeof x==='object'&&x)for(const k of Object.keys(x))if(/^(Stream|Conn|NetworkStatus)$/.test(k))o.push('   '+k+' '+g(()=>['state','mode','info','displayInfo','stream','ref','hasSynced','available','online','isSocketConnected'].map(q=>q+'='+String(x[k][q]).slice(0,30)).join(' ')))}
-document.querySelectorAll('#app input').forEach(x=>o.push('框 '+[x.type,x.id,x.name,x.getAttribute('aria-label'),x.placeholder,x.value,x.getAttribute('data-testid'),x.getBoundingClientRect().width|0].join(' | ')+' 〔外面〕'+(x.closest('form')?'form ':'')+((x.parentElement.parentElement.parentElement||{}).innerText||'').replace(/\\n+/g,' ').slice(0,60)));
-document.querySelectorAll('#app button,#app [role=button],#app a').forEach(x=>o.push('按钮 '+x.tagName+' | '+(x.innerText||'').replace(/\\n+/g,' ').slice(0,40)+' | '+(x.getAttribute('aria-label')||'')+' | '+(x.getAttribute('data-testid')||'')+' | '+(x.id||'')));
-const q=document.querySelector('[data-ref]');let u=q,path=[];while(u&&u.id!=='app'){path.push(u.tagName+(u.id?'#'+u.id:'')+(u.getAttribute('data-testid')?'['+u.getAttribute('data-testid')+']':'')+(u.getAttribute('role')?'('+u.getAttribute('role')+')':''));u=u.parentElement}o.push('二维码在 '+path.join(' < '));
-o.push('带 testid 的 '+[...document.querySelectorAll('#app [data-testid]')].map(x=>x.getAttribute('data-testid')).join(','));o.push('带 id 的 '+[...document.querySelectorAll('#app [id]')].map(x=>x.id).join(','));
+const map=g(()=>window.require('__debug').modulesMap);o.push('模块数 '+g(()=>Object.keys(map).length));
+const st=g(()=>{const m=window.require('WAWebSocketModel');return m&&m.Socket?'有状态 '+m.Socket.state:'无状态 '+String(m)});o.push('类型 '+st);
+const names=Object.keys(map).filter(n=>/(Socket|Stream(?!ing)|Connectivity|NetworkStatus|Online|Offline|Backoff|WorkerBridge|WebWorker|SharedWorker|BackendApi|WorkerClient|WorkerInit|IsWorker|WorkerCompat)/.test(n)&&!/(WAM|Wam|Strings|\\.react|react$|Icon|Newsletter|Voip|Video|Image|Audio)/.test(n));
+o.push('有关的 '+names.length);
+for(const n of names){const m=map[n];const x=m&&(m.exports||m.defaultExport);const done=m&&(m.factoryFinished||m.hasError===false&&m.exports);o.push((done?'已加载 ':'没加载 ')+n+(done&&x&&typeof x==='object'?' → '+g(()=>Object.keys(x).slice(0,14).join(',')):typeof x==='function'?' → 函数':''))}
+o.push('模块的字段 '+g(()=>Object.keys(map[names[0]]).join(',')));
+o.push('线程 '+performance.getEntriesByType('resource').filter(e=>/worker/i.test(e.name)||e.initiatorType==='other').map(e=>e.name.replace(/\\?.*/,'').slice(-70)).slice(0,10).join(' ; '));
 return o.join('\\n')})()`;
 const CASES = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => ['看结构 ' + n, null, 0, 1, { dump: 1 }]);
 (async () => {
@@ -51,7 +50,7 @@ const CASES = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => ['看结构 ' + n, null, 0, 1,
       log.push('登录页上有没有“我是谁”：' + await page().evaluate(`(()=>{const o={};try{const m=window.require('WAWebUserPrefsMeUser');for(const k of Object.keys(m))if(/^getMaybe/.test(k))try{o[k]=String(m[k]())}catch(e){o[k]='报错'}}catch(e){o.e=String(e).slice(0,60)}o.ls=Object.keys(localStorage).join(',').slice(0,400);return JSON.stringify(o)})()`));
       const shot = async (n) => { try { const b = await app.evaluate(async ({ BrowserWindow, session }) => (await BrowserWindow.getAllWindows().find((w) => w.webContents.session === session.fromPartition('persist:whatsapp')).webContents.capturePage()).toPNG().toString('base64')); fs.writeFileSync(path.join(OUT, n + '.png'), Buffer.from(b, 'base64')); } catch (e) { log.push('没拍到 ' + String(e).slice(0, 60)); } };
       let shots = 0;
-      if (opt.dump) { log.push('【二维码页】\n' + await page().evaluate(DUMP)); await page().getByText(/使用电话号码登录|改用电话号码|Log in with phone number/i).last().click(); await z(5000); log.push('【号码页】\n' + await page().evaluate(DUMP)); await shot('num' + i); }
+      if (opt.dump) { log.push('【二维码页】\n' + await page().evaluate(DUMP)); log.push('线程 ' + page().workers().map((w) => w.url().slice(0, 120)).join(' ; ') + ' 服务线程 ' + app.context().serviceWorkers().map((w) => w.url().slice(0, 100)).join(' ; ')); }
       const ids = []; let last = '', phase = '通', start = Date.now(), cut = 0, back = 0, good = 0, stale = 0;
       const id = (x) => { if (!x) return '无'; const h = crypto.createHash('sha1').update(x).digest('hex').slice(0, 5); if (!ids.includes(h)) ids.push(h); return '码' + (ids.indexOf(h) + 1); };
       const now = () => Math.round((Date.now() - start) / 1000); let oldRefs = [];
