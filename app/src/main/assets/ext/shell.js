@@ -2888,7 +2888,7 @@
     var text = "";
     if (BOOT && phase === "sync") text = stuck && stuck.text || (DESK ? "正在同步聊天，第一次要等几分钟。手机打开 WhatsApp 别切走、别锁屏。卡住了软件会自己处理。" : "已经连上，正在同步聊天。现在回到手机原来的 WhatsApp，停在那里等 3～5 分钟，别切走、别锁屏。好了会通知你。");
     else if (BOOT && phase === "qr") text = ""; // 登录页上不放字，免得挡住二维码
-    else if (waited >= 15000) text = BOOT ? "一直转圈进不去？先看电脑的 VPN 开了没有，再点「查原因」。" : "一直转圈进不去？先看" + (DESK ? "电脑" : "手机") + "的 VPN 开了没有。用了静态 IP 的话，进设置点「测试代理」，或先关掉静态 IP 试一次。";
+    else if (waited >= 15000 && phase === "load") text = BOOT ? "一直转圈进不去？先看电脑的 VPN 开了没有，再点「查原因」。" : "一直转圈进不去？先看" + (DESK ? "电脑" : "手机") + "的 VPN 开了没有。用了静态 IP 的话，进设置点「测试代理」，或先关掉静态 IP 试一次。";
     var p = bootEl.querySelector(":scope > p");
     if (p.textContent !== text) p.textContent = text;
     p.hidden = !text;
