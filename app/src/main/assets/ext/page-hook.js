@@ -14,6 +14,9 @@
   const post = (msg) => { try { window.postMessage(msg, "*"); } catch (_) {} };
   const post2 = (msg, transfer) => { try { window.postMessage(msg, "*", transfer || []); } catch (_) {} };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // 读 WhatsApp 自己的数据：一定要等聊天列表出来（已登录、同步好）。
+  // 扫码、同步的时候去读，会打乱它自己的加载顺序，WhatsApp 会报错
+  const waReq = (name) => { if (!document.getElementById("side")) throw new Error("还没登录好"); return window.require(name); };
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
   // ---------- 刷新记录（排查 WhatsApp 自己刷新的原因） ----------
@@ -93,7 +96,7 @@
   // 只读取 WhatsApp 网页版内部已经有的数据，不发任何请求。
   function activeChat() {
     if (typeof window.require !== "function") return null;
-    const { ChatCollection } = window.require("WAWebChatCollection");
+    const { ChatCollection } = waReq("WAWebChatCollection");
     return ChatCollection && ChatCollection.getActive && ChatCollection.getActive();
   }
 
@@ -108,7 +111,7 @@
       if (!isGroup) {
         if (id.server === "c.us") pn = id.user;
         if (!pn && id.server === "lid") {
-          try { const w = window.require("WAWebLidMigrationUtils").toPn(id); if (w && w.user) pn = w.user; } catch (_) {}
+          try { const w = waReq("WAWebLidMigrationUtils").toPn(id); if (w && w.user) pn = w.user; } catch (_) {}
         }
         if (!pn) {
           try { const c = chat.contact; if (c && c.phoneNumber && c.phoneNumber.user) pn = c.phoneNumber.user; } catch (_) {}
@@ -129,7 +132,7 @@
       if (!id || chat.isGroup || id.server === "g.us") return "";
       let pn = id.server === "c.us" ? id.user : "";
       if (!pn && id.server === "lid") {
-        try { const w = window.require("WAWebLidMigrationUtils").toPn(id); if (w && w.user) pn = w.user; } catch (_) {}
+        try { const w = waReq("WAWebLidMigrationUtils").toPn(id); if (w && w.user) pn = w.user; } catch (_) {}
       }
       if (!pn) { try { const c = chat.contact; if (c && c.phoneNumber && c.phoneNumber.user) pn = c.phoneNumber.user; } catch (_) {} }
       return /^\d{6,16}$/.test(pn) ? pn : "";
@@ -160,7 +163,7 @@
       if (!chat || !info.chat) throw new Error("no chat");
       // 刚打开的聊天只装了最近一小段，往前多读几段；这个接口读不了就用已有的
       try {
-        const load = window.require("WAWebChatLoadMessages").loadEarlierMsgs;
+        const load = waReq("WAWebChatLoadMessages").loadEarlierMsgs;
         // 新旧版本参数写法不一样，两种都试，哪种读得到就一直用哪种
         let n = chatLines(chat, 200).length;
         for (const arg of [{ chat }, chat]) {
@@ -198,7 +201,7 @@
     if (e.source !== window || !e.data || e.data.__wat !== "chats-req") return;
     const list = [];
     try {
-      const { ChatCollection } = window.require("WAWebChatCollection");
+      const { ChatCollection } = waReq("WAWebChatCollection");
       const models = (ChatCollection.getModelsArray && ChatCollection.getModelsArray()) || ChatCollection._models || [];
       for (const chat of models.slice(0, 800)) {
         let title = "";
@@ -214,11 +217,11 @@
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data || e.data.__wat !== "open-chat") return;
     try {
-      const { ChatCollection } = window.require("WAWebChatCollection");
+      const { ChatCollection } = waReq("WAWebChatCollection");
       const models = (ChatCollection.getModelsArray && ChatCollection.getModelsArray()) || [];
       const chat = (e.data.chat && ChatCollection.get(e.data.chat)) || models.find((c) => e.data.pn && chatPn(c) === e.data.pn);
       if (!chat) return post({ __wat: "open-chat-failed" });
-      const Cmd = window.require("WAWebCmd").Cmd;
+      const Cmd = waReq("WAWebCmd").Cmd;
       (Cmd.openChatBottom || Cmd.openChatAt).call(Cmd, { chat });
     } catch (_) { post({ __wat: "open-chat-failed" }); }
   });
@@ -244,7 +247,7 @@
     try {
       const fh = m.filehash || (m.mediaData && m.mediaData.filehash);
       if (!fh) return null;
-      const { InMemoryMediaBlobCache } = window.require("WAWebMediaInMemoryBlobCache");
+      const { InMemoryMediaBlobCache } = waReq("WAWebMediaInMemoryBlobCache");
       if (InMemoryMediaBlobCache && InMemoryMediaBlobCache.has(fh)) return InMemoryMediaBlobCache.get(fh);
     } catch (_) {}
     return null;
@@ -1098,7 +1101,7 @@ registerProcessor("wat-play",WatPlay);`;
       if (!waStore) {
         if (Date.now() - waTry < 3000 || typeof window.require !== "function") return null;
         waTry = Date.now();
-        const m = window.require("WAWebCallCollection");
+        const m = waReq("WAWebCallCollection");
         waStore = [m && m.CallCollection, m && m.default, m].find((x) => x && typeof x === "object" && "activeCall" in x) || null;
         if (!waStore) return null;
       }

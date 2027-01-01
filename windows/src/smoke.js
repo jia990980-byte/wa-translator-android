@@ -57,6 +57,7 @@ module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls
       await sleep(1500);
       fs.writeFileSync(path.join(dir, name + '.png'), (await w.webContents.capturePage()).toPNG());
     }
+    if (out.console.some((x) => /WAWeb\w+/.test(x))) out.errors.push('没登录就去读了 WhatsApp 的数据');
     out.ok = !!(out.wa.contentScript && out.wa.pageHook && out.wa.rail && !out.errors.length);
   } catch (e) { out.errors.push(String((e && e.stack) || e)); }
   write();
