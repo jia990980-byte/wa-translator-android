@@ -664,10 +664,10 @@
 
   // 手机返回键：面板 → 菜单 → 资料页/抽屉 → 关闭聊天 → 退到后台
   // 手指点一下消息，网页会当成“鼠标移上来”，冒出小箭头和笑脸，又乱又费电。长按就有菜单，不用它们
-  ["mouseover", "mouseenter"].forEach(function (t) {
+  ["mouseover", "mouseout", "pointerover", "pointerout"].forEach(function (t) {
     window.addEventListener(t, function (e) {
-      var x = e.target;
-      if (x && x.closest && x.closest('#main [data-testid="conversation-panel-messages"]')) e.stopImmediatePropagation();
+      var inMsgs = function (x) { return !!(x && x.closest && x.closest('#main [data-testid="conversation-panel-messages"]')); };
+      if (inMsgs(e.target) || inMsgs(e.relatedTarget)) e.stopImmediatePropagation();
     }, true);
   });
   // WhatsApp 自己弹出来的小菜单（长按消息、长按客户、三个点）：返回键先关它们。消息的菜单和表情条是两个，一起关
@@ -675,15 +675,24 @@
     return Array.prototype.filter.call(document.querySelectorAll('[role="menu"]'), function (m) { return !m.closest(".wsh-mask, .wat-sheet-mask, .wat-gear-menu") && m.getBoundingClientRect().height > 20; }).length;
   }
   function esc() { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true })); }
-  function closeMenus(n) {
-    if (!waMenus()) return false;
+  // 一个菜单只发一次“退出”，等它真的关掉了再关下一个：多发一次会把整个聊天也退掉
+  var menusAt = 0;
+  function closeMenus() {
+    var n = waMenus();
+    if (!n) return false;
+    if (Date.now() - menusAt < 800) return true; // 正在关
+    menusAt = Date.now();
     esc();
-    if (n < 4) setTimeout(function () { closeMenus(n + 1); }, 40);
+    var t = setInterval(function () {
+      var k = waMenus();
+      if (!k || Date.now() - menusAt > 800) { clearInterval(t); menusAt = 0; return; }
+      if (k < n) { n = k; menusAt = Date.now(); esc(); }
+    }, 50);
     return true;
   }
   window.__watBack = function () {
     if (closeViewer()) return "ok";
-    if (closeMenus(0)) return "ok";
+    if (closeMenus()) return "ok";
     if (closeSheet()) return "ok";
     if (closeGearMenu()) return "ok";
     if (html.classList.contains("wat-more-open")) { setMore(false); return "ok"; }
