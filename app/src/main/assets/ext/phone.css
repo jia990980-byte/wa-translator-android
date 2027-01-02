@@ -130,6 +130,8 @@ html.wat-mobile .wsh-tabs::after { content: ""; position: absolute; inset: 0; ba
 html.wat-mobile.wsh-modal .wsh-tabs { pointer-events: none; }
 html.wat-mobile.wsh-modal .wsh-tabs::after { opacity: 1; }
 
+html.wat-mobile .wsh-filters .wsh-filter.on { background: var(--p-blue); color: #fff; }
+
 /* ---------- 发图片、文件那一页 ---------- */
 html.wat-media .wsh-compose { display: none !important; }
 [data-wat-media-head] { align-items: center; row-gap: 2px; }
