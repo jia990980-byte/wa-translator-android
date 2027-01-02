@@ -16,4 +16,25 @@ os.makedirs(R+'res/raw',exist_ok=True);os.makedirs(R+'res/xml',exist_ok=True)
 open(R+'res/raw/testca.pem','w').write(open(os.path.dirname(os.path.abspath(__file__))+'/c.pem').read())
 open(R+'res/xml/nsc.xml','w').write('<?xml version="1.0" encoding="utf-8"?><network-security-config><base-config><trust-anchors><certificates src="system"/><certificates src="@raw/testca"/></trust-anchors></base-config></network-security-config>')
 edit(R+'AndroidManifest.xml',[('android:allowBackup="false"','android:allowBackup="false" android:networkSecurityConfig="@xml/nsc"')])
+# 官方 WhatsApp + 「译」那条路：麦克风读一个文件（按真实速度），喇叭放的同时存一份
+open(J+'TestMic.java','w',encoding='utf8').write("""package com.wat.translator;
+import java.io.*;
+final class TestMic {
+    static File dir; private static RandomAccessFile f; private static long seen;
+    static int read(android.media.AudioRecord r, short[] b, int o, int n) {
+        int k = r.read(b, o, n); if (k <= 0) { k = n; try { Thread.sleep(n * 1000L / 16000); } catch (Exception e) {} }
+        java.util.Arrays.fill(b, o, o + k, (short) 0);
+        try {
+            File m = new File(dir, "mic.pcm");
+            if (m.exists() && m.lastModified() != seen) { seen = m.lastModified(); if (f != null) f.close(); f = new RandomAccessFile(m, "r"); }
+            if (f != null) { byte[] d = new byte[k * 2]; int g = f.read(d); for (int i = 0; i + 1 < g; i += 2) b[o + i / 2] = (short) ((d[i] & 255) | (d[i + 1] << 8)); }
+        } catch (Exception e) {}
+        return k;
+    }
+    static synchronized void spk(byte[] d, int rate) {
+        try (FileOutputStream x = new FileOutputStream(new File(dir, "spk.pcm"), true); FileWriter w = new FileWriter(new File(dir, "spk.txt"), true)) { x.write(d); w.write(System.currentTimeMillis() + " " + rate + " " + d.length + "\\n"); } catch (Exception e) {}
+    }
+}
+""")
+edit(J+'InterpService.java',[('int n = rec.read(pcm, 0, pcm.length);','int n = TestMic.read(rec, pcm, 0, pcm.length);'),('        track.write(d, 0, d.length);','        TestMic.spk(d, rate);\n        track.write(d, 0, d.length);'),('        instance = this;\n','        instance = this;\n        TestMic.dir = getFilesDir();\n')])
 print('改好了')
