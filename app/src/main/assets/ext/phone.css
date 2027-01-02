@@ -34,7 +34,7 @@ html.wat-mobile body {
 }
 
 html.wat-mobile body.dark {
-  --WDS-surface-default: var(--p-card) !important; --WDS-surface-elevated-default: #1a2230 !important; --WDS-background-wash-plain: #0c111a !important; --WDS-background-wash-inset: #0c111a !important;
+  --WDS-surface-default: var(--p-card) !important; --WDS-surface-elevated-default: #1a2230 !important; --WDS-systems-chat-surface-composer: #1a2230 !important; --WDS-background-wash-plain: #0c111a !important; --WDS-background-wash-inset: #0c111a !important;
   --WDS-systems-bubble-surface-system: rgba(36, 46, 62, .94) !important; --WDS-lines-outline-deemphasized: #2c3646 !important; --WDS-surface-highlight: rgba(140, 175, 240, .09) !important; --WDS-content-read: #6db3ff !important;
   --ptt-waveform-incoming-unplayed: #4a586f !important; --ptt-waveform-outgoing-unplayed: #5e7db8 !important; --ptt-waveform-outgoing-played: #a9c6ff !important; --ptt-thumb-outgoing-unplayed: #a9c6ff !important; --audio-track-incoming: #2c3646 !important; --audio-track-outgoing: #34517f !important;
 }
