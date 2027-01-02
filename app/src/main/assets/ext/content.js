@@ -1247,10 +1247,68 @@
   }
   let longPressAt = 0;
 
+  // ---------- 发图片、文件时写的配文：写中文也先翻译成客户的语言，再和图片一起发 ----------
+  function captionBox() {
+    const b = document.getElementById("main") && document.querySelector('[data-testid="media-caption-input-container"]');
+    return b && b.isContentEditable && b.getBoundingClientRect().width ? b : null;
+  }
+  function captionSend(box) {
+    const page = box.closest('[data-testid="drawer-middle"]') || document.body;
+    return [...page.querySelectorAll('button, [role="button"]')].find((b) => !b.closest("#main footer") && /^(发送|發送|send\b)/i.test((b.getAttribute("aria-label") || "").trim())) || null;
+  }
+  const captionText = (box) => box.innerText.replace(/\n\n/g, "\n").trim();
+  let captionBusy = false, captionOk = "";
+  const captionWants = (box) => { const t = captionText(box); return captionBusy || (/[\u3400-\u9fff]/.test(t) && norm(t) !== norm(captionOk)); };
+  async function sendCaption(box) {
+    if (captionBusy) return;
+    captionBusy = true;
+    const text = captionText(box);
+    const fire = () => { const b = captionSend(box); if (!b) return false; sendClickBypass = true; try { b.click(); } finally { setTimeout(() => { sendClickBypass = false; }, 0); } return true; };
+    toast("正在翻译配文…");
+    try {
+      const target = await resolveTarget();
+      if (sameLang(target, settings.incomingLang) || (/^zh/i.test(target) && /^zh/i.test(settings.incomingLang))) { captionOk = text; fire(); return; }
+      let source = text;
+      if (window.__watPrice) {
+        source = await window.__watPrice(text);
+        if (source === null) { toast("已取消，还没有发送"); return; }
+        toast("正在翻译配文…");
+      }
+      const t = ((await translate(source, target)).translated || "").trim();
+      if (!t) throw new Error("翻译结果为空");
+      if (!(await setInputText(box, t, text))) throw new Error("写不进去，已恢复原文");
+      rememberSent(t, source);
+      captionOk = t;
+      if (settings.numberCheck !== false && watCompareNumbers(source, t)) { toast("配文里的数字对不上，还没发。核对好，再点一次发送", true); return; }
+      if (settings.previewFirst) { toast("配文已翻译成" + watLangLabel(target) + "，看没问题再点发送"); return; }
+      toast(fire() ? "配文已翻译成" + watLangLabel(target) + "，一起发送" : "配文已翻译好，请再点一次发送", !captionSend(box));
+    } catch (e) {
+      toast("配文翻译失败：" + e.message + "（还没有发送）", true);
+    } finally {
+      captionBusy = false;
+    }
+  }
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.isComposing || e.keyCode === 229 || sendClickBypass || !settings.enterTranslate) return;
+    const box = captionBox();
+    if (!box || !box.contains(e.target) || !captionWants(box)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    sendCaption(box);
+  }, true);
+
   // 手机上是点「发送」按钮，不是按回车：同样先翻译再发送
   const onSendTap = (e) => {
     if (sendClickBypass || !settings.enterTranslate) return;
     const b = e.target && e.target.closest && e.target.closest('button, [role="button"]');
+    const cap = b && captionBox();
+    if (cap && b === captionSend(cap)) {
+      if (!captionWants(cap)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (e.type === "click") sendCaption(cap);
+      return;
+    }
     if (!b || b !== findSendButton()) return;
     const input = getInput();
     if (!input || !norm(input.innerText)) return;

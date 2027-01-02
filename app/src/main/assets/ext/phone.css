@@ -125,6 +125,22 @@ html.wat-mobile #main [data-testid="msg-notification-container"], html.wat-mobil
 html.wat-mobile #main [data-testid="msg-notification-container"] { max-width: 78vw !important; zoom: 1 !important; }
 html.wat-mobile #main [data-testid="msg-notification-container"] * { font-size: 11.5px !important; line-height: 17px !important; color: var(--p-sub) !important; }
 
+html.wat-mobile #side [data-testid="chat-butterbar"] > *:not([data-wat-ok]) { display: none !important; }
+html.wat-mobile .wsh-tabs::after { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, .32); opacity: 0; pointer-events: none; transition: opacity .15s; }
+html.wat-mobile.wsh-modal .wsh-tabs { pointer-events: none; }
+html.wat-mobile.wsh-modal .wsh-tabs::after { opacity: 1; }
+
+/* ---------- 发图片、文件那一页 ---------- */
+html.wat-media .wsh-compose { display: none !important; }
+[data-wat-media-head] { align-items: center; row-gap: 2px; }
+[data-wat-media-head] > [data-testid="media-editor-header-tools"] { order: 5; flex: 0 0 100% !important; width: 100% !important; max-width: 100% !important; }
+[data-wat-media-head] > [data-testid="media-editor-header-tools"] > div { width: 100% !important; gap: 0 !important; justify-content: space-between; }
+[data-wat-media-head] > [data-testid="media-editor-header-tools"] > div > div { flex: 0 1 40px; min-width: 0; }
+[data-wat-media-head] > [data-testid="media-editor-header-tools"] + div { margin-left: auto !important; }
+[data-wat-cap-row] { flex: 1 1 auto !important; width: auto !important; max-width: none !important; margin: 0 14px !important; padding: 0 !important; }
+[data-wat-cap-pill] { flex: 1 1 auto !important; border-radius: 23px !important; }
+[data-testid="media-caption-input-container"] { font-size: 16px !important; }
+
 /* ---------- 输入框上面的一排小按钮 ---------- */
 html.wat-mobile .wsh-compose.wsh-quick { background: transparent; border: 0; z-index: 300; }
 html.wat-mobile.wsh-composing #main footer > [data-wat-above="1"][data-wat-side="1"] { top: calc(-1 * var(--wsh-comp, 46px)) !important; }

@@ -663,6 +663,31 @@
   };
 
   // 手机返回键：面板 → 菜单 → 资料页/抽屉 → 关闭聊天 → 退到后台
+  // ---------- 发图片那一页：配文框放宽；我们那排小按钮让开，别压住缩略图和发送键 ----------
+  var mediaSeen = null, mediaWatch = null;
+  function dressMedia() {
+    var cap = document.querySelector('[data-testid="media-caption-input-container"]'), on = !!(cap && cap.getBoundingClientRect().width);
+    if (html.classList.contains("wat-media") !== on) html.classList.toggle("wat-media", on);
+    if (!on || cap.dataset.watCap) return;
+    cap.dataset.watCap = "1";
+    // 从配文框往外找：铺满整行的那层是“行”，里面那层是配文框的外壳
+    var W = window.innerWidth, x = cap, n = 0;
+    while (x.parentElement && n++ < 8 && x.parentElement.getBoundingClientRect().width < W - 30) x = x.parentElement;
+    x.dataset.watCapRow = "1";
+    for (var y = cap; y && y !== x; y = y.parentElement) if (y.parentElement === x) y.dataset.watCapPill = "1";
+    var page = cap.closest('[data-testid="drawer-middle"]'), tools = page && page.querySelector('[data-testid="media-editor-header-tools"]');
+    if (tools && tools.parentElement) tools.parentElement.dataset.watMediaHead = "1";
+  }
+  every(300, function () {
+    var d = document.querySelector('[data-testid="drawer-middle"]');
+    if (d && d !== mediaSeen) {
+      mediaSeen = d;
+      if (mediaWatch) mediaWatch.disconnect();
+      mediaWatch = new MutationObserver(dressMedia);
+      mediaWatch.observe(d, { childList: true, subtree: true });
+    }
+    dressMedia();
+  }, 2000);
   // 手指点一下消息，网页会当成“鼠标移上来”，冒出小箭头和笑脸，又乱又费电。长按就有菜单，不用它们
   ["mouseover", "mouseout", "pointerover", "pointerout"].forEach(function (t) {
     window.addEventListener(t, function (e) {
@@ -670,29 +695,38 @@
       if (inMsgs(e.target) || inMsgs(e.relatedTarget)) e.stopImmediatePropagation();
     }, true);
   });
-  // WhatsApp 自己弹出来的小菜单（长按消息、长按客户、三个点）：返回键先关它们。消息的菜单和表情条是两个，一起关
-  function waMenus() {
-    return Array.prototype.filter.call(document.querySelectorAll('[role="menu"]'), function (m) { return !m.closest(".wsh-mask, .wat-sheet-mask, .wat-gear-menu") && m.getBoundingClientRect().height > 20; }).length;
-  }
-  function esc() { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true })); }
-  // 一个菜单只发一次“退出”，等它真的关掉了再关下一个：多发一次会把整个聊天也退掉
-  var menusAt = 0;
+  // WhatsApp 自己弹出来的小菜单（长按消息、长按客户、三个点）：返回键先关它们。
+  // 像“点一下空白处”那样关：消息的菜单和表情条会一起关，也不会把聊天退掉
+  function escKey() { return new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true, cancelable: true }); }
+  var menusAt = 0, menuWas = null;
   function closeMenus() {
-    var n = waMenus();
-    if (!n) return false;
-    if (Date.now() - menusAt < 800) return true; // 正在关
+    var list = Array.prototype.filter.call(document.querySelectorAll('[role="menu"]'), function (m) { return !m.closest(".wsh-mask, .wat-sheet-mask, .wat-gear-menu") && m.getBoundingClientRect().height > 20; });
+    if (!list.length) return false;
+    var again = list.indexOf(menuWas) >= 0 && Date.now() - menusAt > 400;
+    menuWas = list[list.length - 1];
     menusAt = Date.now();
-    esc();
-    var t = setInterval(function () {
-      var k = waMenus();
-      if (!k || Date.now() - menusAt > 800) { clearInterval(t); menusAt = 0; return; }
-      if (k < n) { n = k; menusAt = Date.now(); esc(); }
-    }, 50);
+    if (again) list[list.length - 1].dispatchEvent(escKey()); // 刚才没关掉，换一种关法
+    else ["pointerdown", "mousedown", "pointerup", "mouseup", "click"].forEach(function (t) { document.body.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, clientX: 1, clientY: 1 })); });
+    return true;
+  }
+  // WhatsApp 的弹窗（拉黑、删除、转发给谁…）：返回键＝取消。先按“退出”，没关掉再点它的“取消”或“关闭”
+  function closeDialog() {
+    var vis = function (d) { var r = d.getBoundingClientRect(); return d.isConnected && r.width > 120 && r.height > 110; };
+    var list = Array.prototype.filter.call(document.querySelectorAll('[role="dialog"], [role="alertdialog"]'), function (d) { return vis(d) && !d.closest("#main footer, .wsh-mask, .wat-sheet-mask, [data-testid='media-viewer-modal']"); });
+    var d = list[list.length - 1];
+    if (!d) return false;
+    (d.contains(document.activeElement) ? document.activeElement : d).dispatchEvent(escKey());
+    setTimeout(function () {
+      if (!vis(d)) return;
+      var b = Array.prototype.find.call(d.querySelectorAll('button, [role="button"]'), function (x) { return /^(取消|关闭|以后再说|Cancel|Close|Not now)$/i.test((x.getAttribute("aria-label") || x.textContent || "").trim()); });
+      if (b) b.click();
+    }, 400);
     return true;
   }
   window.__watBack = function () {
     if (closeViewer()) return "ok";
     if (closeMenus()) return "ok";
+    if (closeDialog()) return "ok";
     if (closeSheet()) return "ok";
     if (closeGearMenu()) return "ok";
     if (html.classList.contains("wat-more-open")) { setMore(false); return "ok"; }
@@ -715,7 +749,7 @@
       if (tg) { tg.click(); return "ok"; }
     }
     if (chatOpen) {
-      esc();
+      document.dispatchEvent(escKey());
       return "ok";
     }
     return "";
@@ -790,7 +824,9 @@
     }
     // 「消息通知已关闭」：说的是浏览器的通知。App 有自己的提醒，这条只会让人误会
     document.querySelectorAll('#side [data-testid="chat-butterbar"] > *').forEach(function (k) {
-      k.toggleAttribute("data-wat-ad", /通知已关闭|接收.{0,8}通知|没有收到通知|notifications are off|get notif|not receiving notif/i.test(k.textContent));
+      var off = /通知已关闭|接收.{0,8}通知|没有收到通知|notifications are off|get notif|not receiving notif/i.test(k.textContent);
+      k.toggleAttribute("data-wat-ad", off);
+      k.toggleAttribute("data-wat-ok", !off); // 没看过的先不显示（phone.css），不会闪一下
     });
   }, 15000);
   // 列表顶上的「开启后台同步」提示条：App 用不上，自动关掉
@@ -835,8 +871,19 @@
   }
   // ---------- 弹出菜单（标签、更多…）被屏幕边切掉时，挪回屏幕里 ----------
   // 只挪「比屏幕窄的弹出菜单」。整页的面板（设置、个人主页…）一律不动：以前会左右来回挪，页面一直晃。
+  // 菜单外面那层（白底、圆角画在它上面）：要挪就挪它，只挪里面的字会跑出白底
+  function popRoot(m) {
+    var r = m.getBoundingClientRect();
+    for (var p = m, i = 0; p && p !== document.body && i < 9; p = p.parentElement, i++) {
+      var q = p.getBoundingClientRect();
+      if (q.width && (q.width > r.width + 40 || q.height > r.height + 60)) break;
+      if (/absolute|fixed/.test(getComputedStyle(p).position)) return p;
+    }
+    return m;
+  }
   function fixPopups() {
-    var W = window.innerWidth, H = window.innerHeight;
+    var W = window.innerWidth, H = window.innerHeight, pops = [], low = 0, high = H;
+    var tabs = html.classList.contains("wsh-tabs-on") && document.querySelector(".wsh-tabs"), floor = (tabs ? tabs.getBoundingClientRect().top : H) - 10; // 底下那条导航不能压住菜单
     document.querySelectorAll('[role="menu"], [role="listbox"], [role="dialog"], [role="application"]').forEach(function (m) {
       if (m.closest(".wat-sheet-mask") || m.closest("#main footer") || m.dataset.watZoom) return;
       var r = m.getBoundingClientRect();
@@ -850,20 +897,35 @@
         m.style.setProperty("min-width", "0", "important");
         r = m.getBoundingClientRect();
       }
-      var cur = parseFloat(m.dataset.watShift || "0"), want = 0;
-      if (!page && r.width <= W - 15) {
+      var root = popRoot(m);
+      if (pops.some(function (x) { return x.root === root; })) return;
+      var c = (root.dataset.watShift || "0,0").split(","), x = { m: m, root: root, r: r, page: page, x: +c[0] || 0, y: +c[1] || 0 };
+      x.small = !page && r.width <= W - 15 && /^(menu|dialog)$/.test(m.getAttribute("role"));
+      if (x.small) { low = Math.max(low, r.bottom - x.y); high = Math.min(high, r.top - x.y); }
+      pops.push(x);
+    });
+    // 下面放不下：长按出来的表情条和菜单是两块，一起往上挪，不能把“删除”切在屏幕外面
+    var up = low > floor ? Math.min(0, Math.max(floor - low, 10 - high)) : 0;
+    pops.forEach(function (x) {
+      var want = 0, r = x.r, y = x.small ? up : 0;
+      if (!x.page && r.width <= W - 15) {
         // 按「没挪之前」的位置算，算几次结果都一样，不会来回跳
-        var k = m.offsetWidth ? r.width / m.offsetWidth : 1;
-        var left = r.left - cur * k;
+        var k = x.m.offsetWidth ? r.width / x.m.offsetWidth : 1;
+        var left = r.left - x.x * k;
         if (left < 6) want = (8 - left) / k;
         else if (left + r.width > W - 6) want = (W - 8 - left - r.width) / k;
       }
-      if (Math.abs(want - cur) < 1) return;
-      if (Math.abs(want) < 1) { delete m.dataset.watShift; m.style.removeProperty("translate"); return; }
-      m.dataset.watShift = String(want);
-      m.style.setProperty("translate", want + "px 0", "important");
+      if (Math.abs(want - x.x) < 1 && Math.abs(y - x.y) < 1) return;
+      if (Math.abs(want) < 1 && Math.abs(y) < 1) { delete x.root.dataset.watShift; x.root.style.removeProperty("translate"); return; }
+      x.root.dataset.watShift = want + "," + y;
+      x.root.style.setProperty("translate", want + "px " + y + "px", "important");
     });
   }
+  // 长按刚出菜单那半秒，每一帧都摆一下位置，不会先跑到屏幕外面再跳回来
+  document.addEventListener("contextmenu", function () {
+    var end = Date.now() + 500;
+    (function f() { fixPopups(); if (Date.now() < end) requestAnimationFrame(f); })();
+  }, true);
   every(250, fixPopups, 3000);
   // 弹窗按电脑宽度排、超出屏幕的（例如「此群组已无法访问」）：整个缩到屏幕里
   function inSideScroller(e, top) {

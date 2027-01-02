@@ -2148,8 +2148,8 @@
   }
   function popupOpen() {
     if (html.classList.contains("wat-rd-open") || html.classList.contains("wat-emoji-open")) return true;
-    var list = document.querySelectorAll(DESK ? '[role="menu"], [role="dialog"], [data-animate-modal-popup]' : '[data-animate-modal-popup], [role="dialog"]'); // 手机上菜单浮在我们的按钮上面，不用收起来
-    for (var i = 0; i < list.length; i++) { var r = list[i].getBoundingClientRect(); if (r.width > 40 && r.height > 40) return true; }
+    var list = document.querySelectorAll(DESK ? '[role="menu"], [role="dialog"], [data-animate-modal-popup]' : '[data-animate-modal-popup], [role="dialog"], [role="alertdialog"]'); // 手机上菜单浮在我们的按钮上面，不用收起来
+    for (var i = 0; i < list.length; i++) { var r = list[i].getBoundingClientRect(); if (r.width > 40 && r.height > (DESK ? 40 : 110)) return true; } // 手机长按出来的那条表情很矮，不算弹窗
     var l2 = $('[data-wat-pane="layer2"]'), c = l2 && l2.firstElementChild;
     return !!c && c.childElementCount > 0 && c.getBoundingClientRect().height > 100 && !!c.textContent.trim();
   }
@@ -2895,7 +2895,7 @@
     watchCall(loggedIn, wa);
     watchStatus();
     if (loggedIn && ++callTicks % 50 === 10 && scanCalls()) syncTabs(); // 每 15 秒记一次新的通话
-    if (loggedIn) ensureTabs();
+    if (loggedIn) { ensureTabs(); watchModal(); }
     html.classList.toggle("wsh-tabs-on", showTabs);
     if (loggedIn) {
       brand();
@@ -2905,6 +2905,23 @@
     chatBar(chat && !viewer);
     composeBar(chat && !viewer);
     bars(viewer);
+  }
+  // WhatsApp 的弹窗打开时，底下那条导航也一起变暗（它在最外层，不然会一直亮着，还能点）
+  var modalWatch = null, modalIn = null;
+  function watchModal() {
+    var w = layerOf();
+    if (w === document.body || w === modalIn) return;
+    modalIn = w;
+    if (modalWatch) modalWatch.disconnect();
+    // 弹窗有两种放法：一种在最外层那几个 span 里，一种直接加在最外层
+    var hosts = function () { return Array.prototype.filter.call(w.children, function (k) { return k.tagName === "SPAN" || k.getAttribute("role") === "none"; }); };
+    var look = function (list) {
+      if (list && list.some(function (r) { return r.target === w; })) hosts().forEach(function (k) { modalWatch.observe(k, { childList: true, subtree: true }); });
+      html.classList.toggle("wsh-modal", hosts().some(function (k) { return !!k.querySelector('[role="dialog"], [role="alertdialog"], [data-animate-modal-popup]'); }));
+    };
+    modalWatch = new MutationObserver(look);
+    modalWatch.observe(w, { childList: true });
+    hosts().forEach(function (k) { modalWatch.observe(k, { childList: true, subtree: true }); });
   }
   // 手机最上面、最下面那两条的颜色跟着页面走，看着是一整页
   var barSig = "";
