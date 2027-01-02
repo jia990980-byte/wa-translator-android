@@ -1,0 +1,46 @@
+<!doctype html><meta charset=utf-8><title>WhatsApp</title><style>body{margin:0;font-family:sans-serif}</style>
+<body><div id=app style="display:flex;height:800px"><div id=side style="width:320px;background:#eee"><div id=pane-side>聊天列表</div></div>
+<div id=main style="flex:1;display:flex;flex-direction:column"><header style="height:60px"><span dir=auto title="张三测试">张三测试</span></header><div style="flex:1"></div><footer><div contenteditable=true role=textbox aria-label="输入消息" style="height:40px;border:1px solid #ccc"></div></footer></div></div>
+<script>
+const wid=(u,s)=>({user:u,server:s||'c.us',_serialized:u+'@'+(s||'c.us'),toString(){return this._serialized}});
+const chats={};const addChat=(u,title,s)=>{const id=wid(u,s);return chats[id._serialized]={id,formattedTitle:title,isGroup:false,contact:{name:title},msgs:{getModelsArray:()=>[]}}};
+addChat('12025550101','John USA');addChat('34911234567','Maria Spain');addChat('9647701234567','Ahmed Iraq');addChat('8801712345678','Rahim Bangladesh');addChat('2348012345678','Ada Nigeria');addChat('8613800138000','老王');
+let active=chats['12025550101@c.us'];
+const CC={activeCall:null};
+window.require=n=>{if(n==='WAWebCallCollection')return{default:CC};if(n==='WAWebSocketModel')return{Socket:{state:'CONNECTED',hasSynced:true}};
+ if(n==='WAWebChatCollection')return{ChatCollection:{getActive:()=>active,get:id=>chats[typeof id==='string'?id:id._serialized]||null,getModelsArray:()=>Object.values(chats)}};throw new Error('no '+n)};
+window.__open=k=>{active=chats[k];document.querySelector('#main header span').textContent=active.formattedTitle;document.querySelector('#main header span').title=active.formattedTitle};
+const REC="registerProcessor('wrec',class extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(4096);this.n=0}process(i){const c=i[0][0];for(let k=0;k<128;k++){this.b[this.n++]=c?c[k]:0;if(this.n===4096){this.port.postMessage(this.b.slice());this.n=0}}return true}})";
+const z=ms=>new Promise(r=>setTimeout(r,ms));
+// 一通电话：照 WhatsApp 的做法——点下去先拿麦克风、响铃、接通后开始采集，声音都走 Web Audio
+window.__call=async(o)=>{const T=window.__T;const K={heard:[],heardAt:0,ev:[]};window.__K=K;const t0=performance.now();K.t0=t0;const L=(...a)=>K.ev.push([Math.round(performance.now()-t0),...a]);
+ const con={video:false,audio:{sampleRate:16000,channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true,sampleSize:16}};
+ let W=window;if(o.popup){W=window.open('/call/popout','','width=500,height=400');await new Promise(r=>{const t=setInterval(()=>{if(W.__T&&W.document.readyState==='complete'){clearInterval(t);r()}},50)});K.pop=W;const T2=W.__T;T.dev=T2.dev;const dt=performance.now()-W.performance.now();T.talk=(i,f,at,v)=>T2.talk(i,f,at-dt,v)}
+ let stream=await W.navigator.mediaDevices.getUserMedia(con);L('mic',stream.getAudioTracks()[0].label);
+ let st=1;const call={id:'c'+Date.now(),peerJid:o.peer?chats[o.peer].id:null,isGroup:false,selfMicMuted:false,getState:()=>st};K.call=call;CC.activeCall=call;
+ const out=new AudioContext();out.__page=1;const conn=(a,b)=>a.connect(b);const play=out.createGain();conn(play,out.destination);
+ const osc=out.createOscillator(),og=out.createGain();og.gain.value=.15;osc.frequency.value=440;conn(osc,og);conn(og,play);osc.start();
+ const cap=new AudioContext({sampleRate:48000});await cap.audioWorklet.addModule(URL.createObjectURL(new Blob([REC],{type:'text/javascript'})));
+ let src=cap.createMediaStreamSource(stream);const w=new AudioWorkletNode(cap,'wrec',{numberOfInputs:1,numberOfOutputs:0});conn(src,w);
+ w.port.onmessage=e=>{if(!K.heardAt)K.heardAt=performance.now()-4096/48;K.heard.push(e.data)};
+ for(const x of o.ringTalk||[])T.talk('mic1',await T.load(x.u),performance.now()+x.at);
+ await z(o.ring||1500);osc.stop();st=5;await z(150);st=6;K.up=performance.now();L('up');
+ const snd={};for(const x of[...(o.mine||[]),...(o.cust||[])])snd[x.u]=snd[x.u]||await T.load(x.u);
+ const B=performance.now();K.base=B;
+ /*REALMIC*/if(!T.fakeMic)for(const x of o.mine||[])T.talk(x.dev||'mic1',snd[x.u],B+x.at,x.vol);
+ for(const x of o.noise||[])T.noise(x.dev||'mic1',x.k,B+x.at,x.sec,x.vol);
+ for(const x of o.cust||[]){const b=out.createBuffer(1,snd[x.u].length,24000);b.getChannelData(0).set(snd[x.u]);const s=out.createBufferSource();s.buffer=b;conn(s,play);s.start(out.currentTime+(B+x.at-performance.now())/1000)}
+ for(const x of o.acts||[])setTimeout(async()=>{L('act',x.do);if(x.do==='open')__open(x.k);if(x.do==='mute')call.selfMicMuted=x.v;
+  if(x.do==='mic'){T.cur=x.id;const s2=await navigator.mediaDevices.getUserMedia({...con,audio:{...con.audio,deviceId:{exact:x.id}}});stream.getTracks().forEach(t=>t.stop());src.disconnect();src=cap.createMediaStreamSource(s2);conn(src,w);stream=s2}
+  if(x.do==='click'){const b=document.querySelector(x.q);if(b)b.click();else L('没找到',x.q)}
+  if(x.do==='eval')L(String(await eval(x.c)))},Math.max(0,B+x.at-performance.now()));
+ await z(Math.max(0,B+o.dur-performance.now()));K.diag=window.__watDiag();K.panel=(document.querySelector('.wat-cv')||{}).innerText;
+ if(o.shot)await window.__shot?.();
+ st=13;L('down');await z(100);CC.activeCall=null;stream.getTracks().forEach(t=>t.stop());K.downAt=performance.now();await z(o.after||6000);K.panelAfter=!!document.querySelector('.wat-cv');
+ if(K.pop){L('小窗口里的翻译界面',K.pop.document.querySelectorAll('.wsh,.wat-widget,.wsh-rail,.wsh-boot').length);K.pop.close()}
+ try{w.port.onmessage=null;cap.close();out.close()}catch(e){}
+ const cat=l=>{const n=l.reduce((a,x)=>a+x.length,0),f=new Int16Array(n);let i=0;for(const x of l){for(let k=0;k<x.length;k++)f[i+k]=Math.max(-1,Math.min(1,x[k]))*32767;i+=x.length}let s='';const u=new Uint8Array(f.buffer);for(let k=0;k<u.length;k+=32768)s+=String.fromCharCode.apply(null,u.subarray(k,k+32768));return btoa(s)};
+ const S=T.sent.splice(0).filter(e=>e.buf.length);return{sent:S.map(e=>({at:e.at-B,sr:e.sr,b:cat(e.buf)})),heard:cat(K.heard),heardAt:K.heardAt-B,up:K.up-B,down:K.downAt-B,ear:T.ear.splice(0).map(e=>({at:e.at-B,b:cat(e.buf)})),ev:K.ev,diag:K.diag,panel:K.panel,panelAfter:K.panelAfter}};
+// 发语音消息：不在通话，录 3 秒
+window.__ptt=async(u)=>{const T=window.__T,s=await navigator.mediaDevices.getUserMedia({audio:true}),c=new AudioContext({sampleRate:48000});await c.audioWorklet.addModule(URL.createObjectURL(new Blob([REC],{type:'text/javascript'})));const w=new AudioWorkletNode(c,'wrec',{numberOfInputs:1,numberOfOutputs:0}),b=[];w.port.onmessage=e=>b.push(e.data);c.createMediaStreamSource(s).connect(w);T.talk('mic1',await T.load(u),performance.now()+200);await z(3500);s.getTracks().forEach(t=>t.stop());c.close();let e=0,n=0;for(const x of b)for(const v of x){e+=v*v;n++}return Math.sqrt(e/n)};
+</script>

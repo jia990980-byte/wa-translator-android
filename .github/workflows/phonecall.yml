@@ -1,0 +1,98 @@
+name: 手机通话检查（只测试，不发布）
+
+on:
+  push:
+    branches: [wa-pages]
+    paths: ['.github/workflows/phonecall.yml', '.github/calltest/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: emulator
+  cancel-in-progress: true
+
+jobs:
+  # 有哪些安卓系统可以用（找网页组件够新的）
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 列出来
+        run: |
+          S=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+          L=$($S --list --channel=3 2>/dev/null | grep -o 'system-images;android-[^ ]*x86_64[^|]*|[^|]*' | tr -s ' ' | grep -E 'android-(3[5-9]|4|[A-Z])' | tr '\n' ' ')
+          echo "::notice title=images::$L"
+          P=$(curl -s 'https://commondatastorage.googleapis.com/chromium-browser-snapshots/?delimiter=/&prefix=' | grep -o '<Prefix>[^<]*' | sed 's/<Prefix>//' | tr '\n' ' ')
+          echo "::notice title=snap::$P"
+          for d in AndroidDesktop_x64 Android_x64 Android; do R=$(curl -s "https://commondatastorage.googleapis.com/chromium-browser-snapshots/$d/LAST_CHANGE" | head -c 40); F=$(curl -s "https://commondatastorage.googleapis.com/chromium-browser-snapshots/?prefix=$d/$R/" | grep -o '<Key>[^<]*' | sed 's/<Key>//' | tr '\n' ' '); echo "::notice title=snap-$d::$R $F"; done
+
+  emu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - name: 打开硬件加速、虚拟声卡
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils libpulse0 > /dev/null
+          pulseaudio --start --exit-idle-time=-1 || true
+          pactl load-module module-null-sink sink_name=emu_out rate=48000
+          pactl load-module module-null-sink sink_name=emu_in rate=48000
+          pactl set-default-sink emu_out
+          pactl set-default-source emu_in.monitor
+          pactl info | grep Default
+      - name: 模拟阿里云（离线的听写、念）
+        run: |
+          pip install -q --break-system-packages sherpa-onnx numpy scipy aiohttp 2>&1 | tail -1
+          mkdir -p $HOME/asr && cd $HOME/asr
+          G=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          curl -sSL $G/asr-models/sherpa-onnx-paraformer-zh-small-2024-03-09.tar.bz2 | tar xj &
+          curl -sSL $G/tts-models/vits-melo-tts-zh_en.tar.bz2 | tar xj &
+          curl -sSL -o silero_vad.onnx $G/asr-models/silero_vad.onnx &
+          wait; ls
+          cd $GITHUB_WORKSPACE/.github/calltest
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout k.pem -out c.pem -days 30 -subj "/CN=10.0.2.2" -addext "subjectAltName=IP:10.0.2.2,IP:127.0.0.1" 2>/dev/null
+          export ASR=$HOME/asr
+          python3 -c "
+          from say import say
+          from pairs import *
+          for a,b in MINE+CUST: say(a);say(b)"
+          ls wav | wc -l
+          nohup python3 mock.py 9443 > mock.log 2>&1 &
+          for i in $(seq 60); do grep -q ready mock.log && break; sleep 1; done; cat mock.log
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: 打测试用的安装包
+        env:
+          FORCE_CALLS: '1'
+        run: |
+          python3 .github/calltest/patch.py "$GITHUB_WORKSPACE"
+          gradle assembleDebug --no-daemon -q 2>&1 | tail -5
+          cp app/build/outputs/apk/debug/app-debug.apk app.apk; ls -l app.apk
+      - name: 准备网页调试工具
+        run: npm install --no-save ws@8.18.0
+      - name: 启动模拟器并进入遥控循环
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ASR: /home/runner/asr
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 6144M
+          heap-size: 576M
+          disk-size: 6000M
+          disable-animations: true
+          emulator-options: -no-window -gpu swangle_indirect -memory 6144 -cores 3 -allow-host-audio -no-boot-anim -no-snapshot
+          script: bash .github/emu/loop.sh 150
