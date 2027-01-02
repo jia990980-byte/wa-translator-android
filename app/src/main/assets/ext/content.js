@@ -21,11 +21,11 @@
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
     for (const k in changes) settings[k] = changes[k].newValue;
-    if (changes.enterTranslate || changes.callVoice || changes.aliKey || changes.aliWorkspace || changes.aliVoice || changes.callOrigVolume || changes.callSmooth) {
+    if (changes.enterTranslate || changes.callVoice || changes.aliKey || changes.aliWorkspace || changes.aliVoice || changes.callOrigVolume) {
       pushPageCtl();
       updateCallPanel();
     }
-    if (Object.keys(changes).every((k) => ["callVoice", "aliModel", "aliVoice", "callOrigVolume", "callSmooth"].includes(k))) return;
+    if (Object.keys(changes).every((k) => ["callVoice", "aliModel", "aliVoice", "callOrigVolume"].includes(k))) return;
     if (changes.transColor) applyTransColor();
     // 只是记录了客户语言，不需要刷新别的
     if (Object.keys(changes).every((k) => k === "sentOriginals" || k === "customerLangs")) {
@@ -835,8 +835,14 @@
     }
     const fab = document.querySelector(".wat-widget .wat-fab");
     if (fab && t) fab.title = fab.title.replace(/\n当地时间.*$/, "") + "\n当地时间 " + t.time + "（" + t.country + "，" + watDiffText(t.diff) + "）";
+    callLocalTime();
+  }
+  // 通话窗口上的当地时间：电话那头的人的，不是现在打开的这个聊天的
+  function callLocalTime() {
     const cvTime = document.querySelector(".wat-cv .wat-cv-local");
-    if (cvTime) cvTime.textContent = t ? "客户当地 " + t.time : "";
+    if (!cvTime) return;
+    const t = peer ? (peer.pn ? watLocalTime(watTzCode(peer.pn)) : null) : curLocal;
+    cvTime.textContent = t ? "客户当地 " + t.time : "";
   }
   setInterval(updateLocalTime, 30000);
 
@@ -900,8 +906,8 @@
     return id ? "aria:" + id : "";
   }
 
-  async function setCustomerLangForCurrentChat(lang) {
-    const key = chatKeyOf(await getActiveChatInfo());
+  async function setCustomerLangForCurrentChat(lang) { await rememberLang(chatKeyOf(await getActiveChatInfo()), lang); }
+  async function rememberLang(key, lang) {
     if (!key) { toast("没识别出当前客户，无法记住语言", true); return; }
     const map = Object.assign({}, settings.customerLangs || {});
     if (lang) map[key] = lang; else delete map[key];
@@ -1290,13 +1296,12 @@
         voiceCtl: {
           enabled: callVoiceReady(),
           paused: callPaused,
-          targetLang: aliLang(callTarget || "en"),
+          targetLang: aliLang(callLang()),
           voice: (oneCall && oneCall.voice) || settings.aliVoice || "Tina",
           origVolume: Number(settings.callOrigVolume),
-          smooth: settings.callSmooth !== false,
-          canSmooth: !!window.__watDeskShell,
           callUi: callUiVisible,
           cfgStyle: settings.aliCfgStyle || "nested",
+          peer: peerKey,
           workletUrl: chrome.runtime.getURL("capture-worklet.js")
         }
       }, "*");
@@ -1306,9 +1311,34 @@
   // =====================================================================
   // 通话语音同传（阿里云）：页面脚本负责声音，这里负责设置、连接中转和控制面板
   // =====================================================================
-  let callTarget = "";      // 当前客户的语言（和文字翻译用的同一套判断：记住的 > 固定的 > 区号/消息）
+  let callTarget = "";      // 现在打开的这个聊天的客户语言（和文字翻译用的同一套判断：记住的 > 固定的 > 区号/消息）
   let callPaused = false;
   let oneCall = null;       // 手机 App 打电话前选的设置（只对这一通电话有效）
+
+  // 电话那头的人用什么语言：打着电话去点别的聊天、或者开着别的聊天时来了电话，都不会弄错
+  let peer = null, peerKey = "", peerAsk = 0; // { pn, chat, title, lang }
+  const callLang = () => (oneCall && oneCall.lang) || (peer ? peer.lang : callTarget) || "en";
+  async function setPeer(m) {
+    const ask = ++peerAsk;
+    if (!m.pn && !m.chat) { peer = null; peerKey = m.key || ""; return pushPageCtl(); }
+    const p = { pn: m.pn || "", chat: m.chat || "", title: m.title || "", lang: "" };
+    try { p.lang = await peerLang(p); } catch (_) {}
+    if (ask !== peerAsk) return;
+    peer = p;
+    peerKey = m.key || "";
+    pushPageCtl();
+    if (callRec) recWho(callRec);
+    updateCallPanel();
+  }
+  async function peerLang(p) {
+    const saved = (settings.customerLangs || {})[chatKeyOf(p)];
+    if (saved) return saved;
+    if (settings.outgoingLang !== "auto") return settings.outgoingLang;
+    const lang = settings.phoneLang && p.pn ? watLangForCountry(watCountryCode(p.pn), settings.countryLangOverrides) : "";
+    if (lang) return lang;
+    const info = await getActiveChatInfo(); // 号码看不出来，正好开着他的聊天：按聊天里看出来的
+    return info && (info.chat === p.chat || (p.pn && info.pn === p.pn)) ? callTarget : "";
+  }
 
   // 手机 App：打电话前选好的语言、声音、是否直接拨打
   window.addEventListener("message", async (e) => {
@@ -1328,11 +1358,10 @@
     return !!(settings.callVoice && (settings.aliKey || "").trim() && (settings.aliWorkspace || "").trim());
   }
 
-  // 阿里云同传的语言代码
+  // 阿里云同传的语言代码。它还不会说的语言用英语，不然客户什么也听不到
   function aliLang(code) {
-    const c = String(code || "en").toLowerCase();
-    if (c.startsWith("zh")) return "zh";
-    return c.split("-")[0];
+    const c = String(code || "en").toLowerCase().split("-")[0];
+    return WAT_NO_VOICE.includes(c) ? "en" : c;
   }
 
   // 页面上有没有通话界面（挂断按钮）
@@ -1391,7 +1420,7 @@
     if (!port) { if (m.t === "stop") aliPorts.delete(sid); return; }
     try { port.postMessage(m); } catch (_) {}
     if (m.t === "stop") {
-      setTimeout(() => { try { port.disconnect(); } catch (_) {} aliPorts.delete(sid); }, 5000);
+      setTimeout(() => { try { port.disconnect(); } catch (_) {} aliPorts.delete(sid); }, (m.wait || 4000) + 1000);
     }
   });
 
@@ -1415,15 +1444,27 @@
     try { port.postMessage(startMsg); } catch (_) {}
   }
 
+  // 同传没翻出来的一句，换一条路：后台听写、翻译、念出来，再交回页面放给对方
+  window.addEventListener("message", (e) => {
+    if (e.source !== window || !e.data || e.data.__wat !== "ali-say") return;
+    const { id, m } = e.data;
+    chrome.runtime.sendMessage({ type: "ali-say", ...m }, (r) => {
+      const err = chrome.runtime.lastError;
+      window.postMessage({ __wat: "ali-say-ev", id, r: err || !r ? { ok: false, error: friendlyError((err && err.message) || "扩展没有响应") } : r }, "*");
+    });
+  });
+
   // ---------- 通话时的控制面板 ----------
-  const cv = { box: null, state: "", lines: [], cur: { mine: { src: "", trans: "" }, cust: { src: "", trans: "" } }, live: { mine: false, cust: false }, err: "", hideTimer: 0 };
+  // on：两边各自能不能翻（wait 正在连 / on 好了 / off 连不上），why：连不上的原因
+  const cv = { box: null, state: "", lines: [], on: { mine: "wait", cust: "wait" }, why: { mine: "", cust: "" }, tip: "", tipAt: 0, said: "", hideTimer: 0, drawTimer: 0 };
 
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data || e.data.__wat !== "cv") return;
     const m = e.data;
     if (m.type === "status") {
+      if (m.state === "starting" && cv.state !== "starting") Object.assign(cv, { on: { mine: "wait", cust: "wait" }, why: { mine: "", cust: "" }, tip: "", said: "" });
       cv.state = m.state;
-      if (m.state === "starting") { cv.err = ""; cv.live = { mine: false, cust: false }; cv.stage = {}; startCallRecord(); }
+      if (m.state === "starting") startCallRecord();
       if (m.state === "ended" || m.state === "off") {
         cv.shut = false;
         finishCallRecord();
@@ -1434,63 +1475,84 @@
         clearTimeout(cv.hideTimer);
         ensureCallPanel();
       }
-    } else if (m.type === "session") {
-      cv.live[m.kind] = m.state === "live";
-      cv.err = "";
-    } else if (m.type === "error") {
-      cv.live[m.kind] = false;
-      cv.err = (m.kind === "mine" ? "我这一路：" : "客户那一路：") + m.error + (m.kind === "mine" ? "（客户现在听到的是你的原声）" : "");
-      if (cv.shut) toast(cv.err, true);
-      ensureCallPanel();
+    } else if (m.type === "peer") {
+      setPeer(m);
+    } else if (m.type === "state") {
+      cv.on[m.kind] = m.state;
+      cv.why[m.kind] = m.why || "";
+    } else if (m.type === "tip") {
+      cv.tip = m.tip;
+      cv.tipAt = Date.now();
+      setTimeout(updateCallPanel, 8200);
     } else if (m.type === "cfgok") {
       if (m.style && m.style !== settings.aliCfgStyle) chrome.storage.local.set({ aliCfgStyle: m.style });
       return;
-    } else if (m.type === "diag") {
-      cv.diag = m.text;
-    } else if (m.type === "stage") {
-      cv.stage = cv.stage || {};
-      cv.stage[m.kind] = m.text;
-    } else if (m.type === "sub") {
-      const c = cv.cur[m.kind];
-      if (m.part === "src") c.src = m.text;
-      else {
-        c.trans = m.text;
-        if (m.final) {
-          cv.lines.push({ kind: m.kind, src: c.src, trans: m.text });
-          addCallLine({ kind: m.kind, src: c.src, trans: m.text });
-          if (cv.lines.length > 60) cv.lines.shift();
-          cv.cur[m.kind] = { src: "", trans: "" };
-        }
-      }
-    }
-    updateCallPanel();
+    } else if (m.type === "tech") {
+      if (callRec) callRec.tech = m.text;
+      return;
+    } else if (m.type === "line") {
+      const i = cv.lines.findIndex((l) => l.id === m.id);
+      const l = { id: m.id, kind: m.kind, src: m.src || "", trans: m.trans || "", done: !!m.done, miss: !!m.miss, t: m.t || Date.now() };
+      if (m.gone || (!l.src && !l.trans)) { if (i >= 0) cv.lines.splice(i, 1); }
+      else if (i >= 0) cv.lines[i] = l;
+      else if (cv.lines.push(l) > 60) cv.lines.shift();
+      keepCallLine(m.gone ? { id: m.id } : l);
+    } else return;
+    // 字窗关着的时候，出了问题也要说一声
+    const bad = callTrouble();
+    if (bad && bad !== cv.said && cv.shut) toast(bad, true);
+    cv.said = bad;
+    if (!cv.drawTimer) cv.drawTimer = setTimeout(() => { cv.drawTimer = 0; updateCallPanel(); }, 100);
   });
+
+  // 有问题才说话，平时什么都不显示
+  function callTrouble() {
+    if (callPaused || cv.state !== "starting") return "";
+    const tip = Date.now() - cv.tipAt < 8000 ? cv.tip : "";
+    if (tip === "mute") return "你在 WhatsApp 里关了麦克风，客户听不到你说话";
+    if (cv.on.mine === "off") return "客户现在听不到你：" + cv.why.mine + "。正在自动重连；急着说就点「暂停」，用原声说";
+    if (tip === "miss") return "刚才有一句客户没听到，请再说一遍";
+    if (cv.on.cust === "off") return "客户的话暂时翻不出来：" + cv.why.cust + "。正在自动重连";
+    return "";
+  }
 
   // ---------- 通话记录：保存每次同传通话的双语字幕，挂断后让阿里云写中文总结 ----------
   let callRec = null;
   async function startCallRecord() {
     if (callRec || settings.callLog === false) return;
-    const rec = callRec = { id: "c" + Date.now(), start: Date.now(), lines: [], name: "", pn: "", country: "", lang: callTarget || "" };
+    const rec = callRec = { id: "c" + Date.now(), start: Date.now(), lines: [], name: "", pn: "", country: "", lang: callLang() };
+    await recWho(rec);
+  }
+  // 记下电话那头是谁；不知道（群通话之类）才用现在打开的聊天
+  async function recWho(rec) {
     try {
-      const head = document.querySelector("#main header");
-      const nameEl = head && (head.querySelector("span[dir='auto']") || head.querySelector("span[title]"));
-      rec.name = ((nameEl && (nameEl.getAttribute("title") || nameEl.textContent)) || "").trim().slice(0, 80);
-    } catch (_) {}
-    try {
-      const info = await getActiveChatInfo();
-      rec.pn = (info && info.pn) || "";
+      if (peer) { rec.name = peer.title.slice(0, 80); rec.pn = peer.pn; }
+      else {
+        const head = document.querySelector("#main header");
+        const nameEl = head && (head.querySelector("span[dir='auto']") || head.querySelector("span[title]"));
+        rec.name = ((nameEl && (nameEl.getAttribute("title") || nameEl.textContent)) || "").trim().slice(0, 80);
+        const info = await getActiveChatInfo();
+        if (!peer) rec.pn = (info && info.pn) || ""; // 等的时候知道了电话那头是谁，就不用这个
+      }
       const t = rec.pn ? watLocalTime(watTzCode(rec.pn)) : null;
       rec.country = t ? t.country : "";
+      rec.lang = callLang();
     } catch (_) {}
   }
-  function addCallLine(line) {
-    if (!callRec || callRec.lines.length >= 3000) return;
-    callRec.lines.push({ kind: line.kind, src: line.src || "", trans: line.trans || "", t: Date.now() });
+  function keepCallLine(l) {
+    if (!callRec) return;
+    const list = callRec.lines, i = list.findIndex((x) => x.id === l.id);
+    if (!l.kind) { if (i >= 0) list.splice(i, 1); return; }
+    const row = { id: l.id, kind: l.kind, src: l.src, trans: l.trans, t: l.t };
+    if (l.miss) row.miss = 1;
+    if (i >= 0) list[i] = row; else if (list.length < 3000) list.push(row);
   }
   async function finishCallRecord() {
     const rec = callRec;
     callRec = null;
     if (!rec || !rec.lines.length) return;
+    for (const l of rec.lines) delete l.id;
+    rec.lines.sort((x, y) => x.t - y.t);
     rec.end = Date.now();
     try {
       const s = await chrome.storage.local.get({ callLogs: [] });
@@ -1543,16 +1605,19 @@
     const langSel = document.createElement("select");
     langSel.className = "wat-select wat-cv-lang";
     for (const entry of WAT_LANGS) {
+      if (WAT_NO_VOICE.includes(entry[0])) continue; // 阿里云还不会说的语言
       const o = document.createElement("option");
       o.value = entry[0];
       o.textContent = watLangOption(entry);
       langSel.appendChild(o);
     }
     langSel.addEventListener("change", async () => {
-      callTarget = langSel.value;
-      await setCustomerLangForCurrentChat(langSel.value); // 同时给这个客户记住
+      const lang = langSel.value;
+      if (oneCall) oneCall.lang = "";
+      if (peer) peer.lang = lang; else callTarget = lang;
       pushPageCtl();
       updateCallPanel();
+      if (peer) await rememberLang(chatKeyOf(peer), lang); else await setCustomerLangForCurrentChat(lang); // 同时给这个客户记住
     });
     langLabel.append(el("span", null, "客户语言"), langSel);
 
@@ -1563,18 +1628,10 @@
     vol.addEventListener("input", () => chrome.storage.local.set({ callOrigVolume: Number(vol.value) / 100 }));
     volLabel.append(el("span", null, "客户原声音量"), vol);
     ctrl.append(langLabel, volLabel);
-    if (window.__watDeskShell) {
-      const how = el("label", "wat-cv-field"), hs = document.createElement("select");
-      hs.className = "wat-select wat-cv-how";
-      hs.append(new Option("说完一句再放，不断", "1"), new Option("边说边放，快一点", "0"));
-      hs.addEventListener("change", () => chrome.storage.local.set({ callSmooth: hs.value === "1" }));
-      how.append(el("span", null, "声音"), hs);
-      ctrl.append(how);
-    }
 
     const err = el("div", "wat-cv-err", "");
     const list = el("div", "wat-cv-list");
-    const tip = el("div", "wat-cv-tip", "请戴耳机，否则中文译音会被麦克风收进去再翻译一遍。");
+    const tip = el("div", "wat-cv-tip", "请戴耳机，不然喇叭里的声音会被麦克风收进去，又翻译一遍。");
     box.append(head, ctrl, err, list, tip);
     document.body.appendChild(box);
     cv.box = box;
@@ -1612,59 +1669,39 @@
     if (cv.box) cv.box.remove();
     cv.box = null;
     cv.lines = [];
-    cv.cur = { mine: { src: "", trans: "" }, cust: { src: "", trans: "" } };
   }
 
   function updateCallPanel() {
     const box = cv.box;
     if (!box) return;
-    const langName = watLangLabel(callTarget || "en");
+    const now = aliLang(callLang()), langName = watLangLabel(now);
     let status;
     if (callPaused) status = "已暂停：双方听到的是原声";
     else if (cv.state === "same-lang") status = "客户说中文，不需要翻译";
     else if (cv.state === "ended") status = "通话已结束";
-    else if (cv.live.mine && cv.live.cust) status = "同传中：你说中文 → 客户听到" + langName;
-    else if (cv.live.mine || cv.live.cust) status = "部分连接成功";
-    else status = "正在连接阿里云…";
-    const st = box.querySelector(".wat-cv-status");
-    st.textContent = status;
+    else if (cv.on.mine === "on") status = "同传中：你说中文 → 客户听到" + langName;
+    else status = "正在连接，马上就好…";
+    box.querySelector(".wat-cv-status").textContent = status;
+    callLocalTime();
     box.querySelector(".wat-cv-pause").textContent = callPaused ? "继续" : "暂停";
     const sel = box.querySelector(".wat-cv-lang");
-    if (document.activeElement !== sel) sel.value = WAT_LANGS.some((x) => x[0] === callTarget) ? callTarget : (callTarget ? aliLangOption(callTarget) : "en");
+    if (document.activeElement !== sel) sel.value = aliLangOption(callLang());
     const vol = box.querySelector(".wat-cv-vol");
     if (document.activeElement !== vol) vol.value = String(Math.round(Number(settings.callOrigVolume) * 100));
-    const how = box.querySelector(".wat-cv-how");
-    if (how && document.activeElement !== how) how.value = settings.callSmooth === false ? "0" : "1";
     const err = box.querySelector(".wat-cv-err");
-    err.textContent = cv.err;
-    err.hidden = !cv.err;
-    let dg = box.querySelector(".wat-cv-diag");
-    if (!dg) {
-      // 排查用的信息平时收起来，点「诊断」才看
-      const more = document.createElement("details");
-      more.className = "wat-cv-more";
-      dg = el("div", "wat-cv-diag", "");
-      more.append(el("summary", null, "诊断"), dg);
-      box.appendChild(more);
-    }
-    const stg = cv.stage || {};
-    const stageText = (stg.mine || stg.cust) ? "我这一路：" + (stg.mine || "—") + "｜客户那一路：" + (stg.cust || "—") : "";
-    dg.textContent = [stageText, cv.diag || ""].filter(Boolean).join("\n");
+    err.textContent = callTrouble();
+    err.hidden = !err.textContent;
 
     // 窗口够宽：左边客户、右边我，两栏分开；手机上窄，就还是一列，客户靠左、我靠右
     const list = box.querySelector(".wat-cv-list"), two = callRoom() >= 640;
     box.classList.toggle("wat-cv-two", two);
     keepCallPanelIn();
-    const rows = (two ? cv.lines : cv.lines.slice(-8)).map((l) => ({ ...l, done: true }));
-    for (const k of ["cust", "mine"]) {
-      const c = cv.cur[k];
-      if (c.src || c.trans) rows.push({ kind: k, src: c.src, trans: c.trans, done: false });
-    }
+    const rows = two ? cv.lines : cv.lines.slice(-8);
     // 你要看的是中文，所以中文用大字：客户那边是译文，我这边是原话
     const line = (l) => {
       const row = el("div", "wat-cv-line wat-cv-" + l.kind + (l.done ? "" : " wat-cv-pending"));
-      const zh = el("div", "wat-cv-zh", l.kind === "cust" ? l.trans || "…" : l.src || "…");
-      const other = el("div", "wat-cv-other", l.kind === "cust" ? l.src : l.trans);
+      const zh = el("div", "wat-cv-zh", l.kind === "cust" ? l.trans : l.src);
+      const other = el("div", "wat-cv-other" + (l.miss ? " wat-cv-miss" : ""), l.miss ? "这句客户没听到" : l.kind === "cust" ? l.src : l.trans);
       zh.dir = other.dir = "auto";
       if (l.kind === "cust") row.append(other, zh); else row.append(zh, other);
       return row;
@@ -1684,7 +1721,7 @@
         col.append(el("div", "wat-cv-who"), el("div", "wat-cv-rows"));
         list.append(col);
       }
-      const who = col.firstChild, body = col.lastChild, on = cv.live[k] && !callPaused;
+      const who = col.firstChild, body = col.lastChild, on = cv.on[k] === "on" && !callPaused;
       who.replaceChildren(el("i", on ? "on" : ""), el("b", null, k === "cust" ? "客户" : "我"), el("span", null, k === "cust" ? langName + " → 中文" : "中文 → " + langName));
       const mine = rows.filter((l) => l.kind === k);
       const stick = body.scrollHeight - body.scrollTop - body.clientHeight < 40; // 往上翻看前面的时候，不要自己跳回来
@@ -1693,11 +1730,10 @@
     }
   }
 
-  // 语言代码不在列表里（例如 "en-US"）时，找最接近的选项
+  // 语言代码不在列表里（例如 "en-US"）时，找最接近的选项；阿里云还不会说的，显示英语
   function aliLangOption(code) {
-    const b = String(code).toLowerCase().split("-")[0];
-    const hit = WAT_LANGS.find((x) => x[0].toLowerCase().split("-")[0] === b);
-    return hit ? hit[0] : "en";
+    const b = aliLang(code), same = WAT_LANGS.filter((x) => aliLang(x[0]) === b && !WAT_NO_VOICE.includes(x[0]));
+    return (same.find((x) => x[0] === code) || same[0] || ["en"])[0];
   }
 
   // ---------- 工具函数 ----------

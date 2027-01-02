@@ -1195,7 +1195,8 @@
   function showSheet(btn, info) {
     closeSheet();
     var lang = (info.lang || "en").split("-")[0];
-    if (lang === "zh") lang = "en";
+    var mute = typeof WAT_NO_VOICE !== "undefined" ? WAT_NO_VOICE : []; // 阿里云还不会说的语言
+    if (lang === "zh" || mute.indexOf(lang) >= 0) lang = "en";
     var voice = info.voice || "Tina";
     var showAll = false;
     var back = el("div", "wat-sheet-mask");
@@ -1217,7 +1218,7 @@
 
       box.appendChild(el("div", "wat-sheet-label", "客户的语言"));
       var chips = el("div", "wat-sheet-card wat-chips");
-      var codes = showAll ? (WAT_LANGS || []).map(function (l) { return l[0].split("-")[0]; }).filter(function (c, i, a) { return c !== "zh" && a.indexOf(c) === i; }) : QUICK.slice();
+      var codes = showAll ? (WAT_LANGS || []).map(function (l) { return l[0].split("-")[0]; }).filter(function (c, i, a) { return c !== "zh" && mute.indexOf(c) < 0 && a.indexOf(c) === i; }) : QUICK.slice();
       if (codes.indexOf(lang) < 0) codes.unshift(lang);
       codes.forEach(function (c) {
         var b = el("button", "wat-chip" + (c === lang ? " on" : ""), langName(c));

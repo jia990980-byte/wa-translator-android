@@ -8,6 +8,9 @@
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   const FIELDS = [["need", "客户要"], ["qty", "数量"], ["price", "价格"], ["todo", "要做的"], ["other", "其他"]];
 
+  // 以前的版本会存下两边都是空的句子（界面上是「…」），不要
+  const said = (rec) => (rec.lines || []).filter((l) => l.src || l.trans);
+
   let logs = [];
   let current = null; // null：刚打开，默认展开最新一条；""：全部收起
 
@@ -32,8 +35,8 @@
   function fullText(rec) {
     const head = title(rec) + "\n" + fmtTime(rec.start) + "，时长 " + fmtDur(rec.start, rec.end || rec.start);
     const sum = summaryText(rec);
-    const lines = rec.lines.map((l) => "[" + fmtClock(l.t) + "] " + (l.kind === "mine" ? "我：" + l.src + "\n    → " + l.trans : "客户：" + l.src + "\n    → 中文：" + l.trans)).join("\n");
-    return head + (sum ? "\n\n【AI 总结】\n" + sum : "") + "\n\n【双语字幕】\n" + lines + "\n";
+    const lines = said(rec).map((l) => "[" + fmtClock(l.t) + "] " + (l.kind === "mine" ? "我：" + l.src + "\n    → " + (l.miss ? "（这句客户没听到）" : l.trans) : "客户：" + l.src + "\n    → 中文：" + l.trans)).join("\n");
+    return head + (sum ? "\n\n【AI 总结】\n" + sum : "") + "\n\n【双语字幕】\n" + lines + "\n" + (rec.tech ? "\n（同传情况：" + rec.tech + "）\n" : "");
   }
 
   const COLORS = ["#0e9f78", "#2f94d4", "#7a63e8", "#f0655a", "#f29d1f", "#5b7c77"];
@@ -100,11 +103,14 @@
     box.append(act);
 
     const talk = el("div", "talk");
-    for (const l of rec.lines) {
+    for (const l of said(rec)) {
       const mine = l.kind === "mine";
       const row = el("div", "say" + (mine ? " mine" : ""));
       // 大字是中文：客户那句看译文，我这句看原话
-      row.append(el("div", "zh", (mine ? l.src : l.trans) || "…"), el("div", "orig", (mine ? l.trans : l.src) || ""), el("div", "time", fmtClock(l.t)));
+      const zh = mine ? l.src : l.trans, orig = l.miss ? "这句客户没听到" : mine ? l.trans : l.src;
+      if (zh) row.append(el("div", "zh", zh));
+      if (orig) row.append(el("div", "orig" + (l.miss ? " miss" : ""), orig));
+      row.append(el("div", "time", fmtClock(l.t)));
       talk.append(row);
     }
     box.append(talk);
@@ -129,7 +135,7 @@
       top.type = "button";
       top.setAttribute("aria-expanded", open ? "true" : "false");
       const who = el("div", "who");
-      who.append(el("div", "name", rec.name || (rec.pn ? "+" + rec.pn : "未知客户")), el("div", "meta", (rec.country ? rec.country + "，" : "") + fmtTime(rec.start) + "，" + fmtDur(rec.start, rec.end || rec.start) + "，" + rec.lines.length + " 句"));
+      who.append(el("div", "name", rec.name || (rec.pn ? "+" + rec.pn : "未知客户")), el("div", "meta", (rec.country ? rec.country + "，" : "") + fmtTime(rec.start) + "，" + fmtDur(rec.start, rec.end || rec.start) + "，" + said(rec).length + " 句"));
       const peek = rec.summary && (rec.summary.need || rec.summary.todo);
       if (!open && peek) who.append(el("div", "peek", peek));
       top.append(avatar(rec), who, el("span", "chev"));

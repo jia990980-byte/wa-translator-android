@@ -68,6 +68,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
     return true;
   }
+  if (msg && msg.type === "ali-say") {
+    aliSay(msg)
+      .then((r) => sendResponse({ ok: true, ...r }))
+      .catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+  }
   if (msg && msg.type === "dg-file") {
     deepgramFile(msg.b64, msg.mime)
       .then((r) => sendResponse({ ok: true, ...r }))
@@ -237,11 +243,11 @@ function remember(host) {
 }
 
 // 发一次请求，limit 毫秒内没回完就放弃。连不上时抛“超时”或“网络不通”
-async function aliTry(host, key, body, limit) {
+async function aliTry(host, key, body, limit, path) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), limit);
   try {
-    const res = await fetch("https://" + host + "/compatible-mode/v1/chat/completions", {
+    const res = await fetch("https://" + host + (path || "/compatible-mode/v1/chat/completions"), {
       method: "POST",
       headers: { "Authorization": "Bearer " + key, "Content-Type": "application/json" },
       body,
@@ -272,7 +278,7 @@ function aliWhy(status, er) {
 }
 
 // 先走上次通的地址，不行换另一个，还不行等一下再来一次
-async function aliPost(c, body, limits) {
+async function aliPost(c, body, limits, path) {
   const hosts = await inOrder(c.hosts);
   const plan = [hosts[0], hosts[1], hosts[0]];
   const denied = (r) => [401, 403, 404].includes(r.status);
@@ -280,7 +286,7 @@ async function aliPost(c, body, limits) {
   for (let i = 0; i < plan.length; i++) {
     if (i === 2) await new Promise((r) => setTimeout(r, 1200));
     let r;
-    try { r = await aliTry(plan[i], c.key, body, limits[i]); } catch (e) { why = e.message; continue; }
+    try { r = await aliTry(plan[i], c.key, body, limits[i], path); } catch (e) { why = e.message; continue; }
     if (r.ok) { remember(plan[i]); return r; }
     // 服务器忙、限流：接着试。Key 或地址类的错：换另一个地址试一次，两个都不认就照第一个的说法报
     if (r.status >= 500 || r.status === 429) reply = reply || r;
@@ -349,8 +355,8 @@ async function aliChat(body, limits) {
 // 本月花费：按阿里云公开原价（元）估算。文字类是每百万 token 的 [输入, 输出]，语音消息按秒
 // =====================================================================
 const PRICE = {
-  "cn-beijing": { "qwen-mt-flash": [0.7, 1.95], "qwen-mt-plus": [1.8, 5.4], "qwen-plus": [0.8, 2], "qwen-flash": [0.15, 1.5], asr: 0.00022, live: { audioIn: 40, audioOut: 160, textOut: 100 } },
-  "ap-southeast-1": { "qwen-mt-flash": [1.174, 3.596], "qwen-mt-plus": [18.055, 54.09], "qwen-plus": [2.936, 8.807], "qwen-flash": [0.367, 2.936], asr: 0.00026, live: { audioIn: 54.688, audioOut: 218.752, textOut: 145.835 } }
+  "cn-beijing": { "qwen-mt-flash": [0.7, 1.95], "qwen-mt-plus": [1.8, 5.4], "qwen-plus": [0.8, 2], "qwen-flash": [0.15, 1.5], asr: 0.00022, tts: 0.00008, live: { audioIn: 40, audioOut: 160, textOut: 100 } },
+  "ap-southeast-1": { "qwen-mt-flash": [1.174, 3.596], "qwen-mt-plus": [18.055, 54.09], "qwen-plus": [2.936, 8.807], "qwen-flash": [0.367, 2.936], asr: 0.00026, tts: 0.00008, live: { audioIn: 54.688, audioOut: 218.752, textOut: 145.835 } }
 };
 // 几条翻译可能同时回来，排队记账，不互相覆盖
 let usageQ = Promise.resolve();
@@ -677,7 +683,7 @@ async function summarizeCall(id) {
   const s = await chrome.storage.local.get({ callLogs: [] });
   const rec = (s.callLogs || []).find((x) => x.id === id);
   if (!rec) throw new Error("找不到这次通话记录");
-  let transcript = rec.lines.map((l) => (l.kind === "mine" ? "我（中文）：" + l.src + "\n  →译给客户：" + l.trans : "客户：" + l.src + "\n  →中文：" + l.trans)).join("\n");
+  let transcript = rec.lines.filter((l) => l.src || l.trans).map((l) => (l.kind === "mine" ? "我（中文）：" + l.src + "\n  →译给客户：" + l.trans : "客户：" + l.src + "\n  →中文：" + l.trans)).join("\n");
   if (transcript.length > 24000) transcript = transcript.slice(-24000);
   let raw;
   try {
@@ -789,7 +795,8 @@ async function replyTips(m) {
 // =====================================================================
 // 语音消息转文字：阿里云 qwen3-asr-flash（自动识别语种；支持阿拉伯语、法语、葡萄牙语、印地语、马来语、印尼语等）
 // =====================================================================
-async function aliAsr(b64, mime) {
+// lang：知道是什么语言就写上，短句听得更准；limits：每次最多等多久
+async function aliAsr(b64, mime, lang, limits) {
   const c = await aliConfig();
   const type = /^audio\/[a-z0-9.+-]+$/i.test(mime || "") ? mime.split(";")[0] : "audio/ogg";
   if (!b64) throw new Error("没有拿到语音");
@@ -797,8 +804,9 @@ async function aliAsr(b64, mime) {
   const res = await aliPost(c, JSON.stringify({
     model: "qwen3-asr-flash",
     stream: false,
-    messages: [{ role: "user", content: [{ type: "input_audio", input_audio: { data: "data:" + type + ";base64," + b64 } }] }]
-  }), [28000, 28000, 28000]);
+    messages: [{ role: "user", content: [{ type: "input_audio", input_audio: { data: "data:" + type + ";base64," + b64 } }] }],
+    ...(lang ? { asr_options: { language: lang } } : {})
+  }), limits || [28000, 28000, 28000]);
   const data = res.data;
   if (!res.ok) {
     const er = (data && (data.error || data)) || {};
@@ -819,4 +827,56 @@ async function aliAsr(b64, mime) {
   spend("voice", sec * PRICE[c.region].asr, 1, sec);
   const ann = msg && Array.isArray(msg.annotations) ? msg.annotations.find((a) => a && a.language) : null;
   return { text: text.trim(), lang: (ann && ann.language) || "" };
+}
+
+// =====================================================================
+// 打电话时同传没翻出来的一句，换一条路：听写 → 翻译 → 念出来（qwen3-tts-flash，约 0.8 元/万字）。
+// 返回 { src 原话, trans 译文, b64 声音（16 位单声道 PCM）, rate 采样率 }；听不出话（杂音）时 src 是空的
+// =====================================================================
+const SAY_LANGS = { zh: "Chinese", en: "English", fr: "French", de: "German", it: "Italian", pt: "Portuguese", es: "Spanish", ja: "Japanese", ko: "Korean", ru: "Russian" };
+async function aliSay(m) {
+  const mine = m.kind === "mine", to = mine ? String(m.lang || "en") : "zh";
+  const src = (await aliAsr(m.b64, "audio/wav", mine ? "zh" : "", [7000, 7000, 7000])).text;
+  if (!/[\p{L}\p{N}]/u.test(src) || /^[嗯啊呃哦喔唔哎诶欸哼\p{P}\s]+$/u.test(src)) return { src: "", trans: "" }; // 只是“嗯”一声，不用翻
+  if (!mine && allChinese(src)) return { src, trans: src, same: true }; // 客户说的就是中文，不用再念一遍
+  const trans = (await translate(src, to === "zh" ? "zh-CN" : to)).translated;
+  if (!SAY_LANGS[to]) return { src, trans };
+  try { return { src, trans, ...await aliSpeak(trans, SAY_LANGS[to], m.voice) }; } catch (e) { return { src, trans, error: e.message, voiceOff: !!e.off }; }
+}
+async function aliSpeak(text, type, voice) {
+  const c = await aliConfig(), said = text.slice(0, 580);
+  const res = await aliPost(c, JSON.stringify({
+    model: "qwen3-tts-flash",
+    input: { text: said, voice: /^(Ethan|Andre|Aiden|Harvey)$/.test(voice || "") ? "Ethan" : "Cherry", language_type: type }
+  }), [7000, 7000, 7000], "/api/v1/services/aigc/multimodal-generation/generation");
+  if (!res.ok) {
+    const er = res.data || {};
+    throw Object.assign(new Error(aliWhy(res.status, er) || "念不出来 " + res.status + "（" + (er.message || er.code || "") + "）"), { off: [401, 403, 404].includes(res.status) });
+  }
+  const a = (res.data && res.data.output && res.data.output.audio) || {};
+  let u8;
+  if (a.data) u8 = b64ToBytes(a.data);
+  else if (a.url) {
+    const r = await fetch(String(a.url).replace(/^http:/, "https:"), { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error("念好了，但是没下载下来 " + r.status);
+    u8 = new Uint8Array(await r.arrayBuffer());
+  } else throw new Error("念出来是空的");
+  spend("call", said.length * PRICE[c.region].tts);
+  return wavToPcm(u8);
+}
+// 读 WAV：取出采样率和声音；不是 WAV 就当作裸 PCM
+function wavToPcm(u8) {
+  const v = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), id = (o) => String.fromCharCode(u8[o], u8[o + 1], u8[o + 2], u8[o + 3]);
+  let rate = 24000, pcm = u8;
+  if (u8.length > 44 && id(0) === "RIFF") {
+    for (let i = 12; i + 8 <= u8.length;) {
+      const len = v.getUint32(i + 4, true);
+      if (id(i) === "fmt ") rate = v.getUint32(i + 12, true) || rate;
+      if (id(i) === "data") { pcm = u8.subarray(i + 8, Math.min(u8.length, i + 8 + len)); break; }
+      i += 8 + len + (len & 1);
+    }
+  }
+  let str = "";
+  for (let i = 0; i < pcm.length; i += 0x8000) str += String.fromCharCode.apply(null, pcm.subarray(i, i + 0x8000));
+  return { b64: btoa(str), rate };
 }

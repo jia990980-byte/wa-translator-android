@@ -402,7 +402,10 @@ final class AliClient {
     // ---------------- 语音识别 ----------------
 
     /** 返回 {文字, 语种} */
-    static String[] asrSync(Context c, byte[] audio, String mime) throws Exception {
+    static String[] asrSync(Context c, byte[] audio, String mime) throws Exception { return asrSync(c, audio, mime, "", 45000); }
+
+    /** lang：知道是什么语言就写上，短句听得更准；ms：每次最多等多久 */
+    static String[] asrSync(Context c, byte[] audio, String mime, String lang0, int... ms) throws Exception {
         if (audio.length > 10 * 1024 * 1024) throw new AliError(0, "语音太长（超过 10MB）");
         String type = (mime != null && mime.matches("(?i)audio/[a-z0-9.+-]+.*")) ? mime.split(";")[0] : "audio/ogg";
         String data = "data:" + type + ";base64," + Base64.encodeToString(audio, Base64.NO_WRAP);
@@ -411,9 +414,10 @@ final class AliClient {
         body.put("model", "qwen3-asr-flash");
         body.put("stream", false);
         body.put("messages", new JSONArray().put(new JSONObject().put("role", "user").put("content", new JSONArray().put(part))));
+        if (!lang0.isEmpty()) body.put("asr_options", new JSONObject().put("language", lang0));
         // 识别结果和语种
         require(c);
-        AliNet.Reply reply = AliNet.post(c, CHAT, body.toString().getBytes(StandardCharsets.UTF_8), 45000);
+        AliNet.Reply reply = AliNet.post(c, CHAT, body.toString().getBytes(StandardCharsets.UTF_8), ms);
         int status = reply.status;
         String text = reply.text;
         JSONObject res;

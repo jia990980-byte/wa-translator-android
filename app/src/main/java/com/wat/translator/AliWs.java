@@ -80,7 +80,7 @@ final class AliWs {
             finishing = true;
             if (live) {
                 try { sendWs(new JSONObject().put("type", "session.finish")); } catch (Exception ignored) {}
-                h.postDelayed(this::close, 4000);
+                h.postDelayed(this::close, m.optInt("wait", 4000)); // 只翻一段的，等它翻完
             } else close();
         }
     }
@@ -166,7 +166,7 @@ final class AliWs {
                     if (g != gen) return;
                     if (!closed && !finishing) {
                         if (!opened && more) { next.run(); return; }
-                        toPage("error", "error", opened ? "和阿里云的连接断了（" + code + "）" : "阿里云拒绝连接（" + code + "），请检查 Key 和业务空间 ID");
+                        toPage("error", "error", opened ? "和阿里云的连接断了（" + code + (reason == null || reason.isEmpty() ? "" : " " + reason) + "）" : "阿里云拒绝连接（" + code + "），请检查 Key 和业务空间 ID");
                     }
                     close();
                 });
@@ -226,6 +226,7 @@ final class AliWs {
                 toPage(new JSONObject().put("t", "audio").put("b64", ev.optString("delta")));
                 return;
             }
+            if ("response.audio.done".equals(t) || "response.done".equals(t)) toPage(new JSONObject().put("t", "adone")); // 这一句的声音到齐了
             if ("session.created".equals(t)) {
                 if (attempt < 0) nextConfig();
             } else if ("session.updated".equals(t)) {
@@ -240,13 +241,15 @@ final class AliWs {
                 String msg = er == null ? "阿里云返回错误" : (er.optString("code", "") + "：" + er.optString("message", "")).replaceAll("^：|：$", "");
                 if (!live && attempt >= 0 && nextConfig()) return;
                 String why = AliClient.why(0, er);
+                // 已经在同传了：小错误不断开，真断了连接会自己关；到时长、额度这类才断（和电脑版一样）
+                if (live && why.isEmpty() && !msg.matches("(?is).*(internal|expired|timeout|quota|limit|arrear|denied|unauthor).*")) return;
                 toPage("error", "error", why.isEmpty() ? msg : why);
                 return;
             } else if ("session.finished".equals(t)) {
                 close();
                 return;
             }
-            if (t.contains("transcription") || t.contains("transcript") || t.startsWith("response.text")) {
+            if (t.contains("transcription") || t.contains("transcript") || t.startsWith("response.text") || t.endsWith("item.created")) {
                 toPage(new JSONObject().put("t", "ev").put("ev", ev));
             }
         } catch (Exception ignored) {}

@@ -1,6 +1,6 @@
 // 隐藏的扩展页面：和阿里云的同传 WebSocket 连接放在这里（这里打开的连接能由扩展加上 Authorization 请求头）。
 // Key 不在这里，也不进 WhatsApp 页面：后台设置好请求头规则后只把地址告诉这里。
-function aliSessionBody(st, lang, voice, clone, vad) {
+function aliSessionBody(st, lang, voice, clone) {
   const v = clone ? "default" : (voice && voice !== "clone" ? voice : "Tina");
   const session = {
     output_modalities: ["text", "audio"],
@@ -8,8 +8,7 @@ function aliSessionBody(st, lang, voice, clone, vad) {
   };
   if (st === "flat") session.voice = v;
   else session.audio = { input: { format: { type: "pcm", sample_rate: 16000 } }, output: { voice: v } };
-  // 一路只有一个人说话：不用阿里云默认的「分辨好几个人」（停 3 秒才算说完），停 0.7 秒就算一句
-  if (vad && st !== "flat") session.audio.input.turn_detection = { type: "server_vad", silence_duration_ms: 700 };
+  // 断句用阿里云默认的，不要改：2.0.35 改成「停 0.7 秒就断」以后，说的话常常翻不出来，客户什么都听不到
   if (clone) { session.enable_voice_clone = true; session.voice_clone_options = { frequency: "once" }; }
   return session;
 }
@@ -40,7 +39,7 @@ chrome.runtime.onConnect.addListener((port) => {
     const a = attempts[attempt];
     if (!a) return false;
     if (attempt > 0 && attempts[0].clone && !a.clone) toPage({ t: "note", text: "原声克隆不可用，改用默认音色 Tina" });
-    send({ type: "session.update", session: aliSessionBody(a.st, opts.lang, opts.voice, a.clone, a.vad) });
+    send({ type: "session.update", session: aliSessionBody(a.st, opts.lang, opts.voice, a.clone) });
     toPage({ t: "stage", text: "已发送配置（写法 " + (attempt + 1) + "/" + attempts.length + "），等 session.updated" });
     cfgTimer = setTimeout(() => { if (!live && !closed && !nextConfig()) { toPage({ t: "error", error: "阿里云不接受配置" }); close(); } }, 6000);
     return true;
@@ -101,8 +100,8 @@ chrome.runtime.onConnect.addListener((port) => {
         toPage({ t: "error", error: why || text });
         return;
       } else if (t === "session.finished") { close(); return; }
-      // 字幕等其它事件原样转给页面（不含音频）
-      if (/transcription|transcript|response\.text/.test(t || "")) toPage({ t: "ev", ev });
+      // 字幕等其它事件原样转给页面（不含音频）；item.created 里写着译文对应哪句原文
+      if (/transcription|transcript|response\.text|item\.created/.test(t || "")) toPage({ t: "ev", ev });
     };
   };
 
@@ -112,8 +111,6 @@ chrome.runtime.onConnect.addListener((port) => {
       opts = m;
       const styles = m.style === "flat" ? ["flat", "nested"] : ["nested", "flat"];
       attempts = m.voice === "clone" ? styles.map((st) => ({ st, clone: true })).concat(styles.map((st) => ({ st, clone: false }))) : styles.map((st) => ({ st, clone: false }));
-      if (m.smooth) attempts = attempts.filter((a) => a.st !== "flat").map((a) => ({ ...a, vad: true })).concat(attempts);
-      if (m.voice === "clone") attempts.sort((a, b) => (b.clone ? 1 : 0) - (a.clone ? 1 : 0));
       let urls;
       try {
         const r = await chrome.runtime.sendMessage({ type: "ali-ws-url" });
@@ -126,11 +123,11 @@ chrome.runtime.onConnect.addListener((port) => {
     } else if (m.t === "audio") {
       if (live) {
         send({ type: "input_audio_buffer.append", audio: m.b64 });
-        sentSec += ((m.b64 || "").length * 0.75) / 32000; // 16kHz 16 位单声道
+        if (!m.quiet) sentSec += ((m.b64 || "").length * 0.75) / 32000; // 16kHz 16 位单声道
       }
-    } else if (m.t === "stop") {
+    } else if (m.t === "stop") { // wait：只翻一段的，等它翻完
       finishing = true;
-      if (live) { send({ type: "session.finish" }); setTimeout(close, 4000); } else close();
+      if (live) { send({ type: "session.finish" }); setTimeout(close, m.wait || 4000); } else close();
     }
   });
   port.onDisconnect.addListener(() => {

@@ -57,7 +57,7 @@ final class AliTts {
         else {
             String au = audio == null ? "" : audio.optString("url", "");
             if (au.isEmpty()) throw new Exception("语音合成没有返回声音");
-            HttpURLConnection dl = (HttpURLConnection) new URL(au).openConnection();
+            HttpURLConnection dl = (HttpURLConnection) new URL(au.replaceFirst("^http:", "https:")).openConnection(); // 安卓不让走 http
             dl.setConnectTimeout(10000);
             dl.setReadTimeout(20000);
             file = readBytes(dl.getInputStream());

@@ -6,6 +6,7 @@ const path = require('path');
 const here = location.hostname === 'web.whatsapp.com' || location.protocol === 'about:' || location.protocol === 'blob:';
 if (here) {
   const top = window.top === window;
+  const popup = top && !!window.opener; // WhatsApp 把通话单独弹出来的小窗口：只帮它管麦克风，不放翻译界面
   const chrome = require('./chrome-shim')(ipcRenderer, 'wa');
 
   contextBridge.exposeInMainWorld('__watDesk', {
@@ -54,7 +55,7 @@ if (here) {
 
   // 电脑版外壳（右边工具栏、输入框上方的翻译条）只在主页面里开。
   // 这些接口放在隔离环境里，WhatsApp 网页自己看不到、调不到
-  if (top && location.hostname === 'web.whatsapp.com') {
+  if (top && !popup && location.hostname === 'web.whatsapp.com') {
     window.WatNative = {
       version: () => ipcRenderer.sendSync('app-version'),
       openSettings: () => ipcRenderer.send('open-settings'),
@@ -131,6 +132,7 @@ if (here) {
 
   const css = (f) => fs.readFileSync(path.join(__dirname, f), 'utf8');
   const start = () => {
+    if (popup) return;
     try {
       webFrame.insertCSS(css('../gen/content.css'));
       if (window.WatNative) { webFrame.insertCSS(css('../gen/shell.css')); webFrame.insertCSS(css('desk.css')); }

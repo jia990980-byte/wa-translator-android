@@ -30,6 +30,9 @@ var WAT_LANGS = [
   ["my", "缅甸语 မြန်မာ", "Burmese", "缅甸"]
 ];
 
+// 阿里云同传还不会说的语言（只出字幕、没有声音，或者不支持）：通话时改用英语
+var WAT_NO_VOICE = ["ta", "uk", "bn", "km", "my"];
+
 // 下拉框里显示的文字：中文名 + 本地名，例如“马来语 Bahasa Melayu”
 function watLangOption(entry) {
   return entry[1];
@@ -125,7 +128,6 @@ var WAT_DEFAULTS = {
   numberCheck: true,        // 回车发送前检查数字和价格有没有翻错
   callLog: true,            // 保存同传通话的双语字幕和总结
   aliCfgStyle: "nested",    // 同传配置写法（测试成功时自动记住）
-  callSmooth: true,        // 电脑版同传：说完一句再放（不断）；关掉就是边说边放（快一点）
   callOrigVolume: 0.2      // 同传时客户原声的音量（0～1）
 };
 

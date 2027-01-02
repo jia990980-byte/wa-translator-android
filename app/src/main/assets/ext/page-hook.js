@@ -162,7 +162,7 @@
   const enterCtl = { ready: false, enterTranslate: true };
 
   // 通话语音同传的设置（content.js 发来；阿里云的 Key 不会传到页面里）
-  const vctl = { enabled: false, paused: false, targetLang: "en", voice: "Tina", origVolume: 0.2, callUi: false, cfgStyle: "nested", smooth: false, sequential: false, workletUrl: "" };
+  const vctl = { enabled: false, paused: false, targetLang: "en", voice: "Tina", origVolume: 0.2, callUi: false, cfgStyle: "nested", workletUrl: "", peer: "" };
 
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data || e.data.__wat !== "ctl") return;
@@ -446,7 +446,9 @@
   // 通话语音同传
   //   我 → 客户：我的麦克风 → 阿里云（翻译成客户语言的语音）→ 替换后的麦克风 → WhatsApp → 客户
   //   客户 → 我：客户的声音 → 阿里云（翻译成中文语音）→ 我的耳机；客户原声调小
-  // 没开通话、或功能没开启时，替换后的麦克风就是原声直通，WhatsApp 用起来和平时一样。
+  // 客户只听得到译音：没连上、断了、没翻出来的时候放的是静音，绝不放中文原声。只有点「暂停」才放原声。
+  // 说完几秒还没有译音的句子，自动换一条路（听写 → 翻译 → 念出来）补给对方。
+  // 没在打电话、或功能没开启时，替换后的麦克风就是原声直通，WhatsApp 用起来和平时一样（发语音消息不受影响）。
   // =====================================================================
   const OrigPC = window.RTCPeerConnection;
   const rawConnect = AudioNode.prototype.connect;
@@ -457,16 +459,13 @@
   const ownEls = new WeakSet();        // 本扩展自己的播放元素
   const cvPost = (msg) => post({ __wat: "cv", ...msg });
 
-
   function onVoiceCtl(c) {
-    const before = { enabled: vctl.enabled, paused: vctl.paused, targetLang: vctl.targetLang, voice: vctl.voice, smooth: vctl.smooth };
+    const { targetLang, voice } = vctl;
     Object.assign(vctl, c);
     applyOrigVolume();
     if (!vctl.enabled || vctl.paused) { if (call.active) stopCall(vctl.paused ? "paused" : "off"); }
-    else if (call.active && (before.targetLang !== vctl.targetLang || before.voice !== vctl.voice || before.smooth !== vctl.smooth)) {
-      if (before.smooth !== vctl.smooth && call.custSession) { call.custSession.stop(true); call.custSession = null; } // 换了放法，客户那一路也重连
-      restartMine();
-    }
+    else if (call.active && (targetLang !== vctl.targetLang || voice !== vctl.voice)) restartMine();
+    routeAll();
     tick();
   }
 
@@ -573,36 +572,37 @@
   } catch (_) {}
 
   function applyOrigVolume() {
-    const v = call.active && call.custSession && call.custSession.live ? Math.max(0, Math.min(1, Number(vctl.origVolume))) : 1;
-    for (const el of playEls) { try { el.volume = v; } catch (_) {} }
-    for (const ctx of pageCtxs) { try { const g = ctxGain.get(ctx); if (g) g.gain.value = v; } catch (_) {} }
+    const v = call.active && call.cust && call.cust.works() ? Math.max(0, Math.min(1, Number(vctl.origVolume))) : 1;
+    for (const el of playEls) { try { if (el.volume !== v) el.volume = v; } catch (_) {} }
+    for (const ctx of pageCtxs) { try { const g = ctxGain.get(ctx); if (g && g.gain.value !== v) g.gain.value = v; } catch (_) {} }
   }
 
   // ---------- 我的麦克风：交给 WhatsApp 的是“替换后的麦克风” ----------
   let outCtx = null;
   function getOutCtx() {
     if (!outCtx || outCtx.state === "closed") { outCtx = new AudioContext(); ownContexts.add(outCtx); }
-    if (outCtx.state === "suspended") outCtx.resume().catch(() => {});
+    wake(outCtx);
     return outCtx;
   }
+  const wake = (ctx) => { if (ctx && ctx.state !== "running" && ctx.state !== "closed") ctx.resume().catch(() => {}); };
 
-  const subs = new Set(); // { sub, real, dest, pass, transSrc, transEl, transTrack, sent }
-  const diag = { gum: 0, sentSub: 0, sentRaw: 0, rtc: 0, gotTrans: false };
-  const ownTracks = new WeakSet(); // 本扩展自己产生的声音（送给阿里云的、阿里云返回的）
+  const subs = new Set(); // { sub 替换后的, real 真麦克风, dest, pass 原声, on 现在接着谁, sent }
+  const diag = { gum: 0, sentSub: 0, sentRaw: 0, rtc: 0, opens: 0, saved: 0, missed: 0 };
+  const ownTracks = new WeakSet(); // 本扩展自己产生的声音
 
-  // 给一路真麦克风做一个“替换后的麦克风”（默认原声直通）
+  // 给一路真麦克风做一个“替换后的麦克风”。打电话时一开始就是静音，等译音；平时是原声直通
   function makeSub(real) {
     for (const e of subs) if (e.real === real) return e;
     const ctx = getOutCtx();
     const dest = ctx.createMediaStreamDestination();
     const pass = ctx.createMediaStreamSource(new MediaStream([real]));
-    rawConnect.call(pass, dest);
     const sub = dest.stream.getAudioTracks()[0];
     disguiseAsReal(sub, real);
-    const e = { sub, real, dest, pass, transSrc: null, transEl: null, transTrack: null, sent: false };
+    const e = { sub, real, dest, pass, on: null, sent: false };
     subs.add(e);
     real.addEventListener("ended", () => setTimeout(tick, 0));
-    setTimeout(() => { routeAll(); tick(); }, 0);
+    routeAll();
+    setTimeout(tick, 0);
     return e;
   }
 
@@ -627,6 +627,10 @@
 
   function isSub(track) { for (const e of subs) if (e.sub === track) return true; return false; }
 
+  // WhatsApp 把通话单独弹成小窗口时，麦克风是从小窗口要的：交给主窗口一起管
+  window.__watMic = (real) => (vctl.enabled ? makeSub(real).sub : null);
+  const mainWin = () => { try { const o = window.opener; return o && o !== window && typeof o.__watMic === "function" ? o : null; } catch (_) { return null; } };
+
   // 页面拿麦克风：两种调用方式都接管（navigator.mediaDevices.getUserMedia 和 MediaDevices.prototype.getUserMedia）
   try {
     if (typeof MediaDevices !== "undefined" && MediaDevices.prototype.getUserMedia) {
@@ -636,9 +640,8 @@
         try {
           diag.gum++;
           const real = stream.getAudioTracks()[0];
-          if (!vctl.enabled || !real) return stream;
-          const e = makeSub(real);
-          return new MediaStream([e.sub, ...stream.getVideoTracks()]);
+          const sub = real && (mainWin() || window).__watMic(real);
+          return sub ? new MediaStream([sub, ...stream.getVideoTracks()]) : stream;
         } catch (_) {
           return stream;
         }
@@ -665,11 +668,9 @@
     } catch (_) { return track; }
   }
   const rawReplace = typeof RTCRtpSender !== "undefined" ? RTCRtpSender.prototype.replaceTrack : null;
-  const aliSenders = new WeakSet();
   if (rawReplace) {
     RTCRtpSender.prototype.replaceTrack = function (track) {
-      if (aliSenders.has(this) || !isPageSender(this)) return rawReplace.call(this, track);
-      return rawReplace.call(this, swapOutgoing(track));
+      return rawReplace.call(this, isPageSender(this) ? swapOutgoing(track) : track);
     };
   }
   // 只处理 WhatsApp 页面自己建的通话连接
@@ -689,6 +690,7 @@
       subs.delete(e);
       try { rawStop.call(e.real); } catch (_) {}
       try { rawDisconnect.call(e.pass); } catch (_) {}
+      if (e.on && e.on !== e.pass) { try { rawDisconnect.call(e.on, e.dest); } catch (_) {} }
       setTimeout(tick, 0);
     }
     return rawStop.call(this);
@@ -699,15 +701,53 @@
     return rawApply.call(this, c);
   };
 
-  // ---------- 和阿里云的一路同传连接（WebSocket，经扩展后台转发；Key 不进页面） ----------
-  let wsSeq = 0;
-  const wsSessions = new Map();
+  const zhTarget = (lang) => /^zh/i.test(lang || "");
+  // 这会儿该不该给对方放译音。在打电话就该：响铃的时候起就不放中文了
+  function wantTrans() {
+    if (!vctl.enabled || vctl.paused || zhTarget(vctl.targetLang)) return false;
+    const wa = waInCall();
+    return wa === null ? call.active || vctl.callUi : wa;
+  }
+  // 每一路“替换后的麦克风”接什么声音：同传时只接译音（还没有译音就是静音），别的时候是原声
+  function routeAll() {
+    const trans = wantTrans(), bus = (call.mine && call.mine.bus) || null;
+    for (const e of subs) {
+      const node = trans ? bus : e.pass;
+      if (e.on === node) continue;
+      if (e.on) { try { rawDisconnect.call(e.on, e.dest); } catch (_) {} }
+      e.on = null;
+      if (node) { try { rawConnect.call(node, e.dest); e.on = node; } catch (_) {} }
+    }
+  }
+
+  // ---------- 和阿里云来往（经扩展后台转发；Key 不进页面） ----------
+  let seq = 0;
+  const conns = new Map();  // 连接编号 → 哪一路的哪条连接
+  const asks = new Map();   // 换一条路翻的句子：编号 → 回来以后做什么
   window.addEventListener("message", (e) => {
-    if (e.source !== window || !e.data || e.data.__wat !== "ali-ws-ev") return;
-    const s = wsSessions.get(e.data.sid);
-    if (s) s.onRelay(e.data.m || {});
+    const d = e.data;
+    if (e.source !== window || !d) return;
+    if (d.__wat === "ali-ws-ev") { const c = conns.get(d.sid); if (c) c.line.onRelay(c, d.m || {}); }
+    else if (d.__wat === "ali-say-ev") { const f = asks.get(d.id); if (f) { asks.delete(d.id); f(d.r || {}); } }
   });
   const wsPost = (sid, m) => post({ __wat: "ali-ws", sid, m });
+  function askSay(m, limit) {
+    return new Promise((done) => {
+      const id = "s" + (++seq) + "_" + Date.now();
+      const t = setTimeout(() => { asks.delete(id); done({ ok: false, error: "超时" }); }, limit);
+      asks.set(id, (r) => { clearTimeout(t); done(r); });
+      post({ __wat: "ali-say", id, m });
+    });
+  }
+
+  // 阿里云一分钟最多让开 10 条同传连接，超了就全都连不上：自己数着，我说的那一路优先
+  const opened = [];
+  let noOpenTill = 0;
+  function mayOpen(kind) {
+    const now = Date.now();
+    while (opened.length && now - opened[0] > 60000) opened.shift();
+    return now >= noOpenTill && opened.length < (kind === "mine" ? 9 : 6);
+  }
 
   function b64FromInt16(i16) {
     const u8 = new Uint8Array(i16.buffer, i16.byteOffset, i16.byteLength);
@@ -722,45 +762,21 @@
     for (let i = 0; i < n; i++) { const v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); out[i] = v > 32767 ? v - 65536 : v; }
     return out;
   }
+  // 一段录音 → WAV。声音太小的放大一点，听写才听得清
+  function wavB64(list) {
+    const n = list.reduce((a, x) => a + x.pcm.length, 0), w = new Int16Array(22 + n), h = new DataView(w.buffer);
+    let peak = 1, k = 22;
+    for (const x of list) for (const v of x.pcm) { const a = v < 0 ? -v : v; if (a > peak) peak = a; }
+    const g = Math.max(1, Math.min(8, 16000 / peak));
+    for (const x of list) for (const v of x.pcm) w[k++] = Math.max(-32768, Math.min(32767, v * g));
+    const str = (o, s) => { for (let i = 0; i < s.length; i++) h.setUint8(o + i, s.charCodeAt(i)); };
+    str(0, "RIFF"); h.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); h.setUint32(16, 16, true); h.setUint16(20, 1, true); h.setUint16(22, 1, true);
+    h.setUint32(24, 16000, true); h.setUint32(28, 32000, true); h.setUint16(32, 2, true); h.setUint16(34, 16, true); str(36, "data"); h.setUint32(40, n * 2, true);
+    return b64FromInt16(w);
+  }
 
   // 采集用的音频线程模块：先试扩展自带的文件，再试 blob；都不行返回 null（改用旧方法）
   const WORKLET_SRC = 'class WatCapture extends AudioWorkletProcessor{constructor(){super();this.buf=new Float32Array(1024);this.n=0}process(i){const c=i[0]&&i[0][0];if(c){for(let k=0;k<c.length;k++){this.buf[this.n++]=c[k];if(this.n===1024){this.port.postMessage(this.buf.slice(0));this.n=0}}}return true}}registerProcessor("wat-capture",WatCapture);';
-  // 播放译音的音频线程模块。两种放法：
-  //   边说边翻：声音先存一小段再放，网络忽快忽慢时不断；卡过就多存一点，稳了再慢慢减少
-  //   整句（smooth）：一句译音全部到齐再开始放，中间一定不断；一口气说很久的，最多等 7 秒就先放
-  // 两种都把超过 0.35 秒的空白缩短。整句放法积压超过 6 秒时稍微放快一点，免得越拖越久
-  const PLAY_SRC = `class WatPlay extends AudioWorkletProcessor{
-constructor(o){super();const p=o.processorOptions||{};this.q=[];this.i=0;this.n=0;this.on=false;this.first=0;this.empty=-99;this.target=p.lead||0.5;this.smooth=!!p.smooth;this.ready=0;this.pend=0;this.pendAt=0;this.run=0;this.under=0;this.last=currentTime;this.a=0;this.b=0;this.f=1;this.g=0;this.end=false;
-this.port.onmessage=e=>{if(e.data==="end"){this.end=true;this.done();return}
-if(e.data==="done"){this.done();return}
-const d=this.trim(e.data);if(!d.length)return;
-if(!this.smooth&&!this.on&&!this.n){this.first=currentTime;if(currentTime-this.empty<0.8){this.target=Math.min(1.2,this.target+0.2);this.under++;this.last=currentTime;this.port.postMessage({under:this.under,lead:this.target})}}
-if(!this.pend)this.pendAt=currentTime;
-this.q.push(d);this.n+=d.length;this.pend+=d.length}}
-done(){this.ready+=this.pend;this.pend=0}
-trim(d){let k=0;for(let i=0;i<d.length;i++){const v=d[i];this.run=v<0.003&&v>-0.003?this.run+1:0;if(this.run<=8400)d[k++]=v}return k===d.length?d:d.slice(0,k)}
-next(){if(this.smooth){if(this.ready<=0)return null;this.ready--}const c=this.q[0];if(!c)return null;const v=c[this.i++];this.n--;if(this.i>=c.length){this.q.shift();this.i=0}return v}
-process(_,outs){const o=outs[0][0],fade=1/(0.005*sampleRate),step=24000/sampleRate*(this.smooth&&this.n>144000?1.06:1);
-if(this.smooth){if(this.pend&&currentTime-this.pendAt>=7)this.done();if(!this.on&&this.ready>0){this.on=true;this.f=1}}
-else if(!this.on&&this.n&&(this.n/24000>=this.target||currentTime-this.first>=this.target)){this.on=true;this.f=1}
-if(!this.smooth&&this.on&&currentTime-this.last>30&&this.target>0.4){this.target-=0.05;this.last=currentTime;this.port.postMessage({under:this.under,lead:this.target})}
-for(let k=0;k<o.length;k++){
-if(this.on){while(this.f>=1){const v=this.next();if(v===null){this.on=false;this.empty=currentTime;if(this.smooth&&this.pend){this.under++;this.port.postMessage({under:this.under,lead:0})}break}this.a=this.b;this.b=v;this.f-=1}}
-if(this.on){this.g=Math.min(1,this.g+fade);o[k]=(this.a+(this.b-this.a)*this.f)*this.g;this.f+=step}
-else{this.g=Math.max(0,this.g-fade);o[k]=this.b*this.g}}
-return !(this.end&&!this.n&&!this.on)}}
-registerProcessor("wat-play",WatPlay);`;
-  const leads = { mine: 0.5, cust: 0.5 };
-  const playReady = new WeakMap(); // 音频环境 → 模块装好了没有
-  function loadPlayWorklet(ctx) {
-    if (!ctx.audioWorklet || typeof AudioWorkletNode === "undefined") return Promise.resolve(false);
-    if (!playReady.has(ctx)) {
-      const url = URL.createObjectURL(new Blob([PLAY_SRC], { type: "text/javascript" }));
-      playReady.set(ctx, ctx.audioWorklet.addModule(url).then(() => true, () => false));
-    }
-    return playReady.get(ctx);
-  }
-
   async function loadCaptureWorklet(ctx) {
     if (!ctx.audioWorklet || typeof AudioWorkletNode === "undefined") return null;
     const urls = [];
@@ -775,208 +791,501 @@ registerProcessor("wat-play",WatPlay);`;
     return null;
   }
 
-  class AliSession {
+  // 听得出是不是有人在说话：比底噪响，而且有音高（人声的元音有，敲键盘、风扇没有）
+  class Ear {
+    constructor() { this.floor = 0.004; this.rms = 0; }
+    hear(f) {
+      let s = 0;
+      for (let i = 0; i < f.length; i++) s += f[i] * f[i];
+      const rms = this.rms = Math.sqrt(s / f.length);
+      this.floor = rms < this.floor ? this.floor * 0.7 + rms * 0.3 : Math.min(0.03, this.floor * 1.015 + 1e-6); // 降得快、涨得慢
+      if (rms < Math.max(0.006, this.floor * 2.5)) return false;
+      const n = f.length >> 1, x = new Float32Array(n);
+      let mean = 0;
+      for (let i = 0; i < n; i++) mean += x[i] = (f[2 * i] + f[2 * i + 1]) / 2;
+      mean /= n;
+      for (let i = 0; i < n; i++) x[i] -= mean;
+      for (let lag = 20; lag <= 100; lag++) { // 8kHz 下 80～400 赫兹
+        let a = 0, b = 0, c = 0;
+        for (let i = 0; i + lag < n; i += 2) { a += x[i] * x[i + lag]; b += x[i] * x[i]; c += x[i + lag] * x[i + lag]; }
+        if (a > 0.6 * Math.sqrt(b * c)) return true;
+      }
+      return false;
+    }
+  }
+
+  // 放译音：攒齐一句再放，中间不断。到齐了、或 1.2 秒没有新的了就放；很长的一句，按来的快慢算得出放起来不会断，就先开始放
+  class Speaker {
+    constructor(ctx, bus) { Object.assign(this, { ctx, bus, buf: [], have: 0, first: 0, last: 0, end: 0, flow: false, run: 1e9 }); }
+    playing() { return this.ctx.currentTime < this.end; }
+    push(i16) {
+      const f = new Float32Array(i16.length);
+      let k = 0;
+      for (let i = 0; i < i16.length; i++) { // 开头的空白不要，中间超过 0.35 秒的空白缩短
+        const v = i16[i] / 32768;
+        this.run = v < 0.003 && v > -0.003 ? this.run + 1 : 0;
+        if (this.run <= 8400) f[k++] = v;
+      }
+      if (!k) return;
+      const now = performance.now();
+      if (!this.have && !this.flow) this.first = now;
+      this.last = now;
+      this.buf.push(f.subarray(0, k));
+      this.have += k;
+      this.check();
+    }
+    check() {
+      if (!this.have) return;
+      const now = performance.now(), sec = this.have / 24000, age = (now - this.first) / 1000;
+      if (this.flow) { // 这一句已经开始放了：后面的紧接着放。接不上了，剩下的重新攒
+        const left = this.end - this.ctx.currentTime;
+        if (left > 0.6 && sec < 0.5) return; // 还够放，多攒一点再接
+        if (left > 0.01) return this.play();
+        this.flow = false;
+        this.first = now;
+      } else if (now - this.last >= 1200 || age >= 7 || (sec >= 1.2 && sec >= 9 - 6 * sec / Math.max(0.2, age))) { this.play(); this.flow = true; }
+    }
+    done() { if (this.have) this.play(); this.flow = false; this.run = 1e9; }
+    say(b64, rate) { // 整句送来的
+      this.done();
+      const i16 = int16FromB64(b64), f = new Float32Array(i16.length);
+      for (let i = 0; i < i16.length; i++) f[i] = i16[i] / 32768;
+      if (f.length) this.put(f, rate || 24000);
+    }
+    play() {
+      const f = new Float32Array(this.have);
+      let i = 0;
+      for (const x of this.buf) { f.set(x, i); i += x.length; }
+      this.buf = []; this.have = 0;
+      this.put(f, 24000);
+    }
+    put(f, rate) {
+      const ctx = this.ctx, now = ctx.currentTime, src = ctx.createBufferSource();
+      wake(ctx);
+      src.buffer = ctx.createBuffer(1, f.length, rate);
+      src.buffer.getChannelData(0).set(f);
+      const fast = this.end - now > 6 ? 1.08 : 1; // 排队的太多就放快一点点，免得越拖越久
+      src.playbackRate.value = fast;
+      rawConnect.call(src, this.bus);
+      const at = Math.max(now + 0.03, this.end + (this.flow ? 0 : 0.15));
+      src.start(at);
+      this.end = at + f.length / rate / fast;
+    }
+  }
+
+  // 字幕：一句一格，原文、译文谁先到都行。按阿里云给的编号对上；没有编号就按先后
+  class Talk {
+    constructor(kind) { this.kind = kind; this.rows = []; this.link = new Map(); this.part = 0; }
+    row(x) {
+      const r = { id: this.kind + (++seq) + "_" + Date.now(), item: "", src: "", ok: false, parts: new Map(), at: Date.now(), made: false, ...x };
+      this.rows.push(r);
+      if (this.rows.length > 40) this.rows.shift();
+      return r;
+    }
+    on(ev) { // 返回 true：来了译文
+      const t = ev.type || "", it = ev.item_id || "", now = Date.now();
+      if (t === "conversation.item.created") {
+        if (ev.previous_item_id && ev.item && ev.item.id) this.link.set(ev.item.id, ev.previous_item_id);
+        if (this.link.size > 200) this.link.delete(this.link.keys().next().value);
+        return false;
+      }
+      if (/input_audio_transcription/.test(t)) {
+        const r = (it && this.rows.find((x) => x.item === it)) || this.rows.find((x) => !x.made && !x.item && !x.ok && now - x.at < 15000) || this.row();
+        if (it) r.item = it;
+        if (/delta$/.test(t)) r.src += ev.delta || "";
+        else { r.ok = true; if (ev.transcript) r.src = ev.transcript; }
+        this.show(r);
+        return false;
+      }
+      if (!/(transcript|response\.text)\.(delta|done)$/.test(t)) return false;
+      const key = it || "#" + this.part, of = this.link.get(it);
+      const r = this.rows.find((x) => x.parts.has(key)) || (of && (this.rows.find((x) => x.item === of) || this.row({ item: of }))) ||
+        this.rows.find((x) => !x.made && !x.parts.size && now - x.at < 15000) || this.rows.filter((x) => !x.made && now - x.at < 8000).pop() || this.row();
+      const p = r.parts.get(key) || { text: "", ok: false };
+      r.parts.set(key, p);
+      if (/delta$/.test(t)) p.text += ev.delta || "";
+      else { p.text = ev.transcript || ev.text || p.text; p.ok = true; if (!it) this.part++; }
+      this.show(r);
+      return !!p.text.trim();
+    }
+    show(r, over) {
+      const all = [...r.parts.values()], trans = all.map((p) => p.text.trim()).filter(Boolean).join(this.kind === "cust" ? "" : " "), src = r.src.trim();
+      if (!src && !trans && !r.on) return; // 空的不显示
+      r.on = true;
+      cvPost({ type: "line", kind: this.kind, id: r.id, t: r.at, src, trans, done: !!over || (r.ok && !!all.length && all.every((p) => p.ok)), miss: !!r.miss });
+    }
+    // 另一条路翻好的一句。同一句话阿里云只听出原文、没给译文的那一格去掉
+    add(src, trans, miss) {
+      const old = this.rows.filter((x) => !x.made && x.on && ![...x.parts.values()].some((p) => p.text.trim()));
+      this.rows = this.rows.filter((x) => !old.includes(x));
+      for (const x of old) cvPost({ type: "line", kind: this.kind, id: x.id, gone: true });
+      const r = this.row({ src, ok: true, made: true, miss: !!miss });
+      r.parts.set("b", { text: trans || "", ok: true });
+      this.show(r, true);
+    }
+    end() { for (const r of this.rows) if (r.on && !r.made) this.show(r, true); }
+  }
+
+  const KEEP = 400;                                       // 最近 25 秒的声音都留着（一段 64 毫秒），断线、没翻出来时补
+  const ZERO = b64FromInt16(new Int16Array(1024));        // 一段静音
+  const SAY = new Set(["zh", "en", "fr", "de", "it", "pt", "es", "ja", "ko", "ru"]); // 「听写 → 翻译 → 念」会念的语言
+  let noVoice = false;                                    // 念的那个模型用不了（没开通之类）
+  const canSay = (lang) => !noVoice && SAY.has(lang);
+  // 同传连着两通电话一句都没翻出来：半天内一开始就走另一条路。翻出来一次就清零
+  const badKey = (kind) => "__wat_cv_bad_" + kind;
+  const badGet = (kind) => { try { const [n, t] = (localStorage.getItem(badKey(kind)) || "0|0").split("|").map(Number); return Date.now() - t < 12 * 3600e3 ? n : 0; } catch (_) { return 0; } };
+  const badSet = (kind, n) => { try { if (n) localStorage.setItem(badKey(kind), n + "|" + Date.now()); else localStorage.removeItem(badKey(kind)); } catch (_) {} };
+
+  // 单独开一条同传连接，只翻这一段：发完就说“说完了”，阿里云会把剩下的全翻出来再关。返回 { b64, src, trans }，没翻出来是 null
+  function once(lang, part, limit) {
+    return new Promise((done) => {
+      if (!mayOpen("mine")) return done(null);
+      opened.push(Date.now());
+      diag.opens++;
+      const sid = "o" + (++seq) + "_" + Date.now(), got = [];
+      let src = "", trans = "", on = false;
+      const end = () => {
+        if (!conns.delete(sid)) return;
+        clearTimeout(t);
+        if (!on) wsPost(sid, { t: "stop" });
+        const n = got.reduce((a, x) => a + x.length, 0), all = new Int16Array(n);
+        let i = 0;
+        for (const x of got) { all.set(x, i); i += x.length; }
+        done(n > 2400 ? { b64: b64FromInt16(all), src, trans } : null);
+      };
+      const t = setTimeout(end, limit);
+      conns.set(sid, { line: { onRelay(c, m) {
+        if (m.t === "live" && !on) {
+          on = true;
+          for (const x of part) wsPost(sid, { t: "audio", b64: x.b64 || (x.b64 = b64FromInt16(x.pcm)) });
+          for (let k = 0; k < 8; k++) wsPost(sid, { t: "audio", b64: ZERO, quiet: true });
+          wsPost(sid, { t: "stop", wait: limit });
+        } else if (m.t === "audio") got.push(int16FromB64(m.b64 || ""));
+        else if (m.t === "ev" && /transcription\.completed$/.test(m.ev.type)) src += m.ev.transcript || "";
+        else if (m.t === "ev" && /^response\..*(transcript|text)\.done$/.test(m.ev.type)) trans += (trans ? " " : "") + (m.ev.transcript || m.ev.text || "");
+        else if (m.t === "closed" || m.t === "error") end();
+      } } });
+      wsPost(sid, { t: "start", lang, voice: vctl.voice === "clone" ? "Tina" : vctl.voice, style: vctl.cfgStyle });
+    });
+  }
+
+  // 一路翻译。采集和播放从接通到挂断只有一份；和阿里云的连接断了就换新的，换的时候说的话存着，连上补发，不丢
+  class Line {
     // kind: "mine"（我说 → 客户语言）| "cust"（客户说 → 中文）
-    constructor(kind, inputTrack, lang, voice, onAudio) {
-      this.kind = kind; this.lang = lang; this.voice = voice; this.onAudio = onAudio;
-      this.input = inputTrack.clone();
-      ownTracks.add(this.input);
-      this.live = false; this.closed = false; this.early = [];
-      this.src = ""; this.trans = "";
-      this.sid = "w" + (++wsSeq) + "_" + Date.now();
-    }
-
-    // 显示连接进行到哪一步（卡住时知道卡在哪）
-    setStage(text) {
-      this.stage = text;
-      cvPost({ type: "stage", kind: this.kind, text });
-    }
-
-    async start() {
-      this.setStage("准备连接");
-      this.watchdog = setTimeout(() => {
-        if (!this.live && !this.closed) this.fail("连接超时，卡在「" + this.stage + "」");
-      }, 30000);
-      // 阿里云返回的译音直接在“最终要去的地方”播放，不再经过中间音轨转一手（转一手会因为时钟不同步而卡顿）：
-      //   我这一路 → 和“替换后的麦克风”同一个音频环境，直接接进去
-      //   客户那一路 → 单独的音频环境，直接放到耳机
-      if (this.kind === "mine") { this.outCtx = getOutCtx(); this.ownOut = false; }
-      else { this.outCtx = new AudioContext({ sampleRate: 24000 }); ownContexts.add(this.outCtx); this.ownOut = true; } // 和译音一样的采样率，不用一段一段转换
-      this.bus = this.outCtx.createGain();
-      if (this.kind === "cust") rawConnect.call(this.bus, this.outCtx.destination);
-      this.playAt = 0;
-      this.lead = 0.3;        // 缓冲（秒）：网络好时小，卡顿后自动加大
-      this.lastShrink = 0;
-      this.smooth = !!(vctl.smooth && vctl.canSmooth); // 中转那边会报「一句说完」才能整句放
-      wsSessions.set(this.sid, this);
-      wsPost(this.sid, { t: "start", lang: this.lang, voice: this.voice, style: vctl.cfgStyle, smooth: !!vctl.smooth });
-      this.startCapture().catch(() => {}); // 边连边录：连上以前说的话先存着，不丢
-      if (await loadPlayWorklet(this.outCtx) && !this.closed) {
-        try {
-          const n = new AudioWorkletNode(this.outCtx, "wat-play", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { lead: leads[this.kind], smooth: this.smooth } }); // 重连后沿用刚才摸出来的缓冲
-          n.port.onmessage = (e) => { this.under = e.data.under; if (e.data.lead) diag.lead = leads[this.kind] = e.data.lead; diag["under_" + this.kind] = this.under; };
-          rawConnect.call(n, this.bus);
-          this.player = n;
-          diag.play = "音频线程";
-        } catch (_) {}
-      }
-    }
-
-    // 把输入声音（我的麦克风 / 客户的声音）转成 16kHz PCM 发给阿里云
-    sendPcm(f) {
-      if (this.closed) return;
-      const i16 = new Int16Array(f.length);
-      for (let i = 0; i < f.length; i++) { const x = Math.max(-1, Math.min(1, f[i])); i16[i] = x < 0 ? x * 32768 : x * 32767; }
-      if (this.kind === "mine" && call.entry && call.entry.sub.enabled) for (let i = 0; i < f.length; i += 8) if (f[i] > 0.02) { over.mineLoud = Date.now(); break; }
-      const b64 = b64FromInt16(i16);
-      if (this.live) return wsPost(this.sid, { t: "audio", b64 });
-      this.early.push(b64); // 最多存 5 秒
-      if (this.early.length * f.length > 5 * 16000) this.early.shift();
-    }
-    // 换一路声音来源，不用断开重连
-    setInput(track) {
-      const old = this.input, oldSrc = this.inSrc;
+    constructor(kind, track, lang) {
+      Object.assign(this, {
+        kind, lang, closed: false,
+        frames: [], n: 0, min: 1,       // 录到的声音；min 以前的已经处理完，不再补发
+        said: [], saidAt: 0, utt: 0,    // 说了、还没等到译音的人声 { n 第几段, t 时间, u 第几句 }
+        outAt: 0, part: -1,             // 上次来译音的时间；part：这一句已经翻了一部分
+        conn: null, nextAt: 0, tries: 0, why: "", offAt: Date.now(),
+        hushed: false, trial: null, fails: 0, outs: 0,
+        planB: false, okB: false, badB: false, jobs: [], held: [], level: 0.04, voiceAt: 0, ringAt: 0, beatAt: 0, tip: 0
+      });
+      this.planB = badGet(kind) >= 2;
+      this.ear = new Ear();
+      this.talk = new Talk(kind);
       this.input = track.clone();
+      this.input.enabled = true;
       ownTracks.add(this.input);
-      if (this.inCtx && this.inNode) {
-        try {
-          if (this.inEl) this.inEl.srcObject = null;
-          this.inEl = makeHiddenPlayer(this.input, true);
-          this.inSrc = this.inCtx.createMediaStreamSource(new MediaStream([this.input]));
-          rawConnect.call(this.inSrc, this.inNode);
-          if (oldSrc) rawDisconnect.call(oldSrc);
-        } catch (_) {}
-      }
-      try { rawStop.call(old); } catch (_) {}
+      // 我这一路：和“替换后的麦克风”同一个音频环境，直接接进去。客户那一路：单独的环境，直接放到耳机
+      if (kind === "mine") this.ctx = getOutCtx();
+      else { this.ctx = new AudioContext({ sampleRate: 24000 }); ownContexts.add(this.ctx); wake(this.ctx); }
+      this.bus = this.ctx.createGain();
+      if (kind === "cust") rawConnect.call(this.bus, this.ctx.destination);
+      this.speaker = new Speaker(this.ctx, this.bus);
+      this.capture().catch((e) => { this.why = "拿不到声音：" + e.message; });
+      this.timer = setInterval(() => this.beat(), 250);
+      this.beat();
     }
-    async startCapture() {
+
+    // 把声音（我的麦克风 / 客户的声音）变成 16kHz，一段一段交给 onFrame
+    async capture() {
       const ctx = this.inCtx = new AudioContext({ sampleRate: 16000 });
       ownContexts.add(ctx);
-      if (ctx.state === "suspended") ctx.resume().catch(() => {});
-      this.inEl = makeHiddenPlayer(this.input, true);
+      wake(ctx);
       const mute = ctx.createGain();
       mute.gain.value = 0;
       rawConnect.call(mute, ctx.destination);
       // 优先用独立的音频线程采集（页面忙的时候也不会丢声音）；不行再用旧方法
-      const node = await loadCaptureWorklet(ctx);
+      let node = await loadCaptureWorklet(ctx);
       if (this.closed) return;
-      const src = this.inSrc = ctx.createMediaStreamSource(new MediaStream([this.input]));
-      if (node) {
-        this.inNode = node;
-        node.port.onmessage = (e) => this.sendPcm(e.data);
-        rawConnect.call(src, node);
-        rawConnect.call(node, mute);
-        diag.capture = "音频线程";
-      } else {
-        const proc = this.inNode = ctx.createScriptProcessor(4096, 1, 1); // 页面忙的时候 1024 会丢声音
-        proc.onaudioprocess = (ev) => this.sendPcm(ev.inputBuffer.getChannelData(0));
-        rawConnect.call(src, proc);
-        rawConnect.call(proc, mute);
-        diag.capture = "页面线程";
+      if (node) node.port.onmessage = (e) => this.onFrame(e.data);
+      else {
+        node = ctx.createScriptProcessor(4096, 1, 1); // 页面忙的时候 1024 会丢声音
+        node.onaudioprocess = (ev) => { const f = ev.inputBuffer.getChannelData(0); for (let i = 0; i < f.length; i += 1024) this.onFrame(f.slice(i, i + 1024)); };
+      }
+      diag.capture = node.port ? "音频线程" : "页面线程";
+      this.inNode = node;
+      rawConnect.call(node, mute);
+      this.plug();
+    }
+    plug() {
+      const old = this.inSrc;
+      if (this.inEl) { try { this.inEl.srcObject = null; } catch (_) {} }
+      this.inEl = this.kind === "cust" ? makeHiddenPlayer(this.input, true) : null;
+      this.inSrc = this.inCtx.createMediaStreamSource(new MediaStream([this.input]));
+      rawConnect.call(this.inSrc, this.inNode);
+      if (old) { try { rawDisconnect.call(old); } catch (_) {} }
+    }
+    // 换麦克风、换客户那一路声音：别的都不用停
+    setInput(track) {
+      const old = this.input;
+      this.input = track.clone();
+      this.input.enabled = true;
+      ownTracks.add(this.input);
+      if (this.inNode) { try { this.plug(); } catch (_) {} }
+      try { rawStop.call(old); } catch (_) {}
+    }
+
+    // 麦克风里的人声是他自己说的，还是喇叭里漏进来的（没戴耳机时）：漏进来的小得多
+    own(now) {
+      const c = call.cust;
+      if (!c || (now - c.voiceAt > 300 && !c.speaker.playing())) { this.level = this.level * 0.95 + this.ear.rms * 0.05; return true; }
+      return this.ear.rms > this.level * 0.5;
+    }
+
+    onFrame(f) {
+      if (this.closed) return;
+      const now = Date.now(), mine = this.kind === "mine", voice = this.ear.hear(f);
+      if (voice) this.voiceAt = now;
+      if (ringing()) { this.frames = []; this.said = []; this.min = this.n + 1; this.ringAt = now; } // 还没接通：铃声、自己嘀咕的都不翻
+      else if (mine && micOff()) { if (voice && this.own(now) && now - this.tip > 4000) { this.tip = now; cvPost({ type: "tip", tip: "mute" }); } }
+      else {
+        const pcm = new Int16Array(f.length);
+        for (let i = 0; i < f.length; i++) { const x = Math.max(-1, Math.min(1, f[i])); pcm[i] = x < 0 ? x * 32768 : x * 32767; }
+        this.frames.push({ n: ++this.n, pcm, b64: "" });
+        if (this.frames.length > KEEP) this.frames.shift();
+        if (voice && now - this.ringAt > 500 && (!mine || this.own(now))) {
+          const s = this.said;
+          if (now - this.saidAt > 1000) { // 停过一秒，算新的一句
+            this.utt++;
+            if (s.length === 1) s.length = 0; // 前面只是“嗒”地响了一下
+          }
+          this.saidAt = now;
+          s.push({ n: this.n, t: now, u: this.utt });
+          this.hushed = false;
+        }
+        if (mine && voice) over.mineLoud = now;
+        this.flush();
+      }
+      if (now - this.beatAt > 150) this.beat();
+    }
+
+    // ---- 连接 ----
+    open() {
+      const now = Date.now();
+      opened.push(now);
+      diag.opens++;
+      const c = this.conn = { sid: "w" + (++seq) + "_" + now, line: this, live: false, at: now, liveAt: 0, sent: 0, fresh: true };
+      conns.set(c.sid, c);
+      wsPost(c.sid, { t: "start", lang: this.lang, voice: vctl.voice, style: vctl.cfgStyle });
+    }
+    shut() {
+      const c = this.conn;
+      if (!c) return;
+      this.conn = null;
+      this.offAt = Date.now();
+      conns.delete(c.sid);
+      wsPost(c.sid, { t: "stop" });
+    }
+    // 换一条新连接（旧的不回话了）
+    swap() { this.shut(); this.nextAt = 0; }
+    // 断了
+    lost(msg) {
+      const now = Date.now(), c = this.conn, steady = c && c.live && now - c.liveAt > 20000;
+      const full = /1007|rate limit|频繁/i.test(msg), hard = !/连不上|网络/.test(msg) && /欠费|Key|额度|没有开通|业务空间/.test(msg);
+      this.shut();
+      // 连稳过又断的，多半是这一方一分钟没说话，阿里云自己断开的：马上重连，不算出错
+      if (steady && !full && !hard) { this.tries = 0; this.why = ""; } else this.why = msg;
+      if (full) noOpenTill = now + 20000;
+      this.nextAt = now + (hard ? 20000 : [200, 1500, 4000, 8000, 12000][Math.min(this.tries, 4)]);
+      this.tries++;
+      this.report();
+    }
+    onRelay(c, m) {
+      if (this.closed || this.conn !== c) return;
+      if (m.t === "audio") {
+        const i16 = int16FromB64(m.b64 || "");
+        if (i16.some((v) => v > 120 || v < -120)) { this.heard(c.fresh); c.fresh = false; } // 全是空白的不算
+        this.play(i16);
+      } else if (m.t === "adone") { c.fresh = true; this.play(null); }
+      else if (m.t === "ev") this.talk.on(m.ev || {});
+      else if (m.t === "error") this.lost(m.error || "阿里云返回错误");
+      else if (m.t === "closed") this.lost("和阿里云的连接断了");
+      else if (m.t === "live" && !c.live) {
+        c.live = true;
+        c.liveAt = Date.now();
+        // 还没翻的从头补发；都翻过了就从刚才半秒前接着发
+        c.sent = Math.max(this.min, this.said.length ? this.said[0].n - 6 : this.n - 8) - 1;
+        this.hushed = false;
+        this.why = "";
+        this.flush();
+        if (m.style) cvPost({ type: "cfgok", style: m.style });
+        this.report();
+      }
+    }
+    flush() {
+      const c = this.conn, l = this.frames;
+      if (!c || !c.live || !l.length) return;
+      for (let i = Math.max(0, l.length - (this.n - c.sent)); i < l.length; i++) {
+        wsPost(c.sid, { t: "audio", b64: l[i].b64 || (l[i].b64 = b64FromInt16(l[i].pcm)) });
+        c.sent = l[i].n;
       }
     }
 
-    playChunk(b64) {
-      if (!b64 || this.closed) return;
-      const ctx = this.outCtx;
-      if (ctx.state === "suspended") ctx.resume().catch(() => {});
-      const i16 = int16FromB64(b64);
-      if (!i16.length) return;
-      if (this.player) {
-        const f = new Float32Array(i16.length);
-        for (let i = 0; i < i16.length; i++) f[i] = i16[i] / 32768;
-        this.player.port.postMessage(f, [f.buffer]);
+    // ---- 译音 ----
+    play(i16) { // null 表示这一句到齐了。前面还有补翻的句子没放，就排在后面
+      if (this.jobs.length) this.held.push(i16);
+      else if (i16) this.speaker.push(i16);
+      else this.speaker.done();
+    }
+    // 译音来了。新开始的一段：翻的是 0.7 秒以前说的；接着上一段不停地来：翻的大约是 3.5 秒以前说的
+    heard(fresh) {
+      const now = Date.now(), s = this.said, t = now - (fresh || now - this.outAt > 400 ? 700 : 3500);
+      this.outAt = now;
+      let k = 0;
+      while (k < s.length && s[k].t <= t) this.part = s[k++].u;
+      if (k) s.splice(0, k);
+      if (this.trial && !(s.length && s[0].n <= this.trial.n)) { this.trial.off = true; this.trial = null; }
+      this.fails = 0;
+      if (!this.outs++) badSet(this.kind, 0);
+    }
+
+    // ---- 每句都要送到 ----
+    beat() {
+      if (this.closed) return;
+      const now = this.beatAt = Date.now(), c = this.conn;
+      this.speaker.check();
+      if (c) { if (!c.live && now - c.at > 20000) this.lost("连接超时"); }
+      else if (!this.planB && now >= this.nextAt) { if (mayOpen(this.kind)) this.open(); else this.why = this.why || "连得太频繁，阿里云让等一分钟"; }
+      this.look(now);
+      while (this.jobs.length && this.jobs[0].done) this.give(this.jobs.shift());
+      if (!this.jobs.length && this.held.length) for (const x of this.held.splice(0)) this.play(x);
+      this.report();
+    }
+    look(now) {
+      if (this.trial && now - this.trial.t >= 4500) return this.unheard(this.trial);
+      const s = this.said;
+      if (!s.length) return;
+      const quiet = now - s[s.length - 1].t, c = this.conn, live = !!(c && c.live);
+      // 停下来了还没有译音：补一段静音，让阿里云知道这句说完了（它默认要静 3 秒才算）
+      if (live && quiet >= 1300 && !this.hushed) { this.hushed = true; for (let i = 0; i < 50; i++) wsPost(c.sid, { t: "audio", b64: ZERO, quiet: true }); }
+      // 这一句大部分已经翻了，只剩一点尾巴：不补，免得客户听到重复的半句
+      const k = s.findIndex((x) => x.u !== this.part), tail = k < 0 ? s.length : k;
+      if (tail && tail < 12 && (k > 0 || quiet > 2500)) s.splice(0, tail);
+      if (s.length < 2) { if (quiet > 3000) s.length = 0; return; } // “嗒”地响一下不算
+      const last = s[s.length - 1];
+      if (!live) {
+        if (this.planB || canSay(this.lang)) { // 没连上：说完就走另一条路。马上就能连上的稍等一下
+          const soon = !this.planB && (c ? now - c.at < 4000 : this.nextAt - now < 500 && mayOpen(this.kind));
+          if (quiet >= (soon ? 2500 : 700)) this.take(last.n);
+          else if (now - s[0].t > 8000) this.take(this.cut());
+        } else if (now - s[0].t > 23000) { const n = this.cut(); this.drop(n); this.miss(); } // 存不下了
         return;
       }
-      const buf = ctx.createBuffer(1, i16.length, 24000);
-      const ch = buf.getChannelData(0);
-      for (let i = 0; i < i16.length; i++) ch[i] = i16[i] / 32768;
-      const node = ctx.createBufferSource();
-      node.buffer = buf;
-      rawConnect.call(node, this.bus);
-      const now = ctx.currentTime;
-      if (this.playAt < now + 0.02) {
-        // 一句话说到一半断流了（上一段刚放完不久）= 缓冲不够，加大一点
-        if (this.playAt && now - this.playAt < 0.6) { this.lead = Math.min(1, this.lead + 0.12); this.lastShrink = now; diag.underruns = (diag.underruns || 0) + 1; }
-        this.playAt = now + this.lead;
-      } else if (now - this.lastShrink > 15 && this.lead > 0.1) {
-        // 15 秒没卡过，慢慢把缓冲收回来，减少延迟
-        this.lead = Math.max(0.1, this.lead - 0.02);
-        this.lastShrink = now;
+      if (this.trial) return;
+      const wait = now - Math.max(last.t, c.liveAt);
+      if (wait >= 2500) this.trial = this.say(last.n, now - wait); // 先翻着，到 4.5 秒还没有译音就用它
+      else if (now - Math.max(s[0].t, c.liveAt) > 9000) this.trial = this.say(this.cut(), now - 2000); // 一直在说，一声译音都没有
+    }
+    // 说了很久没停：在后半段找停得最长的地方切开，尽量不切在一句话中间
+    cut() {
+      const s = this.said;
+      let at = s[s.length - 1].n, most = 3;
+      for (let i = s.length >> 1; i < s.length - 1; i++) { const gap = s[i + 1].n - s[i].n; if (gap >= most) { most = gap; at = s[i].n; } }
+      return at;
+    }
+    drop(n) { this.said = this.said.filter((x) => x.n > n); this.min = Math.max(this.min, n + 1); }
+    take(n) {
+      const j = this.trial && this.trial.n === n ? this.trial : this.say(n, Date.now());
+      this.trial = null;
+      this.jobs.push(j);
+      this.drop(n);
+    }
+    // 另一条路翻这一段：听写 → 翻译 → 念出来。念不了的语言、念不出来、4 秒还没好的时候：单独开一条同传，只翻这一段。
+    // 哪边先好用哪边；最多等 14 秒，不能挡着后面的话
+    say(n, t) {
+      const a = this.said[0].n - 6, part = this.frames.filter((x) => x.n >= a && x.n <= n + 6), can = canSay(this.lang), t0 = Date.now();
+      const j = { n, t, done: false, ok: false, src: "", trans: "", pcm: "", rate: 24000, same: false };
+      const m = { kind: this.kind, lang: this.lang, voice: vctl.voice, b64: wavB64(part) };
+      let heard = null, alone = 0; // heard：听写、翻译的结果；alone：1 单独那条正在翻，2 翻完了也没有
+      const gone = () => j.done || j.off || this.closed; // off：同传自己翻出来了，用不着了
+      const fin = (r) => {
+        if (gone()) return;
+        clearTimeout(soon);
+        clearTimeout(late);
+        Object.assign(j, { done: true, ok: !!r.ok, src: r.src || "", trans: r.trans || "", pcm: r.b64 || "", rate: r.rate || 24000, same: !!r.same });
+        this.beat();
+      };
+      const goAlone = () => {
+        if (alone || gone()) return;
+        alone = 1;
+        once(this.lang, part, 9000).then((o) => {
+          alone = 2;
+          if (o) fin({ ok: true, src: (heard && heard.src) || o.src, trans: o.trans, b64: o.b64 });
+          else if (heard) fin(heard);
+        });
+      };
+      const soon = setTimeout(goAlone, can ? 4000 : this.planB ? 0 : 1000), late = setTimeout(() => fin(heard || {}), 14000);
+      const ask = () => askSay(m, 13000).then((r) => {
+        if (gone()) return;
+        if (!r.ok && Date.now() - t0 < 1500) return void setTimeout(ask, 800); // 网络闪了一下，再来一次
+        if (r.voiceOff) noVoice = true;
+        heard = r;
+        if (r.b64 || r.same || (r.ok && !r.src) || alone === 2) fin(r); // 有声音了；或者确定只是杂音
+        else goAlone();
+      });
+      ask();
+      return j;
+    }
+    // 说完 4.5 秒了，同传还是没有译音
+    unheard(j) {
+      this.trial = null;
+      this.drop(j.n);
+      if (j.done && j.ok && (!j.src || j.same)) { // 听写也没听出话来（杂音），或者客户说的就是中文
+        if (j.src) this.talk.add(j.src, j.trans);
+        return;
       }
-      diag.lead = this.lead;
-      node.start(this.playAt);
-      this.playAt += buf.duration;
+      this.jobs.push(j);
+      if (++this.fails < 2) return this.swap();
+      // 连着两句都没翻：这通电话后面都走另一条路
+      if (!this.outs) badSet(this.kind, badGet(this.kind) + 1);
+      this.planB = true;
+      this.shut();
+    }
+    give(j) {
+      if (!j.src && !j.pcm) { if (!j.ok) { this.okB = false; this.badB = true; this.miss(); } return; }
+      this.okB = !!j.pcm;
+      this.badB = !j.pcm;
+      if (j.pcm) { this.speaker.say(j.pcm, j.rate); diag.saved++; }
+      const miss = this.kind === "mine" && !j.pcm;
+      this.talk.add(j.src, j.trans, miss);
+      if (miss) this.miss();
+    }
+    miss() { diag.missed++; if (this.kind === "mine") cvPost({ type: "tip", tip: "miss" }); }
+
+    // 现在能不能翻（另一条路能用也算）
+    works() { return !!(this.conn && this.conn.live) || this.planB || (this.okB && canSay(this.lang)); }
+    report() {
+      // 同传没连上、但另一条路多半能用：先不吓人
+      const state = this.works() ? "on" : this.why && Date.now() - this.offAt > 5000 && (this.badB || !canSay(this.lang)) ? "off" : "wait", key = state + this.why;
+      if (key === this.shown) return;
+      this.shown = key;
+      cvPost({ type: "state", kind: this.kind, state, why: state === "off" ? this.why : "" });
+      applyOrigVolume();
     }
 
-    onRelay(m) {
+    stop(later) { // later：电话挂了，最后半句放完再关
       if (this.closed) return;
-      if (m.t === "audio") this.playChunk(m.b64);
-      else if (m.t === "adone") { if (this.player) this.player.port.postMessage("done"); }
-      else if (m.t === "stage") this.setStage(m.text);
-      else if (m.t === "note") cvPost({ type: "error", kind: this.kind, error: m.text });
-      else if (m.t === "error") this.fail(m.error || "阿里云返回错误");
-      else if (m.t === "closed") { if (!this.closed) this.fail("和阿里云的连接断了"); }
-      else if (m.t === "live") {
-        if (this.live) return;
-        this.live = true;
-        this.liveAt = Date.now();
-        clearTimeout(this.watchdog);
-        for (const b64 of this.early.splice(0)) wsPost(this.sid, { t: "audio", b64 });
-        if (m.style) cvPost({ type: "cfgok", style: m.style });
-        this.setStage("同传中");
-        this.onAudio(this.bus);
-        cvPost({ type: "session", kind: this.kind, state: "live" });
-        applyOrigVolume();
-        if (this.kind === "mine") custAfterMine();
-      } else if (m.t === "ev") this.onEvent(m.ev || {});
-    }
-
-    // 字幕
-    onEvent(ev) {
-      const t = ev.type;
-      if (t === "conversation.item.input_audio_transcription.delta") {
-        this.src += ev.delta || "";
-        cvPost({ type: "sub", kind: this.kind, part: "src", text: this.src, final: false });
-      } else if (t === "conversation.item.input_audio_transcription.completed") {
-        cvPost({ type: "sub", kind: this.kind, part: "src", text: ev.transcript || this.src, final: true, lang: ev.language || "" });
-        this.src = "";
-      } else if (t === "response.audio_transcript.delta" || t === "response.text.delta") {
-        this.trans += ev.delta || "";
-        cvPost({ type: "sub", kind: this.kind, part: "trans", text: this.trans, final: false });
-      } else if (t === "response.audio_transcript.done" || t === "response.text.done") {
-        cvPost({ type: "sub", kind: this.kind, part: "trans", text: ev.transcript || ev.text || this.trans, final: true });
-        this.trans = "";
-      }
-    }
-
-    fail(msg) {
-      if (this.closed) return;
-      // 连稳过又断的，多半是这一方一分钟没说话，阿里云自己断开的：马上重连，不当成出错
-      if (this.liveAt && Date.now() - this.liveAt > 20000 && !/额度|quota|arrear|denied|unauthor/i.test(msg)) {
-        this.idle = true;
-        cvPost({ type: "session", kind: this.kind, state: "again" });
-        this.setStage("重新连接");
-      } else cvPost({ type: "error", kind: this.kind, error: msg });
-      this.stop(true);
-      onSessionFailed(this);
-    }
-
-    stop(immediate) {
-      if (this.closed) return;
-      this.closed = true; this.live = false;
-      clearTimeout(this.watchdog);
-      wsPost(this.sid, { t: "stop" });
-      wsSessions.delete(this.sid);
+      this.closed = true;
+      clearInterval(this.timer);
+      this.talk.end();
+      this.shut();
       try { this.inCtx && this.inCtx.close(); } catch (_) {}
       try { if (this.inEl) this.inEl.srcObject = null; } catch (_) {}
       try { rawStop.call(this.input); } catch (_) {}
-      const oc = this.outCtx, bus = this.bus, own = this.ownOut, pl = this.player;
-      if (pl) { try { pl.port.postMessage("end"); } catch (_) {} }
-      setTimeout(() => {
-        if (own) { try { oc && oc.close(); } catch (_) {} }
-        else { try { bus && rawDisconnect.call(bus); } catch (_) {} }
-      }, immediate ? 0 : 3000);
+      setTimeout(() => { try { if (this.kind === "cust") this.ctx.close(); else rawDisconnect.call(this.bus); } catch (_) {} }, later ? 3000 : 0);
     }
   }
 
@@ -992,134 +1301,35 @@ registerProcessor("wat-play",WatPlay);`;
   }
 
   // ---------- 一通电话的同传 ----------
-  const call = { active: false, entry: null, remoteTrack: null, mineSession: null, custSession: null, custEl: null, mineOut: null, starting: false };
+  const call = { active: false, entry: null, remote: null, mine: null, cust: null, startedAt: 0, lastSwitch: 0 };
 
-  function zhTarget(lang) { return /^zh/i.test(lang || ""); }
-
-  async function startCall(entry, remoteTrack) {
-    call.active = true; call.entry = entry; call.remoteTrack = remoteTrack;
+  function startCall(entry, rt) {
+    Object.assign(call, { active: true, entry, remote: rt, startedAt: Date.now(), lastSwitch: 0 });
+    Object.assign(diag, { opens: 0, saved: 0, missed: 0 });
     cvPost({ type: "status", state: "starting", lang: vctl.targetLang });
-    if (zhTarget(vctl.targetLang)) {
-      cvPost({ type: "status", state: "same-lang", lang: vctl.targetLang });
-      return;
-    }
-    startMine();
-    startCust();
+    startLines();
   }
-  function custAfterMine() {
-    if (call.active && !call.custSession) { clearTimeout(call.custTimer); setTimeout(() => { if (call.active && !call.custSession) startCust(); }, 300); }
-  }
-
-  function startMine() {
-    const entry = call.entry;
-    if (!entry) return;
-    const s = new AliSession("mine", entry.real, vctl.targetLang, vctl.voice, (bus) => {
-      // 翻译后的外语语音 → 所有“替换后的麦克风”（WhatsApp 可能开了不止一路麦克风）
-      diag.gotTrans = true;
-      call.mineOut = bus;
-      routeAll();
-    });
-    call.mineSession = s;
+  function startLines() {
+    if (zhTarget(vctl.targetLang)) { cvPost({ type: "status", state: "same-lang", lang: vctl.targetLang }); return routeAll(); }
+    if (!call.mine && call.entry) call.mine = new Line("mine", call.entry.real, vctl.targetLang);
+    if (!call.cust && call.remote) call.cust = new Line("cust", call.remote, "zh");
     routeAll();
-    s.start().catch((e) => s.fail(e.message));
   }
-
-  function startCust() {
-    const s = new AliSession("cust", call.remoteTrack, "zh", vctl.voice, () => {
-      // 翻译后的中文语音已经直接放到耳机了，这里不用再做什么
-      diag.gotCustTrans = true;
-    });
-    call.custSession = s;
-    s.start().catch((e) => s.fail(e.message));
-  }
-
-  function unhookTrans(entry) {
-    const t = entry.transTrack;
-    if (t && t !== "hold") { try { rawDisconnect.call(t, entry.dest); } catch (_) {} }
-    entry.transTrack = null;
-  }
-  function restorePassthrough(entry) {
-    if (!entry) return;
-    unhookTrans(entry);
-    if (entry.transSrc) { try { rawDisconnect.call(entry.transSrc); } catch (_) {} entry.transSrc = null; }
-    if (entry.transEl) { try { entry.transEl.srcObject = null; } catch (_) {} entry.transEl = null; }
-    entry.transTrack = null;
-    try { rawDisconnect.call(entry.pass, entry.dest); } catch (_) {}
-    try { rawConnect.call(entry.pass, entry.dest); } catch (_) {}
-  }
-
-  // 每一路“替换后的麦克风”：同传中且已收到译音 → 只放译音；否则原声直通
-  function routeAll() {
-    const out = call.active && call.mineSession && call.mineOut ? call.mineOut : null;
-    // 同传正在连接（还没有译音）时先静音，不让客户听到中文原声；连接失败才恢复原声
-    const hold = !out && call.active && !!call.mineSession && !vctl.paused;
-    for (const e of subs) {
-      if (hold) {
-        if (e.transTrack !== "hold") {
-          unhookTrans(e);
-          if (e.transSrc) { try { rawDisconnect.call(e.transSrc); } catch (_) {} e.transSrc = null; }
-          if (e.transEl) { try { e.transEl.srcObject = null; } catch (_) {} e.transEl = null; }
-          try { rawDisconnect.call(e.pass, e.dest); } catch (_) {}
-          e.transTrack = "hold";
-        }
-        continue;
-      }
-      if (!out) { if (e.transTrack) restorePassthrough(e); continue; }
-      if (e.transTrack === out) continue;
-      unhookTrans(e);
-      try { rawDisconnect.call(e.pass, e.dest); } catch (_) {}
-      if (e.transSrc) { try { rawDisconnect.call(e.transSrc); } catch (_) {} e.transSrc = null; }
-      if (e.transEl) { try { e.transEl.srcObject = null; } catch (_) {} e.transEl = null; }
-      // 译音和“替换后的麦克风”在同一个音频环境里，直接接上
-      try { rawConnect.call(out, e.dest); e.transTrack = out; } catch (_) { restorePassthrough(e); }
-    }
-  }
-
+  // 换了客户语言、换了音色：我这一路重新开始
   function restartMine() {
-    if (call.mineSession) call.mineSession.stop(true);
-    call.mineSession = null; call.mineOut = null;
-    routeAll();
-    if (zhTarget(vctl.targetLang)) { cvPost({ type: "status", state: "same-lang", lang: vctl.targetLang }); return; }
-    if (!call.custSession) startCust();
-    startMine();
-    cvPost({ type: "status", state: "starting", lang: vctl.targetLang });
-  }
-
-  // 一路出错：我这一路恢复原声（客户至少能听到我本人说话），客户那一路恢复原声音量
-  // 一路失败后，通话还在就过几秒自动重连（每路最多 6 次）
-  function scheduleRetry(kind) {
-    if (!call.active || vctl.paused) return;
-    call.retries = call.retries || { mine: 0, cust: 0 };
-    if (call.retries[kind] >= 8) return;
-    call.retries[kind]++;
-    const delay = [500, 2000, 4000][call.retries[kind] - 1] || 8000; // 第一次马上重连，客户几乎听不出来
-    cvPost({ type: "stage", kind, text: "将在 " + Math.round(delay / 1000) + " 秒后重连（第 " + call.retries[kind] + " 次）" });
-    setTimeout(() => {
-      if (!call.active || vctl.paused) return;
-      if (kind === "mine" && !call.mineSession && !zhTarget(vctl.targetLang)) startMine();
-      if (kind === "cust" && !call.custSession) startCust();
-    }, delay);
-  }
-
-  function onSessionFailed(s) {
-    if (s.idle && call.retries) call.retries[s.kind] = 0; // 连稳过，重新算次数
-    if (s === call.mineSession) setTimeout(() => scheduleRetry("mine"), 0);
-    if (s === call.custSession) setTimeout(() => scheduleRetry("cust"), 0);
-    if (s === call.mineSession) { call.mineSession = null; call.mineOut = null; routeAll(); custAfterMine(); }
-    if (s === call.custSession) {
-      call.custSession = null;
-      if (call.custEl) { try { call.custEl.srcObject = null; } catch (_) {} call.custEl = null; }
-    }
+    const zh = zhTarget(vctl.targetLang);
+    if (call.mine) { call.mine.stop(); call.mine = null; }
+    if (zh && call.cust) { call.cust.stop(); call.cust = null; }
+    if (!zh) cvPost({ type: "status", state: "starting", lang: vctl.targetLang });
+    startLines();
     applyOrigVolume();
   }
-
   function stopCall(reason) {
-    if (call.mineSession) call.mineSession.stop(reason !== "ended");
-    if (call.custSession) call.custSession.stop(reason !== "ended");
-    if (call.custEl) { const el = call.custEl; setTimeout(() => { try { el.srcObject = null; } catch (_) {} }, reason === "ended" ? 3000 : 0); }
-    clearTimeout(call.custTimer);
-    call.retries = null;
-    Object.assign(call, { active: false, entry: null, remoteTrack: null, mineSession: null, custSession: null, custEl: null, mineOut: null });
+    const later = reason === "ended";
+    if (call.mine) call.mine.stop(later);
+    if (call.cust) call.cust.stop(later);
+    cvPost({ type: "tech", text: "连接 " + diag.opens + " 次，补翻 " + diag.saved + " 句，没送到 " + diag.missed + " 句，" + (diag.capture || "没有采集") });
+    Object.assign(call, { active: false, entry: null, remote: null, mine: null, cust: null });
     routeAll();
     applyOrigVolume();
     cvPost({ type: "status", state: reason || "ended" });
@@ -1135,7 +1345,7 @@ registerProcessor("wat-play",WatPlay);`;
     if (m) return m;
     try {
       if (!meterCtx || meterCtx.state === "closed") { meterCtx = new AudioContext(); ownContexts.add(meterCtx); }
-      if (meterCtx.state === "suspended") meterCtx.resume().catch(() => {});
+      wake(meterCtx);
       const el = makeHiddenPlayer(track, true);
       const src = meterCtx.createMediaStreamSource(new MediaStream([track]));
       const an = meterCtx.createAnalyser();
@@ -1152,6 +1362,7 @@ registerProcessor("wat-play",WatPlay);`;
     return m;
   }
   setInterval(() => {
+    if (subs.size) routeAll(); // 一响铃就要静音，不能等一秒
     if (!meters.size) return;
     const now = Date.now();
     for (const [t, m] of meters) {
@@ -1172,9 +1383,9 @@ registerProcessor("wat-play",WatPlay);`;
     for (const [t, src] of remote) if (live(t)) list.push({ t, src });
     return list;
   }
-  function pickRemote() {
+  function pickRemote(wa) {
     const list = candidates();
-    const withEngine = vctl.callUi || call.active;
+    const withEngine = vctl.callUi || call.active || wa === true;
     const usable = list.filter((c) => c.src !== "engine" || withEngine);
     if (!usable.length) return null;
     // 最近有声音的优先
@@ -1191,9 +1402,10 @@ registerProcessor("wat-play",WatPlay);`;
   // ---------- 电话挂了没有 ----------
   // WhatsApp 挂断后，麦克风和声音通道不一定马上关掉，光看它们会以为还在通话，所以再看：
   // 1) WhatsApp 自己记的“当前通话” 2) 挂断按钮 3) 两边都很久没声音
-  const ENDED = new Set([0, 13, "ENDED", "REJECTED", "FAILED", "NOT_ANSWERED", "HANDLED_REMOTELY"]);
+  const ENDED = new Set([0, 7, 13, "ENDED", "REJECTED", "FAILED", "NOT_ANSWERED", "HANDLED_REMOTELY"]); // 7：在别的设备上接了
+  const RINGING = new Set([1, 2, 3, 8, 12, 14, 15, "INCOMING_RING", "OUTGOING_RING", "OUTGOING_CALLING"]);
   let waStore = null, waTry = 0, waSeen = false; // waSeen：这个记号在本页见过“通话中”，才信它的“没有通话”
-  function waInCall() { // true 通话中 / false 没有通话 / null 不知道
+  function waInCall() { // true 通话中（响铃也算） / false 没有通话 / null 不知道
     try {
       if (!waStore) {
         if (Date.now() - waTry < 3000 || typeof window.require !== "function") return null;
@@ -1209,6 +1421,34 @@ registerProcessor("wat-play",WatPlay);`;
       return on ? true : (waSeen ? false : null);
     } catch (_) { return null; }
   }
+  // 还在响铃，没接通
+  function ringing() { try { const c = waStore && waStore.activeCall; return !!c && RINGING.has(c.getState()); } catch (_) { return false; } }
+  // 他在 WhatsApp 里关了麦克风
+  function micOff() {
+    try { return !!(call.entry && !call.entry.sub.enabled) || !!(waStore && waStore.activeCall && waStore.activeCall.selfMicMuted === true); } catch (_) { return false; }
+  }
+  // 电话那头是谁：用他的语言翻译，和现在打开着哪个聊天没有关系
+  let peerKey = "", peerAt = 0;
+  function postPeer(wa) {
+    const info = { pn: "", chat: "", title: "" };
+    try {
+      const c = wa ? waStore.activeCall : null, id = c && !c.isGroup && c.peerJid;
+      if (id) {
+        info.chat = String(id._serialized || id);
+        let chat = null;
+        try { chat = waReq("WAWebChatCollection").ChatCollection.get(id) || null; } catch (_) {}
+        info.pn = chatPn(chat || { id });
+        if (chat) info.title = String(chat.formattedTitle || chat.name || "").slice(0, 120);
+      }
+    } catch (_) {}
+    const key = info.pn + "|" + info.chat;
+    if (key === peerKey) return;
+    peerKey = key;
+    peerAt = Date.now();
+    cvPost({ type: "peer", key, ...info });
+  }
+  // 他用什么语言查好了没有：查好才开始连，免得先连错语言再重来
+  const peerReady = () => !peerKey || vctl.peer === peerKey || Date.now() - peerAt > 1500;
   const over = { btn: false, since: 0, blocked: false, at: 0, sub: null };
   function lastRemoteLoud() { let t = 0; for (const [k, m] of meters) if (live(k) && m.lastLoud > t) t = m.lastLoud; return t; }
   // 通话中：返回 true 表示电话已经挂了
@@ -1234,6 +1474,7 @@ registerProcessor("wat-play",WatPlay);`;
     return over.blocked;
   }
 
+  const devOf = (t) => { try { return t.getSettings().deviceId || t.label; } catch (_) { return ""; } };
   function tick() {
     for (const e of subs) {
       if (!live(e.real) || !live(e.sub)) continue;
@@ -1243,48 +1484,50 @@ registerProcessor("wat-play",WatPlay);`;
     const liveSubs = [...subs].filter((e) => live(e.real) && live(e.sub));
     const entry = liveSubs.filter((e) => e.sent).pop() || liveSubs[liveSubs.length - 1] || null;
     if (entry && vctl.enabled) for (const c of candidates()) meterOf(c.t); // 有麦克风在用时，给每路远端声音装上音量表
-    const rt = pickRemote();
-    const inCall = !!(entry && rt);
+    const wa = subs.size || call.active || vctl.callUi ? waInCall() : null, rt = pickRemote(wa); // 没用麦克风、没在打电话，就不去碰 WhatsApp 的数据
+    if (vctl.enabled && !(call.active && wa === false)) postPeer(wa); // 刚挂断、还没收尾的那一下先不动
+    // 在通话：有麦克风，并且听得到客户那头，或者 WhatsApp 说已经接通（找不到客户的声音也要先让客户听到我）
+    const inCall = !!entry && (!!rt || (wa === true && !ringing()));
     if (vctl.enabled && !vctl.paused && inCall && !call.active) {
-      if (!callBlocked(entry)) { over.btn = false; over.since = 0; over.mineLoud = 0; call.startedAt = Date.now(); startCall(entry, rt); }
-    }
-    else if (call.active && !inCall) stopCall("ended");
+      if (!callBlocked(entry) && peerReady()) { over.btn = false; over.since = 0; over.mineLoud = 0; startCall(entry, rt); }
+    } else if (call.active && !inCall && wa !== true) stopCall("ended"); // WhatsApp 说还在打：换麦克风那一下，不算挂断
     else if (call.active && callOver()) {
-      Object.assign(over, { blocked: true, at: Date.now(), sub: entry.sub, since: 0 });
+      Object.assign(over, { blocked: true, at: Date.now(), sub: entry && entry.sub, since: 0 });
       stopCall("ended");
     } else if (call.active) {
-      routeAll(); // 通话中 WhatsApp 新开的麦克风也接上译音
-      // 客户那一路选错了（一直没声音，而另一路有声音）：换过去
       const now = Date.now();
-      const cur = meters.get(call.remoteTrack);
-      const curQuiet = !live(call.remoteTrack) || !cur || now - cur.lastLoud > 6000;
-      if (curQuiet && rt && rt !== call.remoteTrack && (!call.lastSwitch || now - call.lastSwitch > 8000)) {
+      // 换了麦克风（插上耳机、在 WhatsApp 里选了别的）：跟着换
+      if (entry && entry !== call.entry) {
+        const same = devOf(entry.real) === devOf(call.entry.real);
+        call.entry = entry;
+        if (call.mine && (!same || !live(call.mine.input))) call.mine.setInput(entry.real);
+      } else if (entry && call.mine && !live(call.mine.input)) call.mine.setInput(entry.real);
+      if (!call.remote && rt) { call.remote = rt; startLines(); }
+      // 客户那一路选错了（一直没声音，而另一路有声音）：换过去
+      const cur = meters.get(call.remote);
+      const curQuiet = !live(call.remote) || !cur || now - cur.lastLoud > 6000;
+      if (curQuiet && rt && rt !== call.remote && now - call.lastSwitch > 8000) {
         const m = meters.get(rt);
-        if (m && now - m.lastLoud < 3000) {
+        if (!live(call.remote) || (m && now - m.lastLoud < 3000)) {
           call.lastSwitch = now;
-          call.remoteTrack = rt;
-          if (call.custSession) call.custSession.setInput(rt); // 只换来源，不断开重连
-          else if (!zhTarget(vctl.targetLang)) startCust();
+          call.remote = rt;
+          if (call.cust) call.cust.setInput(rt); // 只换来源，不断开重连
+          else startLines();
         }
       }
+      for (const l of [call.mine, call.cust]) if (l) { wake(l.ctx); wake(l.inCtx); }
+      applyOrigVolume();
     }
-    if (call.active) postDiag(liveSubs);
+    routeAll();
   }
 
-  // 诊断信息（显示在同传小窗口底部，方便排查）
-  let lastDiag = "";
-  function postDiag(liveSubs) {
-    const routed = liveSubs.filter((e) => e.transTrack && e.transTrack !== "hold").length;
-    const text = "诊断：麦克风 " + liveSubs.length + " 路，已接译音 " + routed +
-      " 路" + (diag.sentSub ? "｜通话连接已替换" : "") + (diag.sentRaw ? "（补换 " + diag.sentRaw + "）" : "") +
-      "｜译音：" + (diag.gotTrans ? "已收到" : "还没收到") + "｜采集：" + (diag.capture || "—") + "｜播放：" + (diag.play || "页面线程") + (vctl.smooth && vctl.canSmooth ? "｜整句放" : "｜缓冲 " + Math.round((diag.lead || 0.5) * 1000) + "ms") + "｜卡过：客户听 " + (diag.under_mine || 0) + " 次，我听 " + (diag.under_cust || 0) + " 次" + (diag.underruns ? "，旧方法 " + diag.underruns + " 次" : "") + "｜gum " + diag.gum + " rtc " + diag.rtc +
-      "\n远端声音：" + candidates().map((c) => {
-        const m = meters.get(c.t);
-        return (c.t === call.remoteTrack ? "▶" : "") + c.src + "(" + (m ? Math.round(m.level * 1000) : "-") + ")";
-      }).join(" ");
-    if (text !== lastDiag) { lastDiag = text; cvPost({ type: "diag", text }); }
-  }
-  window.__watDiag = () => ({ ...diag, subs: [...subs].map((e) => ({ real: e.real.label, realLive: live(e.real), subLive: live(e.sub), sent: e.sent, routed: !!e.transTrack, enabled: e.sub.enabled })), remote: [...remote.values()], call: { active: call.active, mine: !!call.mineSession, cust: !!call.custSession, mineOut: !!call.mineOut }, vctl: { ...vctl } });
+  // 排查用（测试脚本读）
+  window.__watDiag = () => ({
+    ...diag, subs: [...subs].map((e) => ({ real: e.real.label, realLive: live(e.real), subLive: live(e.sub), sent: e.sent, on: e.on === e.pass ? "原声" : e.on ? "译音" : "静音", enabled: e.sub.enabled })),
+    remote: candidates().map((c) => ({ src: c.src, cur: c.t === call.remote, level: (meters.get(c.t) || {}).level })),
+    call: { active: call.active, mine: call.mine && lineDiag(call.mine), cust: call.cust && lineDiag(call.cust) }, vctl: { ...vctl }
+  });
+  const lineDiag = (l) => ({ live: !!(l.conn && l.conn.live), planB: l.planB, okB: l.okB, n: l.n, said: l.said.length, jobs: l.jobs.length, outs: l.outs, fails: l.fails, why: l.why, rms: l.ear.rms, floor: l.ear.floor, lang: l.lang });
 
   setInterval(tick, 1000);
 })();

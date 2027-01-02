@@ -234,6 +234,9 @@ final class Bridge {
                         r.put("ok", true).put("text", res[0]).put("lang", res[1]);
                         break;
                     }
+                    case "ali-say":
+                        r = say(m);
+                        break;
                     case "ali-ws-prep":
                         if (!Prefs.configured(ctx)) throw new Exception("请先在 App 设置里填写阿里云 Key 和业务空间 ID");
                         r.put("ok", true);
@@ -261,6 +264,28 @@ final class Bridge {
             final String out = r.toString();
             AliClient.MAIN.post(() -> js("window.__watReply && window.__watReply(" + id + "," + JSONObject.quote(out) + ")"));
         });
+    }
+
+    /** 打电话时同传没翻出来的一句，换一条路：听写 → 翻译 → 念出来（和电脑版 background.js 的 aliSay 一样） */
+    private JSONObject say(JSONObject m) throws Exception {
+        boolean mine = "mine".equals(m.optString("kind"));
+        String to = mine ? m.optString("lang", "en") : "zh", voice = m.optString("voice");
+        String src = AliClient.asrSync(ctx, Base64.decode(m.optString("b64"), Base64.DEFAULT), "audio/wav", mine ? "zh" : "", 8000)[0].trim();
+        JSONObject r = new JSONObject().put("ok", true);
+        if (!src.matches("(?s).*[\\p{L}\\p{N}].*") || src.matches("[嗯啊呃哦喔唔哎诶欸哼\\p{P}\\s]+")) return r.put("src", "").put("trans", "");
+        if (!mine && AliClient.allChinese(src)) return r.put("src", src).put("trans", src).put("same", true);
+        String trans = AliClient.translateSync(ctx, src, "zh".equals(to) ? "zh-CN" : to);
+        r.put("src", src).put("trans", trans);
+        String type = AliTts.langType(to);
+        if (type == null) return r;
+        try {
+            AliTts.Pcm p = AliTts.synth(ctx, trans.length() > 580 ? trans.substring(0, 580) : trans, type, voice.matches("Ethan|Andre|Aiden|Harvey"));
+            r.put("b64", Base64.encodeToString(p.data, Base64.NO_WRAP)).put("rate", p.rate);
+        } catch (Exception e) {
+            String why = String.valueOf(e.getMessage());
+            r.put("error", why).put("voiceOff", why.matches("(?s).*（40[134]）.*"));
+        }
+        return r;
     }
 
     // ---------------- 单证后台、提醒设置 ----------------
@@ -374,7 +399,7 @@ final class Bridge {
         if (lines != null) {
             for (int i = 0; i < lines.length(); i++) {
                 JSONObject l = lines.optJSONObject(i);
-                if (l == null) continue;
+                if (l == null || (l.optString("src") + l.optString("trans")).isEmpty()) continue;
                 if ("mine".equals(l.optString("kind"))) sb.append("我（中文）：").append(l.optString("src")).append("\n  →译给客户：").append(l.optString("trans")).append("\n");
                 else sb.append("客户：").append(l.optString("src")).append("\n  →中文：").append(l.optString("trans")).append("\n");
             }
