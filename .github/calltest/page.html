@@ -2,6 +2,18 @@
 <body><div id=app style="display:flex;height:800px"><div id=side style="width:320px;background:#eee"><div id=pane-side>聊天列表</div></div>
 <div id=main style="flex:1;display:flex;flex-direction:column"><header style="height:60px"><span dir=auto title="张三测试">张三测试</span></header><div style="flex:1"></div><footer><div contenteditable=true role=textbox aria-label="输入消息" style="height:40px;border:1px solid #ccc"></div></footer></div></div>
 <script>
+// 我耳机里的译音换成不丢声音的录法（原来那种在慢手机上自己会丢一小段，看着像断了）
+(() => { const T = window.__T; if (!T) return; const old = AudioNode.prototype.connect, W = "registerProcessor('etap',class extends AudioWorkletProcessor{constructor(){super();this.b=new Float32Array(4096);this.n=0}process(i){const c=i[0][0];for(let k=0;k<128;k++){this.b[this.n++]=c?c[k]:0;if(this.n===4096){this.port.postMessage(this.b.slice());this.n=0}}return true}})", rd = new WeakMap();
+  AudioNode.prototype.connect = function (d, ...r) {
+    if (d instanceof AudioDestinationNode && this.context.sampleRate === 24000 && !this.__tap) {
+      this.__tap = true; const c = this.context, me = { at: 0, buf: [] }, src = this; T.ear.push(me);
+      if (!rd.has(c)) rd.set(c, c.audioWorklet.addModule(URL.createObjectURL(new Blob([W], { type: "text/javascript" }))));
+      rd.get(c).then(() => { const w = new AudioWorkletNode(c, "etap", { numberOfInputs: 1, numberOfOutputs: 0 }); w.port.onmessage = (e) => { if (!me.at) me.at = performance.now() - 4096 / 24; me.buf.push(e.data); }; old.call(src, w); });
+    }
+    return old.call(this, d, ...r);
+  }; })();
+</script>
+<script>
 const wid=(u,s)=>({user:u,server:s||'c.us',_serialized:u+'@'+(s||'c.us'),toString(){return this._serialized}});
 const chats={};const addChat=(u,title,s)=>{const id=wid(u,s);return chats[id._serialized]={id,formattedTitle:title,isGroup:false,contact:{name:title},msgs:{getModelsArray:()=>[]}}};
 addChat('12025550101','John USA');addChat('34911234567','Maria Spain');addChat('9647701234567','Ahmed Iraq');addChat('8801712345678','Rahim Bangladesh');addChat('2348012345678','Ada Nigeria');addChat('8613800138000','老王');
