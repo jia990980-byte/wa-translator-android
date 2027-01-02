@@ -8,8 +8,6 @@ import android.provider.Settings;
 
 /** 各个牌子的手机，「允许后台一直运行」藏在不同的地方：认出牌子，打开对的那一页，说清楚点哪里 */
 final class Brand {
-    private Brand() {}
-
     final String title, how;
     private final String[][] pages;
 
