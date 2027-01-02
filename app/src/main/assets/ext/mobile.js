@@ -65,7 +65,7 @@
   try { var lc = localStorage.getItem("wat_login_cc"); if (lc) LOGIN.cc = lc; } catch (e) {}
   // 网断过，登录页会自己重新打开（page-hook.js）：填过的号码、选的方式不能丢；正在拿关联码的接着拿
   var FORM = "__wat_login_form";
-  function keepForm(go, redo) { try { sessionStorage.setItem(FORM, JSON.stringify({ num: LOGIN.num, cc: LOGIN.cc, tab: LOGIN.tab, go: go ? Date.now() : 0, redo: redo ? 1 : 0 })); } catch (e) {} }
+  function keepForm(go, redo) { try { sessionStorage.setItem(FORM, JSON.stringify({ num: LOGIN.num, cc: LOGIN.cc, tab: LOGIN.tab, go: go ? Date.now() : 0, redo: redo ? 1 : 0, swap: LOGIN.swap ? 1 : 0 })); } catch (e) {} }
   try {
     var ff = JSON.parse(sessionStorage.getItem(FORM) || "null");
     if (ff) {
@@ -73,6 +73,7 @@
       var re = JSON.parse(sessionStorage.getItem("__wat_login_re") || "[]").pop() || 0;
       LOGIN.resume = !!LOGIN.num && LOGIN.tab === "phone" && Date.now() - ff.go < 90000 && (!!ff.redo || Date.now() - re < 30000);
       LOGIN.redone = !!ff.redo;
+      LOGIN.swap = LOGIN.resume && !!ff.swap; // 给过一个码、后来作废了：新码出来时要说一声
     }
   } catch (e) {}
   function loginNet() { return html.getAttribute("data-wat-sick") || ""; } // net 网断了；wait 网通了，在等 WhatsApp 恢复
@@ -218,7 +219,7 @@
   function askCode(cc, raw, again) {
     var s = LOGIN, tn = tidyNum(cc, raw);
     s.cc = cc; s.num = tn.num;
-    if (!again) s.redone = false;
+    if (!again) s.redone = s.swap = false;
     if (s.num.length < 6) { s.err = "请输入完整的手机号"; renderLogin(); return; }
     if (tn.cc) { s.cc = tn.cc; try { localStorage.setItem("wat_login_cc", s.cc); } catch (e) {} }
     s.full = "+" + (tn.cc ? tn.cc + " " : "") + tn.num;
@@ -302,7 +303,7 @@
     if (s.note !== note) { s.note = note; if (box) renderLogin(); }
     if (now - s.netAsk > 5000 && window.__watWebOk) { s.netAsk = now; window.__watWebOk().then(function (ok) { if (!ok) s.netOk = 0; else if (!s.netOk) s.netOk = Date.now(); }); }
     if (!s.netOk || now - s.netOk < 15000) return;
-    if (!s.redone) { s.redone = true; s.netOk = now; keepForm(true, true); location.reload(); return; }
+    if (!s.redone) { s.redone = true; s.netOk = now; s.swap = true; keepForm(true, true); location.reload(); return; }
     s.step = "form"; s.code = s.note = ""; s.renewAt = 0; s.err = "关联码没出来，再点一次「获取关联码」"; linkOver(); keepForm(); waGoPhone(); if (box) renderLogin();
   }
   function loginTick() {
@@ -344,7 +345,8 @@
     if (s.step === "wait" || s.step === "code") {
       if (code && (code !== s.code || s.renewAt)) {
         linkOn();
-        s.note = s.step === "code" ? (code === s.code ? "" : "换了新的关联码，旧的不能用了，用这个") : "";
+        s.note = s.swap || (s.step === "code" && code !== s.code) ? "换了新的关联码，旧的不能用了，用这个" : "";
+        s.swap = false;
         s.code = code; s.step = "code"; s.redone = false; s.renewAt = 0; keepForm(); renderLogin(); return;
       }
       if (s.step === "wait") {

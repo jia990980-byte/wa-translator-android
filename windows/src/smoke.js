@@ -13,7 +13,8 @@ module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls
   try {
     await sleep(45000);
     out.wa = await waWin.webContents.executeJavaScript(`({
-      url: location.href, title: document.title, light: (() => { try { return !window.require('__debug').modulesMap.WAWebSocketModel.factoryFinished; } catch (e) { return null; } })(), // 登录页是不是轻量版 contentScript: document.documentElement.dataset.watContent || '',
+      url: location.href, title: document.title, light: (() => { try { return !window.require('__debug').modulesMap.WAWebSocketModel.factoryFinished; } catch (e) { return null; } })(),
+      contentScript: document.documentElement.dataset.watContent || '',
       pageHook: !!window.__watPageHook, notifyHook: !!window.__watNotify, sharedArrayBuffer: typeof SharedArrayBuffer, rail: !!document.querySelector('.wsh-rail'),
       crossOriginIsolated: self.crossOriginIsolated, loginQr: !!document.querySelector('canvas'),
       text: document.body.innerText.replace(/\\s+/g, ' ').slice(0, 300)

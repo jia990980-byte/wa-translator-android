@@ -41,6 +41,8 @@ jobs:
           exit 0
       - name: 检查
         shell: bash
+        env:
+          ONLY: '第一次打开' # 空着就是全部
         run: |
           export OUT="$(cygpath -w "$RUNNER_TEMP/out")" SETUP="$(cygpath -w "$RUNNER_TEMP/WA-translator-Setup.exe")"
           mkdir -p "$RUNNER_TEMP/out"
