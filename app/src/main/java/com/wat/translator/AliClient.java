@@ -116,13 +116,18 @@ final class AliClient {
     }
 
     /** 普通对话（给通话总结用） */
-    static String chatText(Context c, String model, String sys, String user) throws Exception {
+    static String chatText(Context c, String model, String sys, String user) throws Exception { return chatText(c, model, sys, user, 0.2, 0); }
+
+    /** maxTokens 大于 0：写短东西用，关掉「先想一想」，快一些 */
+    static String chatText(Context c, String model, String sys, String user, double temperature, int maxTokens) throws Exception {
         JSONObject body = new JSONObject();
         body.put("model", model);
-        body.put("temperature", 0.2);
+        body.put("temperature", temperature);
+        if (maxTokens > 0) body.put("max_tokens", maxTokens).put("enable_thinking", false);
         body.put("messages", new JSONArray()
             .put(new JSONObject().put("role", "system").put("content", sys))
             .put(new JSONObject().put("role", "user").put("content", user)));
+        if (maxTokens > 0) return chat(c, body, 40000, 30000, 15000);
         return chat(c, body, 60000);
     }
 

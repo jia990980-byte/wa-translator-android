@@ -10,6 +10,8 @@
   var html = document.documentElement;
   html.classList.add("wat-mobile");
 
+  var every = window.__watEvery; // 省力的定时器（shim.js）：滑动时不跑，界面没变化也不跑
+
   // ---------- 按手机屏幕宽度排版 ----------
   // 已登录：按手机宽度排（列表/聊天分开）；
   // 未登录（登录页是电脑宽屏排版）：整页按 1024 宽排好再缩小到刚好铺满屏幕，不会超出右边
@@ -462,7 +464,8 @@
   function syncChat() {
     var v = !!document.getElementById("main");
     if (v !== chatOpen) { chatOpen = v; html.classList.toggle("wat-chat-open", v); }
-    if (!v) { kbChat = boxNow = null; return; }
+    if (!v) { kbChat = boxNow = endBox = null; return; }
+    watchEnd();
     var box = document.querySelector(BOX);
     if (!box) return;
     if (box !== boxNow) { boxNow = box; boxAt = Date.now(); }
@@ -470,195 +473,68 @@
     if (document.activeElement !== box || Date.now() - boxAt < 1500) guardBox(box);
   }
 
-  // 消息两边的大边距（电脑大屏用的 57/62px）改小：客户消息贴左、你的消息贴右
-  var slimDone = new WeakSet();
-  function slimRow(row) {
-    var stack = [[row, 0]];
-    while (stack.length) {
-      var it = stack.pop(), e = it[0], d = it[1];
-      if (!slimDone.has(e)) {
-        slimDone.add(e);
-        var cs = getComputedStyle(e);
-        if (parseFloat(cs.paddingLeft) >= 20) e.style.setProperty("padding-left", "10px", "important");
-        if (parseFloat(cs.paddingRight) >= 20) e.style.setProperty("padding-right", "10px", "important");
-      }
-      if (d < 6) for (var i = 0; i < e.children.length && i < 6; i++) stack.push([e.children[i], d + 1]);
-    }
+  // ---------- 图片、视频按手机屏幕缩小 ----------
+  // WhatsApp 给图片写死了电脑上的尺寸。消息一放进页面、还没画出来时就按尺寸算好比例，不会先大后小跳一下
+  var MSG = '[data-testid="msg-container"]', MEDIA = '[data-testid="image-thumb"], [data-testid="video-content"], [data-testid="sticker"]';
+  function sizeOf(m) {
+    for (var n = m, i = 0; n && i < 4; n = n.parentElement, i++) if (parseFloat(n.style.width) >= 60) return [parseFloat(n.style.width), parseFloat(n.style.height)];
+    var k = m.querySelector('[style*="width"]');
+    return k && parseFloat(k.style.width) >= 60 ? [parseFloat(k.style.width), parseFloat(k.style.height)] : null;
   }
-  // WhatsApp 顶部里面怎么套层不固定（手机上头像和名字包在一起），不能按第几块去排：
-  // 按“名字”和“名字右边那几个按钮”找到各自那一块打上记号，mobile.css 只认记号
-  function layoutHeader(head) {
-    var name = head.querySelector("span[data-wat-name]") || head.querySelector("span[dir='auto']");
-    if (!name) return;
-    var nr = name.getBoundingClientRect();
-    var btns = Array.prototype.filter.call(head.querySelectorAll("button, [role='button']"), function (b) {
-      if (b.contains(name) || b.querySelector("img, button, [role='button']") || !b.querySelector("svg, [data-icon]")) return false;
-      var r = b.getBoundingClientRect();
-      return r.width > 0 && r.left > nr.left + 20;
-    });
-    if (!btns.length) return;
-    function lca(a, b) { var n = a; while (n && !n.contains(b)) n = n.parentElement; return n; }
-    function childOf(top, n) { while (n && n.parentElement !== top) n = n.parentElement; return n; }
-    var row = lca(name, btns[btns.length - 1]);
-    if (!row || !head.contains(row)) return;
-    var mark = new Map(), n;
-    for (n = row; n && n !== head; n = n.parentElement) mark.set(n, "row"); // 这一行和它外面套的层：占满整个顶部
-    var left = childOf(row, name), col = left;
-    btns.forEach(function (b) {
-      var a = childOf(row, b);
-      if (!a || a === left) return;
-      mark.set(a, "acts");
-      for (var w = b.parentElement; w && w !== a && w !== row; w = w.parentElement) if (!mark.has(w)) mark.set(w, "wrap");
-      mark.set(b, "btn");
-    });
-    // 头像：从名字往外一层层找，旁边那个四四方方、在名字左边的就是（不管它和名字是不是包在一起）
-    function looksAvatar(c) {
-      var r = c.getBoundingClientRect();
-      return r.width >= 28 && r.width <= 64 && Math.abs(r.width - r.height) <= 4 && r.right <= nr.left + 4;
-    }
-    for (n = name; n && n !== row; n = n.parentElement) {
-      var av = Array.prototype.find.call(n.parentElement.children, function (c) { return c !== n && looksAvatar(c); });
-      if (!av) continue;
-      mark.set(av, "avatar");
-      col = n; // 名字和地区时间放在头像右边这一块
-      if (n !== left) for (var q = n.parentElement; q && q !== row; q = q.parentElement) mark.set(q, "left");
-      break;
-    }
-    if (col && col !== name) mark.set(col, "title");
-    // 这一行里剩下的东西不占地方，免得把按钮从右边顶开
-    Array.prototype.forEach.call(row.children, function (c) {
-      if (!mark.has(c) && c !== left && !c.querySelector("button, [role='button'], img") && c.getBoundingClientRect().width) mark.set(c, "out");
-    });
-    head.querySelectorAll("[data-wat-h]").forEach(function (e) { if (!mark.has(e) && e.dataset.watH !== "out") e.removeAttribute("data-wat-h"); });
-    mark.forEach(function (v, e) { if (e.dataset.watH !== v) e.dataset.watH = v; });
-  }
-  function compactHeader(m) {
-    var head = m.querySelector("header");
-    if (!head) return;
-    hideTagButton(head);
-    layoutHeader(head);
-    var g = head.querySelector("[data-wat-h='acts']") || head.lastElementChild;
-    if (!g) return;
-    g.querySelectorAll("button, [role='button']").forEach(function (b) {
-      if (b.dataset.watNoCall) return;
-      if (/support calling|不支持通话|不支持拨打|无法通话/i.test(b.getAttribute("aria-label") || b.getAttribute("title") || "")) {
-        b.dataset.watNoCall = "1";
-        var w = b;
-        while (w.parentElement && w.parentElement !== g && w.parentElement.children.length === 1) w = w.parentElement;
-        w.style.setProperty("display", "none", "important");
-      }
-    });
-    g.querySelectorAll("button").forEach(function (b) {
-      if (b.dataset.watCompact) return;
-      var svgs = b.querySelectorAll("svg");
-      if (b.getBoundingClientRect().width < 56 || svgs.length < 2) return;
-      b.dataset.watCompact = "1";
-      b.style.setProperty("border", "0", "important");
-      for (var i = 1; i < svgs.length; i++) {
-        var w = svgs[i];
-        while (w.parentElement && w.parentElement !== b && w.parentElement.children.length === 1) w = w.parentElement;
-        w.style.setProperty("display", "none", "important");
-      }
-    });
-  }
-  // 顶部的标签按钮在手机上只是一个孤零零的彩色圆点，把名字挤成两行：收起来（标签在右上角 ⋮ 里管）
-  function isDot(b) {
-    var dot = false, big = false;
-    b.querySelectorAll("*").forEach(function (e) {
-      var r = e.getBoundingClientRect(), tag = e.tagName.toLowerCase();
-      if ((tag === "svg" || tag === "img") && r.width >= 16) { big = true; return; }
-      if (r.width < 6 || r.width > 15 || Math.abs(r.width - r.height) > 1) return;
-      var cs = getComputedStyle(e);
-      if (tag === "svg" || (parseFloat(cs.borderTopLeftRadius) > 0 && cs.backgroundColor !== "rgba(0, 0, 0, 0)")) dot = true;
-    });
-    return dot && !big;
-  }
-  function hideTagButton(g) {
-    g.querySelectorAll("button, [role='button']").forEach(function (b) {
-      if (b.dataset.watTag || !b.getBoundingClientRect().width || b.querySelector("button, [role='button']")) return;
-      var label = (b.getAttribute("aria-label") || "") + "|" + (b.getAttribute("title") || "");
-      if (/call|通话|视频|video|search|搜索|查找|menu|菜单|更多|more/i.test(label)) return;
-      var tag = /标签|添加到列表|add to list|label/i.test(label) || !!b.querySelector('[data-testid="list-icon"], [data-icon*="label"]');
-      if (!tag && ((b.textContent || "").trim() || !isDot(b))) return;
-      b.dataset.watTag = "1";
-      var w = b;
-      while (w.parentElement && w.parentElement !== g && w.parentElement.children.length === 1) w = w.parentElement;
-      w.style.setProperty("display", "none", "important");
-    });
-  }
-  // 图片、视频、语音条原来按电脑屏幕排，手机上太大：把整个气泡按比例缩小。
-  // 只缩里面的图片的话，气泡还是原来那么大，会留下一大圈绿边。气泡里的字再放回原来大小
-  var ROW_ZOOM = 0.92;   // mobile.css 里整条消息的缩小比例
-  function bubbleOf(row, inner) {
-    var limit = row.offsetWidth - 40, found = null;
-    for (var n = inner; n && n !== row; n = n.parentElement) if (n.offsetWidth > 0 && n.offsetWidth <= limit) found = n;
-    return found;
-  }
-  function counterZoom(bubble) {
-    var k = parseFloat(bubble.dataset.watK || "1");
-    if (!(k < 1)) return;
-    var inv = (1 / k).toFixed(3);
-    bubble.querySelectorAll(".wat-slot, span.selectable-text").forEach(function (t) {
-      if (t.dataset.watCz === inv || t.parentElement.closest("[data-wat-cz]")) return;
-      t.dataset.watCz = inv;
-      t.style.setProperty("zoom", inv, "important");
-    });
-  }
-  function shrinkBubble(row) {
-    var slider = row.querySelector('[role="slider"]'), inner = null, mw = 0, mh = 0;
-    var voice = !!slider && !!row.querySelector('[aria-label*="语音"], [aria-label*="voice" i]');
-    if (voice) inner = slider;
-    else {
-      var list = row.querySelectorAll('div[style*="width"][style*="height"], img, video');
-      for (var i = 0; i < list.length; i++) {
-        var w = list[i].offsetWidth, h = list[i].offsetHeight;
-        if (w >= 150 && h >= 80) { if (!inner) inner = list[i]; mw = Math.max(mw, w); mh = Math.max(mh, h); }
-      }
-    }
-    if (!inner) return;
-    var bubble = row.querySelector("[data-wat-bubble]") || bubbleOf(row, inner);
-    if (!bubble) return;
-    var key = voice ? "voice" : mw + "x" + mh;
-    if (bubble.dataset.watBubble !== key) {
-      var bw = bubble.offsetWidth * ROW_ZOOM;
-      var k = voice ? window.innerWidth * 0.64 / bw : Math.min(window.innerWidth * 0.7 / bw, screen.height * 0.26 / (mh * ROW_ZOOM));
-      k = Math.min(1, Math.max(0.6, k));
-      bubble.setAttribute("data-wat-bubble", key);
-      bubble.dataset.watK = k.toFixed(3);
-      if (k < 1) bubble.style.setProperty("zoom", k.toFixed(3), "important");
-      else bubble.style.removeProperty("zoom");
-    }
-    counterZoom(bubble);
-  }
-  // 系统提示、新客户名片、「添加为联系人」提示卡：按手机缩小
-  function fitCards(m) {
-    m.querySelectorAll('[id="msg-notification-container"]').forEach(function (c) {
-      if (!c.offsetHeight) return;
-      var z = c.offsetHeight > 150 ? "0.82" : "0.92";
-      if (c.dataset.watCard === z) return;
-      c.dataset.watCard = z;
-      c.style.setProperty("zoom", z, "important");
-    });
-    m.querySelectorAll("button, [role='button']").forEach(function (b) {
-      if (!/^(添加为联系人|添加|Add( to contacts)?)$/i.test((b.textContent || "").trim())) return;
-      if (b.closest('[id="msg-notification-container"], header, [data-wat-card]')) return;
-      for (var n = b.parentElement; n && n !== m && n.offsetHeight < 360; n = n.parentElement) {
-        if (!/知晓|阅读了|回复发送者|whether you|sender/i.test(n.textContent || "")) continue;
-        n.dataset.watCard = "0.8";
-        n.style.setProperty("zoom", "0.8", "important");
-        break;
-      }
-    });
-  }
-  function tidyChat() {
-    var m = document.getElementById("main");
+  function dressMsg(c) {
+    var m = c.querySelector(MEDIA);
     if (!m) return;
-    var name = m.querySelector("header span[dir='auto']");
-    if (name && !name.dataset.watName) name.dataset.watName = "1";
-    compactHeader(m);
-    var rows = m.querySelectorAll('[role="row"]');
-    for (var i = 0; i < rows.length; i++) { slimRow(rows[i]); shrinkBubble(rows[i]); }
-    fitCards(m);
+    var wh = sizeOf(m);
+    if (!wh) return;
+    var W = window.innerWidth, k = Math.min(1, W * 0.66 / wh[0], wh[1] ? screen.height * 0.36 / wh[1] : 1), v = k.toFixed(3);
+    if (c.dataset.watK !== v) { c.dataset.watK = v; c.style.setProperty("--wat-media", v); }
+  }
+  new MutationObserver(function (list) {
+    var rows = false;
+    for (var i = 0; i < list.length; i++) for (var j = 0; j < list[i].addedNodes.length; j++) {
+      var n = list[i].addedNodes[j];
+      if (n.nodeType !== 1) continue;
+      var host = n.closest && n.closest(MSG);
+      if (host) dressMsg(host); else if (n.firstElementChild) n.querySelectorAll(MSG).forEach(dressMsg);
+      if (!rows && !host && n.firstElementChild && (n.matches('[role="row"]') || n.querySelector('[role="row"] [data-id]'))) rows = true;
+    }
+    if (rows) quiet();
+  }).observe(html, { childList: true, subtree: true });
+
+  // ---------- 「安全码已更改」一条接一条：只留最后一条；中间空下来的日期也收起来 ----------
+  function quiet() {
+    var c = document.querySelector('#main [data-testid="conversation-panel-messages"] > [tabindex="0"]');
+    if (!c) return;
+    var next = "", any = false;
+    for (var k = c.lastElementChild; k; k = k.previousElementSibling) {
+      if (k.getAttribute("tabindex") === "-1") { // 日期
+        k.toggleAttribute("data-wat-quiet", !any && !!next);
+        any = false;
+        continue;
+      }
+      var rows = k.querySelectorAll('[role="row"]');
+      for (var i = rows.length - 1; i >= 0; i--) {
+        var s = rows[i].querySelector('[data-testid="system_message"]'), safe = !!s && /安全码|security code/i.test(s.textContent);
+        rows[i].toggleAttribute("data-wat-quiet", safe && next === "safe");
+        if (!safe || next !== "safe") any = true;
+        next = safe ? "safe" : "msg";
+      }
+    }
+  }
+
+  // ---------- 本来停在最下面的：译文接上去、键盘弹出来以后，还停在最下面 ----------
+  var endBox = null, endOn = true;
+  var endWatch = window.ResizeObserver && new ResizeObserver(function () { if (endBox && endOn) endBox.scrollTop = endBox.scrollHeight; });
+  function watchEnd() {
+    var s = document.querySelector('#main [data-testid="conversation-panel-messages"]');
+    if (s === endBox || !endWatch) return;
+    endWatch.disconnect();
+    endBox = s;
+    endOn = true;
+    if (!s) return;
+    s.addEventListener("scroll", function () { endOn = s.scrollHeight - s.scrollTop - s.clientHeight < 70; }, { passive: true });
+    endWatch.observe(s);
+    Array.prototype.forEach.call(s.children, function (c) { endWatch.observe(c); });
   }
 
   // 打开着的抽屉/资料页：找它左上角的「返回/关闭」按钮
@@ -755,11 +631,12 @@
     else if (maxR === 0 && cur !== 1) c.style.removeProperty("zoom");
   }
 
-  setInterval(function () { tagLayout(); syncChat(); tidyChat(); fitLayer2(); }, 500);
+  every(400, function () { tagLayout(); syncChat(); fitLayer2(); });
   // 打开、关掉聊天要马上换版面：晚半拍的话，WhatsApp 右边那张空白页（广告）会闪一下
   new MutationObserver(function () {
     if (!!document.getElementById("main") === chatOpen) return;
-    tagLayout(); syncChat(); tidyChat();
+    tagLayout(); syncChat();
+    if (window.__watShellNow) window.__watShellNow(); // 底部导航、返回箭头跟着马上换，不慢半拍
   }).observe(html, { childList: true, subtree: true });
 
   // ---------- App 开着时来了新消息：顶上弹一条，点它打开那个聊天 ----------
@@ -817,16 +694,16 @@
   };
 
   // WhatsApp 的「接收通知」弹窗：App 里用不上浏览器通知，自动点「以后再说」
-  setInterval(function () {
+  every(1500, function () {
     if (!document.getElementById("side")) return;
-    var btns = document.querySelectorAll("button, [role='button']");
+    var btns = document.querySelectorAll("[role='dialog'] button, [data-animate-modal-popup] button, [role='dialog'] [role='button'], [data-animate-modal-popup] [role='button']");
     for (var i = 0; i < btns.length; i++) {
       var b = btns[i], t = (b.textContent || "").trim();
       if (!/^(以后再说|Not now|Later)$/i.test(t)) continue;
       var box = b.closest("[role='dialog'], [data-animate-modal-popup]") || b.parentElement && b.parentElement.parentElement && b.parentElement.parentElement.parentElement;
       if (box && /通知|notification/i.test(box.textContent || "")) { b.click(); return; }
     }
-  }, 1500);
+  }, 30000);
 
   // 底部导航栏：常用的「对话、动态、设置」留着，其余收进「更多」
   var NAV_MAIN = /^(对话|Chats|动态|Status|Updates|设置|Settings)$/i;
@@ -837,7 +714,7 @@
     return b;
   }
   function setMore(open) { html.classList.toggle("wat-more-open", !!open); }
-  setInterval(function () {
+  every(1500, function () {
     var rail = document.querySelector('[data-wat-pane="rail"]');
     var box = rail && rail.firstElementChild;
     if (!box) return;
@@ -863,7 +740,7 @@
       mk.addEventListener("click", function (e) { e.stopPropagation(); setMore(false); });
       document.body.appendChild(mk);
     }
-  }, 1500);
+  }, 30000);
   // 抽屉打开时点外面：只收起抽屉，不让这一下点到后面的聊天
   ["pointerdown", "mousedown", "click", "touchstart"].forEach(function (ev) {
     document.addEventListener(ev, function (e) {
@@ -876,16 +753,24 @@
     }, true);
   });
 
+  // 列表顶上 WhatsApp 的广告条（「找到新顾客」这类）：不显示
+  every(1500, function () {
+    var side = document.getElementById("side");
+    for (var k = side && side.firstElementChild; k; k = k.nextElementSibling) {
+      if (k.id === "pane-side" || k.hasAttribute("data-wat-ad") || k.childElementCount === 0 || k.querySelector("#pane-side, [role='textbox'], input, [role='tab']")) continue;
+      if (k.querySelector("button") && /新顾客|新客户|广告|推广|advertis|promote/i.test(k.textContent)) k.setAttribute("data-wat-ad", "1");
+    }
+  }, 15000);
   // 列表顶上的「开启后台同步」提示条：App 用不上，自动关掉
-  setInterval(function () {
-    var side = document.getElementById("side") || document.body;
-    var sp = Array.prototype.find.call(document.querySelectorAll("span"), function (x) { return x.children.length === 0 && /后台同步|background sync/i.test(x.textContent || ""); });
+  every(2000, function () {
+    var bar = document.querySelector('[data-testid="chat-butterbar"]');
+    var sp = bar && Array.prototype.find.call(bar.querySelectorAll("span"), function (x) { return x.children.length === 0 && /后台同步|background sync/i.test(x.textContent || ""); });
     if (!sp) return;
     for (var p = sp, i = 0; i < 7 && p; i++, p = p.parentElement) {
       var c = p.querySelector("button[aria-label='关闭'], button[aria-label='Close'], [role='button'][aria-label='关闭'], [role='button'][aria-label='Close']");
       if (c) { c.click(); return; }
     }
-  }, 2000);
+  }, 30000);
 
   // 诊断
   function snapshot() {
@@ -916,9 +801,6 @@
     }
     return out.join("\n");
   }
-  var chatSnap = "";
-  setInterval(function () { if (chatOpen) chatSnap = snapshot(); }, 4000);
-
   // ---------- 弹出菜单（标签、更多…）被屏幕边切掉时，挪回屏幕里 ----------
   // 只挪「比屏幕窄的弹出菜单」。整页的面板（设置、个人主页…）一律不动：以前会左右来回挪，页面一直晃。
   function fixPopups() {
@@ -950,7 +832,7 @@
       m.style.setProperty("translate", want + "px 0", "important");
     });
   }
-  setInterval(fixPopups, 250);
+  every(250, fixPopups, 3000);
   // 弹窗按电脑宽度排、超出屏幕的（例如「此群组已无法访问」）：整个缩到屏幕里
   function inSideScroller(e, top) {
     for (var n = e.parentElement; n && n !== top; n = n.parentElement) {
@@ -980,7 +862,7 @@
       box.style.setProperty("zoom", Math.max(0.55, (W - 20) / (hi - lo)).toFixed(3), "important");
     });
   }
-  setInterval(fitDialogs, 300);
+  every(300, fitDialogs, 3000);
   // ---------- 点开图片/视频的大图页面：黑底白图标，左右滑动翻页 ----------
   var viewerEl = null;
   var V_CLOSE = '[aria-label="关闭"], [aria-label="Close"], [data-icon="x-viewer"], [data-icon="x"], [data-icon="x-refreshed"]';
@@ -1025,7 +907,7 @@
       if (fg !== null && fg < 0.65) e.setAttribute("data-wat-lt", "1");
     }
   }
-  var V_PREV = /^(上一个|上一张|Previous)$/i, V_NEXT = /^(下一个|下一张|Next)$/i;
+  var V_PREV = /^(上一个|上一张|上一步|Previous)$/i, V_NEXT = /^(下一个|下一张|下一步|Next)$/i;
   function viewerArrow(dir) {
     if (!viewerEl) return null;
     var x = Array.prototype.find.call(viewerEl.querySelectorAll("[aria-label], [data-icon]"), function (n) {
@@ -1044,9 +926,13 @@
     if (!viewerEl) return;
     viewerEl.setAttribute("data-wat-viewer", "1");
     paintViewer(viewerEl);
+    // 下面那条小图在大图外面，单独一块
+    for (var k = viewerEl; k && k.parentElement && k.parentElement.childElementCount < 2; ) k = k.parentElement;
+    var strip = k && k.nextElementSibling;
+    if (strip && getComputedStyle(strip).position === "absolute" && !strip.hasAttribute("data-wat-strip")) strip.setAttribute("data-wat-strip", "1");
     [viewerArrow(-1), viewerArrow(1)].forEach(function (b) { if (b) b.setAttribute("data-wat-arrow", "1"); });
   }
-  setInterval(tendViewer, 250);
+  every(250, tendViewer, 3000);
   function closeViewer() {
     var x = viewerEl && viewerEl.isConnected && viewerEl.querySelector(V_CLOSE);
     if (!x) return false;
@@ -1104,7 +990,7 @@
     app.style.setProperty("width", Math.round(cw / k) + "px", "important");
     app.style.setProperty("max-width", "none", "important");
   }
-  setInterval(fitEmoji, 300);
+  every(300, fitEmoji, 3000);
 
   // ---------- 聊天列表：记下每一行的号码（给跟进阶段标签、聊天顶部查号用） ----------
   var chatsMap = {}, chatsAt = 0, chatsN = -1;
@@ -1117,34 +1003,53 @@
     chatsN = (e.data.list || []).length;
     chatsAt = Date.now();
   });
+  // 每一行：名字后面是中文名，头像角上是国旗，跟进中的客户带阶段标签。行一出现就写好，不会先空着再跳一下
+  function put(box, cls, text, tag) {
+    var x = box.querySelector(":scope > ." + cls);
+    if (text === null) { if (x) x.remove(); return null; }
+    if (!x) { x = document.createElement(tag || "span"); x.className = cls; box.appendChild(x); }
+    if (x.textContent !== text) x.textContent = text;
+    return x;
+  }
+  function dressRow(cell) {
+    var t = cell.querySelector('[data-testid="cell-frame-title"]'), s = t && (t.querySelector("span[title]") || t.querySelector('span[dir="auto"]'));
+    if (!s || !s.parentElement) return;
+    var name = s.getAttribute("title") || s.textContent, pn = chatsMap[normName(name)] || "", box = s.parentElement;
+    if (!box.dataset.watHolder) box.dataset.watHolder = "1";
+    var zh = window.__watNameZh && !(window.__watNamesOff && window.__watNamesOff()) ? window.__watNameZh(name) : "";
+    put(box, "wat-row-zh", zh || null);
+    var meta = put(box, "wat-row-meta", pn ? "" : null);
+    if (meta && meta.dataset.pn !== pn) { meta.dataset.pn = pn; meta.removeAttribute("data-stage"); }
+    var face = cell.firstElementChild, pic = face && (face.querySelector("img, svg") || face.firstElementChild);
+    while (pic && pic !== face && getComputedStyle(pic).position !== "relative") pic = pic.parentElement;
+    if (pic && pic !== face) put(pic, "wat-flag", (pn && window.__watFlag && window.__watFlag(watTzCode(pn))) || null, "i");
+  }
   function annotateList() {
     if (chatOpen) return;
     if (Date.now() - chatsAt > (chatsN > 0 ? 30000 : 3000)) { chatsAt = Date.now(); window.postMessage({ __wat: "chats-req", reqId: Date.now() }, "*"); }
-    var pane = document.getElementById("side");
+    var pane = document.getElementById("pane-side");
     if (!pane) return;
-    var spans = pane.querySelectorAll('span[title], [role="listitem"] span[dir="auto"], [role="row"] span[dir="auto"]');
-    var seen = new Set();
-    for (var i = 0; i < spans.length; i++) {
-      var s = spans[i];
-      if (s.closest(".wat-row-meta")) continue;
-      var title = normName(s.getAttribute("title") || s.textContent);
-      var pn = chatsMap[title];
-      if (pn) { var row = s.closest('[role="listitem"], [role="row"]') || s.parentElement; if (seen.has(row)) continue; seen.add(row); }
-      var holder = s.parentElement;
-      if (!holder) continue;
-      var meta = holder.querySelector(":scope > .wat-row-meta");
-      if (!pn) { if (meta) meta.remove(); continue; }
-      var cc = typeof watTzCode === "function" ? watTzCode(pn) : "";
-      var t = cc ? watLocalTime(cc) : null;
-      if (!t) { if (meta) meta.remove(); continue; }
-      var text = ""; // 地区和时间只在聊天界面顶部显示；这里只留跟进阶段的小标签
-      if (!meta) { meta = document.createElement("span"); meta.className = "wat-row-meta"; holder.appendChild(meta); }
-      if (meta.dataset.pn !== pn) meta.dataset.pn = pn;
-      if (!holder.dataset.watHolder) holder.dataset.watHolder = "1";
-      if (meta.textContent !== text) meta.textContent = text;
+    if (pane !== listBox) {
+      listBox = pane;
+      listWatch.disconnect();
+      listWatch.observe(pane, { childList: true, subtree: true, attributes: true, attributeFilter: ["title"] });
     }
+    pane.querySelectorAll(CELL).forEach(dressRow);
   }
-  setInterval(annotateList, 1500);
+  var CELL = '[data-testid="cell-frame-container"]', listBox = null;
+  var listWatch = new MutationObserver(function (list) {
+    var todo = new Set();
+    list.forEach(function (x) {
+      if (x.type === "attributes") { var c = x.target.closest(CELL); if (c) todo.add(c); return; }
+      x.addedNodes.forEach(function (n) {
+        if (n.nodeType !== 1 || /wat-/.test(n.className || "")) return;
+        var own = n.closest(CELL);
+        if (own) todo.add(own); else n.querySelectorAll(CELL).forEach(function (c) { todo.add(c); });
+      });
+    });
+    todo.forEach(dressRow);
+  });
+  every(1200, annotateList, 20000);
   // 聊天顶部查不到号码时，用聊天列表里同名的那个
   window.__watPnByName = function (name) {
     var pn = chatsMap[normName(name)];
@@ -1154,11 +1059,11 @@
 
   // ---------- 打语音电话前：语音同传面板 ----------
   var VOICES = [
-    ["clone", "实时复刻（你的声音）", "通话里先学你的声音：第一句是标准音，之后就是你的声音"],
+    ["clone", "我自己的声音", "通话里先学你的声音：第一句是标准音，之后就是你的声音。"],
     ["Tina", "温暖女声", ""], ["Serena", "温柔女声", ""], ["Maia", "知性女声", ""],
     ["Ethan", "阳光男声", ""], ["Andre", "沉稳男声", ""], ["Harvey", "低沉男声", ""]
   ];
-  var QUICK = ["en", "ar", "fr", "pt", "es", "ru", "hi", "ur", "ms", "id", "tr", "ja", "ko", "vi", "th"];
+  var QUICK = ["en", "ar", "fr", "es", "pt", "ru", "ur", "hi", "tr", "id", "ms"];
   var bypass = false, sheet = null;
 
   function isVoiceCallButton(el) {
@@ -1212,12 +1117,11 @@
       head.appendChild(x);
       box.appendChild(head);
       var hero = el("div", "wat-sheet-hero");
-      hero.appendChild(el("span", "wat-say me", "你说中文"));
-      hero.appendChild(el("span", "wat-say them", "对方听到" + langName(lang)));
+      hero.append(el("span", "", "你说中文"), el("i", "", "→"), el("span", "", "客户听到" + langName(lang)));
       box.appendChild(hero);
 
       box.appendChild(el("div", "wat-sheet-label", "客户的语言"));
-      var chips = el("div", "wat-sheet-card wat-chips");
+      var chips = el("div", "wat-chips");
       var codes = showAll ? (WAT_LANGS || []).map(function (l) { return l[0].split("-")[0]; }).filter(function (c, i, a) { return c !== "zh" && mute.indexOf(c) < 0 && a.indexOf(c) === i; }) : QUICK.slice();
       if (codes.indexOf(lang) < 0) codes.unshift(lang);
       codes.forEach(function (c) {
@@ -1227,7 +1131,7 @@
         chips.appendChild(b);
       });
       if (!showAll) {
-        var more = el("button", "wat-chip wat-chip-more", "更多语言 ›");
+        var more = el("button", "wat-chip wat-chip-more", "更多…");
         more.type = "button";
         more.onclick = function () { showAll = true; render(); };
         chips.appendChild(more);
@@ -1235,23 +1139,21 @@
       box.appendChild(chips);
 
       box.appendChild(el("div", "wat-sheet-label", "用谁的声音"));
-      var list = el("div", "wat-sheet-card wat-voices");
+      var list = el("div", "wat-chips two"), say = "";
       VOICES.forEach(function (v) {
-        var row = el("label", "wat-voice-row");
-        var r = el("input"); r.type = "radio"; r.name = "wat-voice"; r.checked = v[0] === voice;
-        r.onchange = function () { voice = v[0]; render(); };
-        row.appendChild(r);
-        row.appendChild(el("span", "wat-voice-name", v[1]));
-        list.appendChild(row);
-        if (v[2] && v[0] === voice) list.appendChild(el("div", "wat-voice-note", v[2]));
+        var b = el("button", "wat-chip" + (v[0] === voice ? " on" : ""), v[1]);
+        b.type = "button";
+        b.onclick = function () { voice = v[0]; render(); };
+        list.appendChild(b);
+        if (v[0] === voice) say = v[2];
       });
       box.appendChild(list);
-      box.appendChild(el("div", "wat-sheet-foot", "只对这通电话有效，接通后自动开始同传。通话请戴耳机。"));
+      box.appendChild(el("div", "wat-sheet-foot", say + "只对这通电话有效，接通后自动开始。通话请戴耳机。"));
 
       var btns = el("div", "wat-sheet-btns");
-      var direct = el("button", "wat-sheet-direct", "改为直接拨打"); direct.type = "button";
+      var direct = el("button", "wat-sheet-direct", "直接拨打"); direct.type = "button";
       direct.onclick = function () { go(true); };
-      var call = el("button", "wat-sheet-call", "拨打"); call.type = "button";
+      var call = el("button", "wat-sheet-call", "带同传拨打"); call.type = "button";
       call.onclick = function () { go(false); };
       btns.appendChild(direct);
       btns.appendChild(call);
@@ -1287,7 +1189,7 @@
     var x = el("button", "wat-sheet-x", "×"); x.type = "button"; x.onclick = closeSheet;
     head.appendChild(x);
     box.appendChild(head);
-    var pre = el("pre", "wat-diag", "【列表页】\n" + snapshot() + "\n\n【聊天页】\n" + (chatSnap || "（还没打开过聊天：先点开一个聊天，返回后再看）"));
+    var pre = el("pre", "wat-diag", snapshot());
     box.appendChild(pre);
     back.appendChild(box);
     back.addEventListener("click", function (e) { if (e.target === back) closeSheet(); });
@@ -1327,5 +1229,5 @@
     };
     document.body.appendChild(g);
   }
-  setInterval(ensureGear, 1500);
+  every(1500, ensureGear, 8000);
 })();

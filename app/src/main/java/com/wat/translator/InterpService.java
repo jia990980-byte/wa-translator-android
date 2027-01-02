@@ -185,9 +185,10 @@ public class InterpService extends Service {
 
     void setLang(String l) {
         String base = (l.contains("-") ? l.substring(0, l.indexOf('-')) : l).toLowerCase();
+        // 每次都记下来：上一通是阿拉伯语、这一通选英语时，以前会漏记，客户听到的还是阿拉伯语
+        Prefs.sp(this).edit().putString("interpLang", base).apply();
         if (base.equals(lang)) return;
         lang = base;
-        Prefs.sp(this).edit().putString("interpLang", lang).apply();
         closeLt();
     }
 

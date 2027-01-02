@@ -28,9 +28,6 @@ html.wat-mobile:not(.wat-chat-open) [data-wat-pane="layer2"] { height: 100% !imp
 /* 对话框（标签、确认…）不超出屏幕 */
 html.wat-mobile [role="dialog"] { max-width: calc(100vw - 16px) !important; }
 
-/* ---------- 聊天气泡：最宽占屏幕八成，客户靠左、你靠右，一眼分得开 ---------- */
-html.wat-mobile #main [role="row"] > * > * > * > * > div:not(:has(img, video, canvas)):not([style*="width"]):not([data-wat-bubble] div) { max-width: 80% !important; }
-
 /* ---------- 左侧图标栏 → 左边抽屉（平时收起，点左上角 ☰ 滑出来） ---------- */
 html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] {
   display: flex !important; position: fixed !important; left: 0 !important; top: 0 !important; bottom: 0 !important; right: auto !important;
@@ -68,21 +65,9 @@ html.wat-mobile:not(.wat-chat-open):not(.wat-layer-open):not(.wl-on) .wat-menu-b
   align-items: center; justify-content: center; -webkit-tap-highlight-color: transparent;
 }
 .wat-menu-btn:active { background: rgba(11, 20, 26, 0.08) !important; }
-html.wat-mobile:not(.wat-chat-open):not(.wat-layer-open) [data-wat-pane="list"] header:first-of-type { padding-left: 46px !important; background: #fff !important; }
-@media (prefers-color-scheme: dark) { html.wat-mobile [data-wat-pane="list"] header:first-of-type { background: #111b21 !important; } }
+html.wat-mobile:not(.wat-chat-open):not(.wat-layer-open) [data-wat-pane="list"] header:first-of-type { padding-left: 46px !important; background: var(--p-card, #fff) !important; }
 .wat-drawer-mask { display: none; }
 
-
-/* ---------- 聊天页顶部：名字占剩下的宽度，右边按钮挨紧，标签按钮只留图标 ---------- */
-html.wat-mobile #main header { padding-left: 4px !important; padding-right: 2px !important; }
-html.wat-mobile #main header button[aria-label="添加到列表"] > span + span,
-html.wat-mobile #main header button[aria-label="Add to list"] > span + span { display: none !important; }
-html.wat-mobile #main header button[aria-label="目录"],
-html.wat-mobile #main header button[aria-label="Catalog"] { display: none !important; }
-html.wat-mobile #main header button:has([data-testid="list-icon"]) > :not(:first-child) { display: none !important; }
-html.wat-mobile #main header button:has([data-testid="list-icon"]) { border: 0 !important; width: auto !important; min-width: 0 !important; padding: 0 6px !important; }
-html.wat-mobile #main header button[aria-label="添加到列表"],
-html.wat-mobile #main header button[aria-label="Add to list"] { border: 0 !important; width: auto !important; }
 
 /* 诊断文字 */
 .wat-diag { font: 10.5px/1.45 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-all; background: #fff; border-radius: 12px; padding: 10px; margin: 8px 0 0; color: #111b21; }
@@ -96,85 +81,34 @@ html.wat-mobile .wat-row-meta:empty { flex: 0 0 auto; }
 html.wat-mobile .wat-row-meta:empty:not([data-stage]) { display: none; }
 
 /* 弹出框、同传窗口不超出屏幕 */
-html.wat-mobile .wat-cv { width: min(94vw, 380px) !important; left: 3vw !important; right: auto !important; }
 html.wat-mobile .wat-panel, html.wat-mobile .wat-numwarn { width: min(88vw, 320px) !important; }
 
 /* ---------- 打电话前的「语音同传」面板（从下往上弹出） ---------- */
 @keyframes wat-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes wat-rise { from { transform: translateY(100%); } to { transform: translateY(0); } }
-
-.wat-sheet-mask {
-  position: fixed; inset: 0; z-index: 3000;
-  background: rgba(10, 14, 22, 0.45);
-  display: flex; align-items: flex-end;
-  animation: wat-fade 0.18s ease-out;
-}
-.wat-sheet {
-  width: 100%; max-height: 90vh; overflow-y: auto;
-  background: #f2f3f6; border-radius: 30px 30px 0 0;
-  padding: 0 14px calc(14px + env(safe-area-inset-bottom));
-  box-sizing: border-box; color: #14161a;
-  font-family: system-ui, -apple-system, "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", sans-serif;
-  box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.16);
-  animation: wat-rise 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
-}
+.wat-sheet-mask { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: flex-end; background: rgba(12, 16, 26, .42); animation: wat-fade .18s ease-out; }
+.wat-sheet { width: 100%; max-height: 90vh; overflow-y: auto; box-sizing: border-box; padding: 0 14px; border-radius: 26px 26px 0 0; background: var(--wsh-bg, #f4f6fa); color: var(--p-ink, #10192b); font-family: system-ui, -apple-system, "PingFang SC", "HarmonyOS Sans SC", "Noto Sans SC", sans-serif; animation: wat-rise .24s cubic-bezier(.2, .8, .2, 1); }
 .wat-sheet * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-/* 顶部深色区：拖条、标题、这通电话两边各说什么 */
-.wat-sheet-grip { width: auto; height: 18px; margin: 0 -14px; background: #1452cc; position: relative; }
-.wat-sheet-grip::after { content: ""; position: absolute; left: 50%; top: 8px; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: rgba(255,255,255,.3); }
-.wat-sheet-head { display: flex; align-items: center; justify-content: space-between; margin: 0 -14px; padding: 2px 18px 4px; background: #1452cc; color: #fff; }
-.wat-sheet-title { font-size: 19px; font-weight: 700; letter-spacing: 0.3px; }
-.wat-sheet-x {
-  border: none; background: rgba(255,255,255,.14); color: #fff;
-  width: 30px; height: 30px; border-radius: 50%;
-  font-size: 18px; line-height: 30px; padding: 0; text-align: center;
-}
-.wat-sheet-hero { margin: 0 -14px; padding: 6px 18px 16px; background: #1452cc; border-radius: 0 0 26px 26px; display: flex; flex-direction: column; gap: 6px; }
-.wat-say { max-width: 80%; padding: 8px 14px; font-size: 15px; }
-.wat-say.me { align-self: flex-start; background: #fff; color: #14161a; border-radius: 18px 18px 18px 5px; }
-.wat-say.them { align-self: flex-end; background: #dce8ff; color: #0b2a6b; font-weight: 700; border-radius: 18px 18px 5px 18px; }
-.wat-sheet-label { font-size: 13.5px; font-weight: 700; color: #14161a; margin: 16px 4px 8px; }
-.wat-sheet-card { background: #fff; border-radius: 20px; padding: 12px; }
-
-/* 语言选项 */
-.wat-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.wat-chip {
-  border: 1px solid transparent; background: #f3f4f7; color: #14161a;
-  border-radius: 999px; padding: 0 15px; min-height: 36px; font-size: 14.5px;
-  font-family: inherit; transition: background 0.15s, color 0.15s;
-}
+.wat-sheet button { font-family: inherit; }
+.wat-sheet-grip { height: 20px; position: relative; }
+.wat-sheet-grip::after { content: ""; position: absolute; left: 50%; top: 7px; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: #cdd1d9; }
+.wat-sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 0 0 4px 6px; }
+.wat-sheet-title { font-size: 19px; line-height: 34px; font-weight: 700; }
+.wat-sheet-x { width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; background: var(--c6b, #e8edf5); color: var(--c6, #4a5a74); font-size: 20px; line-height: 34px; text-align: center; }
+/* 这通电话两边各说什么、听到什么 */
+.wat-sheet-hero { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 8px; padding: 15px 14px; border-radius: 20px; background: #1b5ce6; color: #fff; font-size: 16.5px; line-height: 24px; font-weight: 600; }
+.wat-sheet-hero i { font-style: normal; font-size: 20px; opacity: .7; }
+.wat-sheet-label { margin: 18px 6px 9px; font-size: 13px; font-weight: 600; color: var(--p-sub, #69758a); }
+.wat-chips { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.wat-chips.two { grid-template-columns: repeat(3, 1fr); }
+.wat-chip { min-width: 0; min-height: 42px; padding: 0 4px; border: 0; border-radius: 14px; background: var(--p-card, #fff); color: var(--p-ink, #10192b); font-size: 14.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wat-chip.on { background: #1b66f5; color: #fff; font-weight: 700; }
-.wat-chip-more { background: #e9f0fe; color: #1553c7; font-weight: 600; }
-
-/* 声音选项：整行可点，右侧自定义圆点 */
-.wat-sheet-card.wat-voices { padding: 4px 14px; }
-.wat-voice-row {
-  display: flex; align-items: center; gap: 12px; min-height: 46px;
-  border-bottom: 1px solid #eceef2; font-size: 15.5px; cursor: pointer;
-}
-.wat-voice-row:last-child { border-bottom: none; }
-.wat-voice-row input {
-  -webkit-appearance: none; appearance: none; margin: 0; flex: 0 0 auto;
-  width: 22px; height: 22px; border-radius: 50%; border: 2px solid #cdd2da; background: #fff;
-  display: grid; place-content: center; transition: border-color 0.15s;
-}
-.wat-voice-row input::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: #fff; transform: scale(0); transition: transform 0.15s; }
-.wat-voice-row input:checked { border-color: #1b66f5; background: #1b66f5; }
-.wat-voice-row input:checked::after { transform: scale(1); }
-.wat-voice-name { flex: 1; }
-.wat-voice-note { font-size: 12.5px; color: #6e737d; padding: 0 0 10px 34px; margin-top: -6px; line-height: 1.5; border-bottom: 1px solid #eceef2; }
-
-.wat-sheet-foot { font-size: 12.5px; color: #6e737d; margin: 12px 4px 14px; line-height: 1.55; text-align: center; }
-.wat-sheet-btns { display: flex; gap: 10px; align-items: center; position: sticky; bottom: calc(-14px - env(safe-area-inset-bottom)); margin: 0 -14px calc(-14px - env(safe-area-inset-bottom)); padding: 10px 14px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(rgba(242,243,246,0), #f2f3f6 14px); }
-.wat-sheet-direct {
-  flex: 0 0 auto; border: 0; background: #fff; color: #14161a;
-  font-size: 15px; font-weight: 600; min-height: 50px; padding: 0 18px; border-radius: 25px; font-family: inherit;
-}
-.wat-sheet-call {
-  flex: 1; border: none; background: linear-gradient(135deg, #1b66f5, #3b82f6); color: #fff; font-family: inherit;
-  font-size: 17px; font-weight: 700; min-height: 50px; border-radius: 25px; letter-spacing: 1px;
-}
-.wat-sheet-direct:active, .wat-sheet-call:active, .wat-chip:active { transform: scale(0.97); }
+.wat-chip-more { background: var(--p-soft, #eaf1ff); color: var(--p-blue, #1b66f5); font-weight: 600; }
+.wat-voice-note, .wat-sheet-foot { margin: 10px 6px 0; font-size: 12.5px; line-height: 19px; color: var(--p-sub, #69758a); }
+.wat-sheet-btns { position: sticky; bottom: 0; display: flex; gap: 10px; margin: 0 -14px; padding: 16px 14px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(rgba(244, 246, 250, 0), var(--wsh-bg, #f4f6fa) 14px); }
+.wat-sheet-direct, .wat-sheet-call { min-height: 50px; border: 0; border-radius: 25px; }
+.wat-sheet-direct { flex: 0 0 auto; padding: 0 20px; background: var(--p-card, #fff); color: var(--p-ink, #10192b); font-size: 15.5px; font-weight: 600; }
+.wat-sheet-call { flex: 1; background: #1b66f5; color: #fff; font-size: 16.5px; font-weight: 700; }
 
 /* ---------- 右下角小齿轮（只在列表页） ---------- */
 .wat-gear {
@@ -201,16 +135,7 @@ html.wat-chat-open .wat-gear, html.wat-layer-open .wat-gear { display: none; }
 .wat-gear-menu button:active { background: #f0f2f5; }
 
 @media (prefers-color-scheme: dark) {
-  .wat-sheet { background: #0b141a; color: #e9edef; }
-  .wat-sheet-btns { background: linear-gradient(rgba(11,20,26,0), #0b141a 14px); }
-  .wat-sheet-card { background: #16242b; }
-  .wat-sheet-label { color: #e9edef; }
-  .wat-chip { background: #22333b; color: #e9edef; }
-  .wat-chip.on { background: #1b66f5; color: #fff; }
-  .wat-chip-more { background: #16294d; color: #9dc0ff; }
-  .wat-voice-row, .wat-voice-note { border-color: #26363d; }
-  .wat-voice-row input { background: transparent; border-color: #54656f; }
-  .wat-sheet-direct { background: #22333b; color: #e9edef; }
+  body.dark .wat-sheet-btns { background: linear-gradient(rgba(12, 16, 23, 0), var(--wsh-bg) 14px); }
   .wat-gear, .wat-gear-menu { background: #1f2c33; color: #e9edef; }
   html.wat-mobile:not(.wat-chat-open) [data-wat-pane="rail"] { background: #111b21 !important; }
   html.wat-mobile:not(.wat-chat-open):not(.wat-layer-open):not(.wl-on) .wat-menu-btn { color: #e9edef; }
@@ -303,30 +228,6 @@ html.wat-mobile:not(.wat-login) [data-wat-root],
 html.wat-mobile:not(.wat-login) .two,
 html.wat-mobile:not(.wat-login) .three { min-height: 0 !important; height: 100% !important; top: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important; }
 
-/* ---------- 聊天记录整体缩小一号（图片、视频在 mobile.js 里另外缩） ---------- */
-html.wat-mobile #main [role="row"] { zoom: 0.92; }
-
-/* ---------- 聊天顶部：图标收窄，名字优先，长名字换成两行 ---------- */
-html.wat-mobile #main header [data-wat-name] { display: -webkit-box !important; -webkit-box-orient: vertical !important; -webkit-line-clamp: 2 !important; white-space: normal !important; overflow: hidden !important; word-break: break-word !important; font-size: 15px !important; line-height: 18px !important; }
-/* 顶部重新排：返回、头像、名字（下面是地区和当地时间）占中间，右边几个按钮一样大、靠右。
-   只认 mobile.js 打的记号（data-wat-h），不认 WhatsApp 里第几层第几块 */
-html.wat-mobile #main header { height: 58px !important; min-height: 58px !important; padding-left: 4px !important; padding-right: 0 !important; align-items: center !important; gap: 0 !important; }
-html.wat-mobile #main header [data-wat-h="row"], html.wat-mobile #main header [data-wat-h="left"] { display: flex !important; flex-direction: row !important; align-items: center !important; flex: 1 1 0 !important; min-width: 0 !important; max-width: none !important; margin: 0 !important; padding: 0 !important; gap: 0 !important; }
-html.wat-mobile #main header [data-wat-h="row"] { width: 100% !important; }
-html.wat-mobile #main header [data-wat-h="avatar"] { zoom: 0.86; margin: 0 9px 0 0 !important; padding: 0 !important; flex: none !important; }
-html.wat-mobile #main header [data-wat-h="title"] { display: flex !important; flex-direction: column !important; justify-content: center !important; align-items: stretch !important; flex: 1 1 0 !important; min-width: 0 !important; max-width: none !important; margin: 0 4px 0 0 !important; padding: 0 !important; }
-html.wat-mobile #main header [data-wat-h="title"] > * { min-width: 0; max-width: 100%; }
-html.wat-mobile #main header [data-wat-h="acts"], html.wat-mobile #main header [data-wat-h="wrap"] { display: flex !important; flex-direction: row !important; align-items: center !important; align-self: center !important; flex: 0 0 auto !important; width: auto !important; min-width: 0 !important; height: 40px !important; margin: 0 !important; padding: 0 !important; gap: 0 !important; }
-html.wat-mobile #main header [data-wat-h="acts"] { justify-content: flex-end !important; margin-left: auto !important; }
-html.wat-mobile #main header [data-wat-h="btn"] { box-sizing: border-box !important; display: flex !important; flex: none !important; width: 37px !important; min-width: 37px !important; height: 40px !important; margin: 0 !important; padding: 0 !important; justify-content: center !important; align-items: center !important; text-align: center; }
-html.wat-mobile #main header [data-wat-h="btn"] div, html.wat-mobile #main header [data-wat-h="btn"] span { margin: 0 !important; padding: 0 !important; }
-html.wat-mobile #main header [data-wat-h="btn"] svg { max-width: 22px; max-height: 22px; }
-html.wat-mobile #main header [data-wat-h="out"] { position: absolute !important; }
-/* 中文名跟在名字后面；一行放不下就换到下一行；名字本身已经占两行时就不挤它了 */
-html.wat-mobile .wat-hdr-namerow { flex-direction: row !important; flex-wrap: wrap !important; max-height: 36px; overflow: hidden; }
-html.wat-mobile #main header .wat-hdr-namerow > [data-wat-name] { flex: 0 0 auto !important; max-width: 100% !important; }
-html.wat-mobile .wat-hdr-line { font-size: 11.5px; }
-html.wat-mobile .wat-hdr-zh { max-width: 100%; line-height: 15px; }
 /* 翻译失败时的「重试」单独占一行，不压住消息时间 */
 html.wat-mobile #main .wat-translation .wat-btn { display: block; margin: 4px 0 14px; }
 

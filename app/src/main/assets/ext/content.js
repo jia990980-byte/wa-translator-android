@@ -100,7 +100,18 @@
     return list.length ? [...list] : [...document.querySelectorAll("div.message-in, div.message-out")];
   }
 
+  const dirs = new WeakMap(); // 谁发的：认过一次就记住，不用每次都量位置
   function direction(msg) {
+    const had = dirs.get(msg);
+    if (had) return had;
+    const d = whoSent(msg);
+    if (d) { dirs.set(msg, d); if (window.__watEvery) msg.setAttribute("data-wat-dir", d); } // 手机版的样式要用
+    return d;
+  }
+  function whoSent(msg) {
+    // 每个气泡开头都有一段给读屏用的字：「你：」或者客户的名字
+    const lab = msg.querySelector('span[aria-label$="："], span[aria-label$=":"]');
+    if (lab) return /^(你|您|You)\s*[：:]$/i.test(lab.getAttribute("aria-label")) ? "out" : "in";
     if (msg.classList.contains("message-in") || msg.querySelector('[data-testid="tail-in"]')) return "in";
     if (msg.classList.contains("message-out") || msg.querySelector('[data-testid="tail-out"]')) return "out";
     // 连续消息没有“尾巴”，按气泡在聊天区的左右位置判断（对方在左，自己在右）
@@ -318,22 +329,27 @@
     return b;
   }
 
+  function hideSlot(slot) { slot.classList.add("wat-hidden"); if (slot.__host) slot.__host.removeAttribute("data-wat-tr"); }
   const LINK_ONLY = /^(?:https?:\/\/\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|(?:www\.\S+|(?:[a-z0-9-]+\.)+(?:com|net|org|cn|co|io|shop|store|info|biz|me|top|vip|app|ng|gh|ke|za|ae|sa|mx|br)(?:\/\S*)?))$/i;
   function processMsg(msg, own) {
     const textEl = getTextEl(msg);
     if (!textEl) return;
+    const existing = msg.querySelector(".wat-slot"), raw = textEl.textContent;
+    if (existing && existing.__raw === raw) return; // 字没变：不用再看（innerText 会让手机重新排一遍版，很慢）
     const text = textEl.innerText.trim();
     if (!text) return;
-
-    const existing = msg.querySelector(".wat-slot");
-    if (existing && existing.dataset.src === text) return;
+    if (existing && existing.dataset.src === text) { existing.__raw = raw; return; }
     if (existing) existing.remove();
     if (LINK_ONLY.test(text)) return; // 只有一个网址或邮箱：没什么可翻的
 
     const slot = document.createElement("div");
     slot.className = "wat-slot";
     slot.dataset.src = text;
+    slot.__raw = raw;
     const host = textEl.closest("div.copyable-text, [data-pre-plain-text]") || textEl.parentElement;
+    slot.__host = host;
+    if (window.__watZhTop) slot.dataset.top = "1";
+    else if (window.__watEvery) host.setAttribute("data-wat-tr", "1"); // 下面有中文：外文末尾不用再给时间留空（样式里用）
     // 中文放在外文下面；电脑版可以选放上面
     host.insertAdjacentElement(window.__watZhTop ? "beforebegin" : "afterend", slot);
 
@@ -341,7 +357,7 @@
     if (own) {
       const original = sentOriginalFor(text);
       if (original) {
-        if (norm(original) === norm(text)) { slot.classList.add("wat-hidden"); return; }
+        if (norm(original) === norm(text)) { hideSlot(slot); return; }
         const d = el("div", "wat-translation wat-own", original);
         d.title = "你发送时输入的中文原文（只有你自己看得到）";
         slot.replaceChildren(d);
@@ -417,7 +433,7 @@
       if (failed.size) setTimeout(retryFailed, 300);
       if (!t || sameLang(r.detected, settings.incomingLang) || norm(t) === norm(text)) {
         if (manual) slot.replaceChildren(el("span", "wat-note", "（已经是目标语言）"));
-        else { slot.replaceChildren(); slot.classList.add("wat-hidden"); }
+        else { slot.replaceChildren(); hideSlot(slot); }
         return;
       }
       const d = el("div", "wat-translation", t);
@@ -594,16 +610,16 @@
   function needsNameZh(name) {
     // 只翻译非拉丁字母的名字（阿拉伯文、俄文、泰文、印地文等）；已经有中文的不翻
     if (!name || /[\u4e00-\u9fff]/.test(name)) return false;
-    if (window.__watDeskShell) {
-      if (window.__watNamesOff && window.__watNamesOff()) return false;
-      return (name.match(/\p{L}/gu) || []).length >= 2; // 电脑版：英文等也译；纯号码、表情不译
+    if (window.__watNamesOff) {
+      if (window.__watNamesOff()) return false;
+      return (name.match(/\p{L}/gu) || []).length >= 2; // 英文等也译；纯号码、表情不译
     }
     return /[\u0400-\u04FF\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u0900-\u0DFF\u0E00-\u0E7F\u1000-\u109F\u1780-\u17FF\uAC00-\uD7AF\u3040-\u30FF]/.test(name);
   }
   function askNameZh(name) {
     if (nameZh[name] || nameAsking.has(name) || !needsNameZh(name)) return;
     nameAsking.add(name);
-    if (window.__watDeskShell) { // 电脑版：攒几个一起译，英文名也译
+    if (window.__watNamesOff) { // 攒几个一起译，英文名也译
       nameQueue.push(name);
       if (!nameTimer) nameTimer = setTimeout(sendNames, 400);
       return;
@@ -696,7 +712,23 @@
     e.style.top = Math.round(top) + "px";
     e.style.maxWidth = Math.max(40, Math.round(maxRight - left)) + "px";
   }
+  // 手机版：WhatsApp 顶部每一块都有固定的名字，直接用，不用量位置
+  function phoneHeader() {
+    if (!window.__watEvery) return false;
+    const col = document.querySelector('#main [data-testid="conversation-info-header-content"]');
+    if (!col) return !document.getElementById("main");
+    const nameEl = col.querySelector('[data-testid="conversation-info-header-chat-title"]') || col.querySelector("span[dir='auto']");
+    if (!nameEl) return false;
+    const name = (nameEl.textContent || "").replace(/[\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g, "").trim();
+    if (!name) return true;
+    refreshHeaderCC(name);
+    askNameZh(name);
+    const zh = window.__watNamesOff && window.__watNamesOff() ? "" : nameZh[name], t = curLocal;
+    writeHeader(col, nameEl, zh || "", !t ? "" : window.__watHdrTime ? window.__watHdrTime(t, curCC) : t.country + " " + t.time, !!(t && t.night), true);
+    return true;
+  }
   function updateHeaderInfo() {
+    if (phoneHeader()) return;
     const nameBox = hdrEl("wat-hdr-name");
     const timeBox = hdrEl("wat-hdr-time");
     const p = headerParts();
@@ -787,7 +819,7 @@
     savedHdrDiag = hdrDiag;
     try { chrome.storage.local.set({ watHdrDiag: hdrDiag + "（" + new Date().toLocaleTimeString() + "）" }); } catch (_) {}
   }
-  setInterval(updateHeaderInfo, 400);
+  if (window.__watEvery) window.__watEvery(400, updateHeaderInfo, 5000); else setInterval(updateHeaderInfo, 400);
 
   // ---------- 客户当地时间（按手机号区号） ----------
   let curCC = "";
@@ -1631,7 +1663,7 @@
 
     const err = el("div", "wat-cv-err", "");
     const list = el("div", "wat-cv-list");
-    const tip = el("div", "wat-cv-tip", "请戴耳机，不然喇叭里的声音会被麦克风收进去，又翻译一遍。");
+    const tip = el("div", "wat-cv-tip", "请戴耳机，不然喇叭的声音会被再翻译一遍。");
     box.append(head, ctrl, err, list, tip);
     document.body.appendChild(box);
     cv.box = box;
@@ -1789,7 +1821,10 @@
 
   // ---------- 监听页面变化（切换聊天、新消息） ----------
   let timer;
-  new MutationObserver(() => {
+  const isMsg = (n) => n.nodeType === 1 && (n.matches('[data-testid="msg-container"]') || !!(n.firstElementChild && n.querySelector('[data-testid="msg-container"]')));
+  new MutationObserver((list) => {
+    // 手机版：消息一放进页面，还没画出来就把译文的位置接上，顶部也一起写好，画面不会再跳一下
+    if (window.__watEvery && list.some((m) => [...m.addedNodes].some(isMsg))) { scan(); updateHeaderInfo(); }
     clearTimeout(timer);
     timer = setTimeout(() => { scan(); ensureWidget(); refreshCustomerLang(false); detectCallUi(); }, 250);
   }).observe(document.body, { childList: true, subtree: true });

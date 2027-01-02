@@ -286,7 +286,7 @@ public class MainActivity extends Activity {
         String langs = asset("ext/languages.js");
         String shim = asset("ext/shim.js");
         String content = asset("ext/content.js");
-        String css = asset("ext/content.css") + "\n" + asset("ext/mobile.css") + "\n" + asset("ext/shell.css");
+        String css = asset("ext/content.css") + "\n" + asset("ext/mobile.css") + "\n" + asset("ext/shell.css") + "\n" + asset("ext/phone.css");
         return (webTooOld() ? "window.__watOldWeb = " + webVersion() + ";\n" : "") + asset("ext/spoof.js") + "\n" + "(function(){ if (window.__watAppHook) return; window.__watAppHook = true;\n" + pageHook + "\n})();\n"
             + "(function(){\n"
             + "  function go(){ if (window.__watContent) return; window.__watContent = true;\n"

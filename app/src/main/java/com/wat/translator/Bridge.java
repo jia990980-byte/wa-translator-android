@@ -241,6 +241,15 @@ final class Bridge {
                         if (!Prefs.configured(ctx)) throw new Exception("请先在 App 设置里填写阿里云 Key 和业务空间 ID");
                         r.put("ok", true);
                         break;
+                    case "reply-tips":
+                        r.put("ok", true).put("tips", AiTools.replyTips(ctx, m));
+                        break;
+                    case "chat-summary":
+                        r.put("ok", true).put("summary", AiTools.chatSummary(ctx, m));
+                        break;
+                    case "names":
+                        r.put("ok", true).put("list", AiTools.namesZh(ctx, m.optJSONArray("list")));
+                        break;
                     case "call-summary":
                         r.put("ok", true).put("summary", summarizeCall(m.optString("id")));
                         break;
