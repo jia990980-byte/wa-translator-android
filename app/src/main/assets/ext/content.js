@@ -1257,31 +1257,64 @@
     return [...page.querySelectorAll('button, [role="button"]')].find((b) => !b.closest("#main footer") && /^(发送|發送|send\b)/i.test((b.getAttribute("aria-label") || "").trim())) || null;
   }
   const captionText = (box) => box.innerText.replace(/\n\n/g, "\n").trim();
-  let captionBusy = false, captionOk = "";
-  const captionWants = (box) => { const t = captionText(box); return captionBusy || (/[\u3400-\u9fff]/.test(t) && norm(t) !== norm(captionOk)); };
+  const HAN = /[\u3400-\u9fff]/;
+  let captionBusy = false;
+  const captionOk = new Set();    // 已经翻好的、不用翻的
+  const captionOf = new Map();    // 几张图各写各的配文：缩略图 → 它的配文
+  const captionNew = (t) => HAN.test(t) && !captionOk.has(norm(t));
+  const thumbNow = () => document.querySelector('[data-testid="media-editor-attachment-thumb"][aria-selected="true"]');
+  const captionOthers = () => { const cur = thumbNow(); return [...captionOf].filter(([t, x]) => t.isConnected && t !== cur && captionNew(x)).map(([t]) => t); };
+  const captionWants = (box) => captionBusy || captionNew(captionText(box)) || captionOthers().length > 0;
+  // 点别的缩略图之前，先记下这张写了什么
+  window.addEventListener("click", (e) => {
+    if (!e.target || !e.target.closest || !e.target.closest('[data-testid="media-editor-attachment-thumb"]')) return;
+    const box = captionBox(), t = thumbNow();
+    [...captionOf.keys()].forEach((k) => { if (!k.isConnected) captionOf.delete(k); });
+    if (box && t) captionOf.set(t, captionText(box));
+  }, true);
+  async function showThumb(t) {
+    if (!t || !t.isConnected) return null;
+    if (thumbNow() !== t) t.click();
+    for (let i = 0; i < 25; i++) { await sleep(60); if (thumbNow() === t && captionBox()) { await sleep(60); return captionBox(); } }
+    return null;
+  }
+  // 翻译一张图的配文。返回 false = 先别发
+  async function turnCaption(box, target) {
+    const text = captionText(box);
+    if (!captionNew(text)) return true;
+    let source = text;
+    if (window.__watPrice) {
+      source = await window.__watPrice(text);
+      if (source === null) { toast("已取消，还没有发送"); return false; }
+    }
+    toast("正在翻译配文…");
+    const t = ((await translate(source, target)).translated || "").trim();
+    if (!t) throw new Error("翻译结果为空");
+    if (!(await setInputText(box, t, text))) throw new Error("写不进去，已恢复原文");
+    rememberSent(t, source);
+    captionOk.add(norm(t));
+    if (settings.numberCheck !== false && watCompareNumbers(source, t)) { toast("配文里的数字对不上，还没发。核对好，再点一次发送", true); return false; }
+    return true;
+  }
   async function sendCaption(box) {
     if (captionBusy) return;
     captionBusy = true;
-    const text = captionText(box);
-    const fire = () => { const b = captionSend(box); if (!b) return false; sendClickBypass = true; try { b.click(); } finally { setTimeout(() => { sendClickBypass = false; }, 0); } return true; };
-    toast("正在翻译配文…");
+    const cur = thumbNow();
+    const fire = () => { const b = captionBox() && captionSend(captionBox()); if (!b) return false; sendClickBypass = true; try { b.click(); } finally { setTimeout(() => { sendClickBypass = false; }, 0); } return true; };
     try {
-      const target = await resolveTarget();
-      if (sameLang(target, settings.incomingLang) || (/^zh/i.test(target) && /^zh/i.test(settings.incomingLang))) { captionOk = text; fire(); return; }
-      let source = text;
-      if (window.__watPrice) {
-        source = await window.__watPrice(text);
-        if (source === null) { toast("已取消，还没有发送"); return; }
-        toast("正在翻译配文…");
+      const target = await resolveTarget(), others = captionOthers();
+      if (sameLang(target, settings.incomingLang) || (/^zh/i.test(target) && /^zh/i.test(settings.incomingLang))) { fire(); return; }
+      for (const t of others) {
+        const b = await showThumb(t);
+        if (!b) throw new Error("有一张图的配文没翻到，请点开那张看看");
+        if (!(await turnCaption(b, target))) return;
+        captionOf.set(t, captionText(b));
       }
-      const t = ((await translate(source, target)).translated || "").trim();
-      if (!t) throw new Error("翻译结果为空");
-      if (!(await setInputText(box, t, text))) throw new Error("写不进去，已恢复原文");
-      rememberSent(t, source);
-      captionOk = t;
-      if (settings.numberCheck !== false && watCompareNumbers(source, t)) { toast("配文里的数字对不上，还没发。核对好，再点一次发送", true); return; }
+      if (others.length) { box = await showThumb(cur); if (!box) throw new Error("请再点一次发送"); }
+      if (!(await turnCaption(box, target))) return;
       if (settings.previewFirst) { toast("配文已翻译成" + watLangLabel(target) + "，看没问题再点发送"); return; }
-      toast(fire() ? "配文已翻译成" + watLangLabel(target) + "，一起发送" : "配文已翻译好，请再点一次发送", !captionSend(box));
+      const ok = fire();
+      toast(ok ? "配文已翻译成" + watLangLabel(target) + "，一起发送" : "配文已翻译好，请再点一次发送", !ok);
     } catch (e) {
       toast("配文翻译失败：" + e.message + "（还没有发送）", true);
     } finally {
