@@ -760,6 +760,10 @@
       if (k.id === "pane-side" || k.hasAttribute("data-wat-ad") || k.childElementCount === 0 || k.querySelector("#pane-side, [role='textbox'], input, [role='tab']")) continue;
       if (k.querySelector("button") && /新顾客|新客户|广告|推广|advertis|promote/i.test(k.textContent)) k.setAttribute("data-wat-ad", "1");
     }
+    // 「消息通知已关闭」：说的是浏览器的通知。App 有自己的提醒，这条只会让人误会
+    document.querySelectorAll('#side [data-testid="chat-butterbar"] > *').forEach(function (k) {
+      k.toggleAttribute("data-wat-ad", /通知已关闭|接收.{0,8}通知|没有收到通知|notifications are off|get notif|not receiving notif/i.test(k.textContent));
+    });
   }, 15000);
   // 列表顶上的「开启后台同步」提示条：App 用不上，自动关掉
   every(2000, function () {

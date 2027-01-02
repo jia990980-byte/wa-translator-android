@@ -23,7 +23,7 @@ final class Bridge {
     private final Map<Integer, AliWs> ports = new HashMap<>();
 
     /** 这些设置以 App 设置页为准，网页改不了 */
-    private static final String[] NATIVE_KEYS = { "aliKey", "aliWorkspace", "aliRegion", "mtModel", "smartArabic", "callVoice", "aliVoice", "numberCheck", "callLog", "deepgramKey" };
+    private static final String[] NATIVE_KEYS = { "aliKey", "aliWorkspace", "aliRegion", "mtModel", "smartArabic", "callVoice", "aliVoice", "numberCheck", "callLog", "proxyOn", "deepgramKey" };
 
     Bridge(Context c, WebView w) {
         ctx = c.getApplicationContext();
@@ -319,9 +319,9 @@ final class Bridge {
     @JavascriptInterface
     public void barColor(final String top, final String bottom, final boolean dark) {
         web.post(() -> {
-            if (!(ctx instanceof android.app.Activity)) return;
+            if (!(web.getContext() instanceof android.app.Activity)) return;
             try {
-                android.view.Window w = ((android.app.Activity) ctx).getWindow();
+                android.view.Window w = ((android.app.Activity) web.getContext()).getWindow();
                 w.setStatusBarColor(android.graphics.Color.parseColor(top));
                 w.setNavigationBarColor(android.graphics.Color.parseColor(bottom));
                 int f = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;

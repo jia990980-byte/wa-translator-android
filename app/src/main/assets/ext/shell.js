@@ -299,7 +299,7 @@
       var pickLang = function (code) { s.close(); A().setCustomerLang(code).then(function () { refreshCinfo(true); }); };
       if (!DESK) {
         var often = el("div", "wsh-often");
-        ["en", "ar", "fr", "es", "pt", "ha", "sw", "fa", "ru"].forEach(function (k) {
+        ["en", "ar", "fr", "es", "pt", "ur", "fa", "ru", "hi"].forEach(function (k) {
           if (WAT_LANGS.some(function (l) { return l[0] === k; })) often.appendChild(btn(c.lang === k ? "on" : "", short(k), function () { pickLang(k); }));
         });
         s.body.append(often, note("你打中文，客户收到的是这个语言。每个客户单独记住。"));
