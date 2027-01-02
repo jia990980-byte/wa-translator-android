@@ -38,6 +38,7 @@ html.wat-mobile body.dark {
   --ptt-waveform-incoming-unplayed: #4a586f !important; --ptt-waveform-outgoing-unplayed: #5e7db8 !important; --ptt-waveform-outgoing-played: #a9c6ff !important; --ptt-thumb-outgoing-unplayed: #a9c6ff !important; --audio-track-incoming: #2c3646 !important; --audio-track-outgoing: #34517f !important;
 }
 
+html.wat-mobile, html.wat-mobile body { background-color: var(--p-chat) !important; } /* 键盘收起来那一下，露出来的底色和聊天一样 */
 /* 手机上不用一直露着滚动条 */
 html.wat-mobile *::-webkit-scrollbar { width: 0 !important; height: 0 !important; display: none; }
 
