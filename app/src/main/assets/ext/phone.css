@@ -38,6 +38,9 @@ html.wat-mobile body.dark {
   --ptt-waveform-incoming-unplayed: #4a586f !important; --ptt-waveform-outgoing-unplayed: #5e7db8 !important; --ptt-waveform-outgoing-played: #a9c6ff !important; --ptt-thumb-outgoing-unplayed: #a9c6ff !important; --audio-track-incoming: #2c3646 !important; --audio-track-outgoing: #34517f !important;
 }
 
+/* 手机上不用一直露着滚动条 */
+html.wat-mobile *::-webkit-scrollbar { width: 0 !important; height: 0 !important; display: none; }
+
 /* ---------- 聊天顶部：返回、头像、名字（下面是国家和当地时间）、按钮 ---------- */
 html.wat-mobile #main [data-testid="conversation-header"] { height: 60px !important; min-height: 60px !important; padding: 0 4px 0 36px !important; background: var(--p-card) !important; box-shadow: 0 1px 0 var(--p-line) !important; display: flex !important; align-items: center !important; }
 html.wat-mobile #main [data-testid="conversation-info-header"] { flex: 1 1 0 !important; min-width: 0 !important; height: 60px !important; display: flex !important; flex-direction: row !important; align-items: center !important; padding: 0 !important; margin: 0 !important; }

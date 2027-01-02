@@ -201,6 +201,7 @@
       if (i < 0) return;
       sheets.splice(i, 1);
       mask.remove();
+      if (!DESK) bars(false);
       if (typing && typing.isContentEditable && typing.isConnected && !sheets.length) typing.focus();
       if (opts.onClose && silent !== true) opts.onClose();
     };
@@ -220,6 +221,7 @@
     ["keydown", "keypress", "keyup", "paste"].forEach(function (ev) { mask.addEventListener(ev, function (e) { e.stopPropagation(); }); });
     document.body.appendChild(mask);
     sheets.push(s);
+    if (!DESK) bars(false);
     return s;
   }
   function note(text) { return el("div", "wsh-note", text); }
@@ -1506,6 +1508,7 @@
   function closePage() {
     if (pageEl) pageEl.remove();
     pageEl = null;
+    if (!DESK && document.body) bars(false);
     html.classList.remove("wsh-page-open");
   }
   var SUBS = { tr: renderTr, look: renderLook };
@@ -1523,6 +1526,7 @@
     pageEl.textContent = "";
     ({ calls: renderCalls, work: renderWork, me: SUBS[sub] || renderMe })[page](pageEl);
     pageEl.scrollTop = scroll;
+    if (!DESK) bars(false);
   }
   function pageHead(root, title, action, back) {
     var h = el("div", "wsh-head");
@@ -2875,6 +2879,19 @@
     }
     chatBar(chat && !viewer);
     composeBar(chat && !viewer);
+    bars(viewer);
+  }
+  // 手机最上面、最下面那两条的颜色跟着页面走，看着是一整页
+  var barSig = "";
+  function bars(viewer) {
+    if (!N.barColor) return;
+    var dark = viewer || document.body.classList.contains("dark"), full = sheets.length && $(".wsh-sheet.wsh-full");
+    var page2 = pageEl || full, top = viewer ? "#000000" : dark ? (page2 ? "#0c1017" : "#141b26") : page2 || html.classList.contains("wl-on") ? (page2 ? "#f4f6fa" : "#e8f0fe") : "#ffffff";
+    var low = viewer ? "#000000" : full ? top : $("#main") ? (dark ? "#0c111a" : getComputedStyle(html).getPropertyValue("--p-chat").trim() || "#edf1f7") : dark ? "#141b26" : "#ffffff";
+    if (!/^#[0-9a-f]{6}$/i.test(low)) low = dark ? "#0c111a" : "#edf1f7";
+    if (barSig === top + low + dark) return;
+    barSig = top + low + dark;
+    N.barColor(top, low, !!dark);
   }
   if (window.__watEvery) { window.__watEvery(300, tick, 2500); window.__watShellNow = tick; } else setInterval(tick, 300); // 手机上：滑动时不跑，界面没变化也不跑
   document.addEventListener("input", function (e) {

@@ -999,9 +999,11 @@
     if (e.source !== window || !e.data || e.data.__wat !== "chats-info") return;
     var m = {};
     (e.data.list || []).forEach(function (x) { m[normName(x.title)] = x.pn; });
+    var more = Object.keys(m).length !== Object.keys(chatsMap).length;
     chatsMap = m;
     chatsN = (e.data.list || []).length;
     chatsAt = Date.now();
+    if (more && !chatOpen && listBox) listBox.querySelectorAll(CELL).forEach(dressRow);
   });
   // 每一行：名字后面是中文名，头像角上是国旗，跟进中的客户带阶段标签。行一出现就写好，不会先空着再跳一下
   function put(box, cls, text, tag) {
@@ -1011,10 +1013,16 @@
     if (x.textContent !== text) x.textContent = text;
     return x;
   }
+  var strangers = {};
   function dressRow(cell) {
     var t = cell.querySelector('[data-testid="cell-frame-title"]'), s = t && (t.querySelector("span[title]") || t.querySelector('span[dir="auto"]'));
     if (!s || !s.parentElement) return;
     var name = s.getAttribute("title") || s.textContent, pn = chatsMap[normName(name)] || "", box = s.parentElement;
+    if (!pn && chatsN !== 0 && (strangers[name] || 0) < 3 && Date.now() - chatsAt > 1500) { // 新来的客户：号码还没记下，马上问一次
+      strangers[name] = (strangers[name] || 0) + 1;
+      chatsAt = Date.now();
+      window.postMessage({ __wat: "chats-req", reqId: chatsAt }, "*");
+    }
     if (!box.dataset.watHolder) box.dataset.watHolder = "1";
     var zh = window.__watNameZh && !(window.__watNamesOff && window.__watNamesOff()) ? window.__watNameZh(name) : "";
     put(box, "wat-row-zh", zh || null);

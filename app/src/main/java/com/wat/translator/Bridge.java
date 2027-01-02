@@ -315,6 +315,21 @@ final class Bridge {
     @JavascriptInterface
     public String notifyState() { return NotifyState.of(ctx); }
 
+    /** 手机最上面（时间、电量）和最下面那两条的颜色 */
+    @JavascriptInterface
+    public void barColor(final String top, final String bottom, final boolean dark) {
+        web.post(() -> {
+            if (!(ctx instanceof android.app.Activity)) return;
+            try {
+                android.view.Window w = ((android.app.Activity) ctx).getWindow();
+                w.setStatusBarColor(android.graphics.Color.parseColor(top));
+                w.setNavigationBarColor(android.graphics.Color.parseColor(bottom));
+                int f = android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                w.getDecorView().setSystemUiVisibility(dark ? 0 : f);
+            } catch (Exception ignored) {}
+        });
+    }
+
     /** 刚才在后台被手机暂停了几分钟（只说一次） */
     @JavascriptInterface
     public int justPaused() { return BgHealth.justPaused(ctx); }
