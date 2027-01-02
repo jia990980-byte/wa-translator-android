@@ -27,6 +27,18 @@ jobs:
           npm ci --no-audit --no-fund
           npm run dist
           cp dist/WA-translator-Setup.exe "$(cygpath -u "$RUNNER_TEMP")/"
+      - name: 和发布时一样的试跑，同时跑 6 个（登录页有两种，尽量都碰到）
+        shell: pwsh
+        working-directory: windows
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\out" | Out-Null
+          $ps = 1..6 | ForEach-Object { $env:WAT_SMOKE = "$env:RUNNER_TEMP\smoke$_"; Start-Process -FilePath "dist\win-unpacked\WA-translator.exe" -PassThru; Start-Sleep 4 }
+          foreach ($p in $ps) { if (-not $p.WaitForExit(240000)) { $p.Kill() } }
+          1..6 | ForEach-Object {
+            $f = "$env:RUNNER_TEMP\smoke$_\status.json"
+            if (Test-Path $f) { $s = Get-Content $f -Encoding UTF8 -Raw | ConvertFrom-Json; "试跑 $_ 通过=$($s.ok) 轻量登录页=$($s.wa.light) 二维码=$($s.wa.loginQr) 错误=$($s.errors -join ' ; ') 控制台 $(@($s.console).Count) 条 $(@($s.console)[0])" } else { "试跑 $_ 没有结果" }
+          } | Out-File -Encoding utf8 "$env:RUNNER_TEMP\out\smoke.txt"
+          exit 0
       - name: 检查
         shell: bash
         run: |

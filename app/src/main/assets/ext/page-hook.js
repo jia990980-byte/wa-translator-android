@@ -17,6 +17,14 @@
   // 读 WhatsApp 自己的数据：一定要等聊天列表出来（已登录、同步好）。
   // 扫码、同步的时候去读，会打乱它自己的加载顺序，WhatsApp 会报错
   const waReq = (name) => { if (!document.getElementById("side")) throw new Error("还没登录好"); return window.require(name); };
+  // 没登录时也要看的（连没连着、扫没扫过码）：只看它自己已经装好的。登录页有一种轻量版，大部分都没装，硬去要就一直报错
+  const waHas = (name) => {
+    if (document.getElementById("side")) return window.require(name); // 已登录
+    const m = window.require("__debug").modulesMap[name]; // 只查清单，不会动它的加载
+    if (!m || !m.factoryFinished || m.hasError) throw new Error("还没装好");
+    return window.require(name); // waHas：已经装好了
+  };
+  window.__watHas = waHas; // 手机版的 spoof.js 也用
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 
   let watErrs = () => [];
@@ -66,7 +74,7 @@
   window.addEventListener("message", (e) => {
     if (e.source !== window || !e.data || e.data.__wat !== "stuck-req") return;
     const out = { __wat: "stuck", state: "", synced: null, err: "" };
-    try { const s = window.require("WAWebSocketModel").Socket; out.state = String(s.state || ""); out.synced = typeof s.hasSynced === "boolean" ? s.hasSynced : null; } catch (_) {}
+    try { const s = waHas("WAWebSocketModel").Socket; out.state = String(s.state || ""); out.synced = typeof s.hasSynced === "boolean" ? s.hasSynced : null; } catch (_) {}
     try { out.err = watErrs().slice(-1).map((x) => x.msg.slice(0, 90)).join(""); } catch (_) {}
     post(out);
   });
@@ -78,7 +86,7 @@
   function nudge() {
     try { window.dispatchEvent(new Event("online")); } catch (_) {}
     try {
-      const s = window.require("WAWebSocketModel").Socket;
+      const s = waHas("WAWebSocketModel").Socket;
       if (WAITING.test(String(s.state)) && typeof s.poke === "function") s.poke();
     } catch (_) {}
   }
@@ -117,11 +125,12 @@
     const qr = document.querySelector("#app [data-ref]"), qrPage = !!qr || !!byId("link_device_qr_phone_number_link") || phoneLink();
     if (!qrPage && !byId("link-device-phone-number-entry-screen")) return null;
     let st = "";
-    try { st = String(window.require("WAWebSocketModel").Socket.state || ""); } catch (_) {}
+    try { st = String(waHas("WAWebSocketModel").Socket.state || ""); } catch (_) {}
     return /^(OPENING|PAIRING|TIMEOUT)$/.test(st) || (qrPage && !qr);
   }
+  // 手机扫过码没有：扫过以后 WhatsApp 就知道是谁在登录。看不出来的，只要出过码就当扫过，不去动它
   function scanned() {
-    try { const m = window.require("WAWebUserPrefsMeUser"); return ["getMaybeMePnUser", "getMaybeMeDevicePn", "getMaybeMeLidUser"].some((k) => typeof m[k] === "function" && !!m[k]()); } catch (_) { return false; }
+    try { const m = waHas("WAWebUserPrefsMeUser"); return ["getMaybeMePnUser", "getMaybeMeDevicePn", "getMaybeMeLidUser"].some((k) => typeof m[k] === "function" && !!m[k]()); } catch (_) { return sick.well; }
   }
   function recent(k) { try { return JSON.parse(sessionStorage.getItem(k) || "[]").filter((t) => Date.now() - t < 600000); } catch (_) { return []; } }
   document.addEventListener("input", () => { sick.typeAt = Date.now(); }, true);
@@ -130,6 +139,7 @@
     if (now - sick.tick > 10000) sick.at = sick.okAt = 0; // 手机切到后台停过：回来重新数
     sick.tick = now;
     window.__watLoginOk = !bad; // 手机版点「获取关联码」前先看这个
+    window.__watOnLogin = bad !== null;
     if (!bad) { sick.at = sick.okAt = 0; if (bad === false && !sick.well) { sick.well = true; try { sessionStorage.removeItem("__wat_login_bad"); } catch (_) {} } if (root.hasAttribute("data-wat-sick")) root.removeAttribute("data-wat-sick"); return; }
     if (!sick.at) sick.at = now;
     if (!sick.busy && now - sick.askAt > 4000) {

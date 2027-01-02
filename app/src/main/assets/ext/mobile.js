@@ -899,7 +899,7 @@
       if (/call|通话|视频|video/i.test(lab)) out.push("通话按钮 " + lab + " disabled=" + (b.disabled || b.getAttribute("aria-disabled")));
     });
     var reason = "";
-    try { var g = window.require && window.require("WAWebVoipGatingUtils"); reason = g ? (" 原因:" + JSON.stringify(g.getUnsupportedBrowserReason()) + " 可通话:" + g.isCallingEnabled()) : ""; } catch (e) { reason = " 原因读取失败"; }
+    try { var g = window.require && window.require("WAWebVoipGatingUtils"); /* 已登录：正在打电话 */ reason = g ? (" 原因:" + JSON.stringify(g.getUnsupportedBrowserReason()) + " 可通话:" + g.isCallingEnabled()) : ""; } catch (e) { reason = " 原因读取失败"; }
     out.push("能力 coi:" + window.crossOriginIsolated + " sab:" + typeof window.SharedArrayBuffer + " notif:" + typeof window.Notification + " sw:" + typeof window.SharedWorker + reason);
     out.push("chats " + chatsN + " hook " + !!window.__watPageHook + " vw " + window.innerWidth + " doc " + document.documentElement.scrollWidth);
     // 聊天顶部的层级和大小（不带名字），排版不对时看这个

@@ -11,6 +11,11 @@ const must = (s, from, to) => {
   return s.split(from).join(to);
 };
 
+// 没登录就去要 WhatsApp 自己的数据，会让它报错、打乱它的加载。只许走 waReq / waHas / waIn 这几个入口
+for (const f of ['page-hook.js', 'spoof.js', 'shell.js', 'mobile.js', 'content.js', 'shim.js']) read(f).split('\n').forEach((l, i) => {
+  if (/window\.require\(/.test(l) && !/waReq = |waHas|__debug|已登录/.test(l)) throw new Error(f + ' 第 ' + (i + 1) + ' 行：不能直接读 WhatsApp 的数据，要走 waReq / waHas / waIn');
+});
+
 // 网页里的翻译界面：放在预加载脚本的隔离环境里运行（和浏览器扩展一样，WhatsApp 网页碰不到）
 let content = read('content.js');
 // 电脑软件里没有“扩展”这个说法

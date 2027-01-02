@@ -93,8 +93,12 @@
   // ---------- 新消息提醒 ----------
   // 光靠网页自己发通知不够（它在前台时不发，也可能没开通知开关），所以直接看它内部的聊天数据：
   // 某个聊天多了未读、消息又是刚到的，就交给手机提醒。只读网页里已有的数据，不发任何请求。
+  var inside = false;
   function chats() {
-    try { return window.require("WAWebChatCollection").ChatCollection; } catch (e) { return null; }
+    // 进到聊天以后才读。没登录、正在关联时就去要，会打乱 WhatsApp 自己的加载，关联可能卡住
+    if (!inside) inside = !!document.getElementById("side");
+    if (!inside) return null;
+    try { return window.require("WAWebChatCollection").ChatCollection; } catch (e) { return null; } // 已登录
   }
   function chatName(c) {
     try { return String(c.formattedTitle || c.name || (c.contact && (c.contact.name || c.contact.pushname || c.contact.verifiedName)) || "WhatsApp"); } catch (e) { return "WhatsApp"; }
@@ -176,7 +180,8 @@
     if (!nv || !nv.beat || now - beatAt < 10000) return;
     beatAt = now;
     var st = "";
-    try { st = String(window.require("WAWebSocketModel").Socket.state || ""); } catch (e) {}
+    try { st = String(window.__watHas("WAWebSocketModel").Socket.state || ""); } catch (e) {}
+    if (!st && window.__watOnLogin) st = "UNPAIRED"; // 登录页的轻量版读不到状态：停在登录页就是没登录
     nv.beat(st);
   }
   if (window.WatNative) setInterval(function () { try { scanNew(); } catch (e) {} try { beat(); } catch (e) {} }, 1500);
@@ -189,7 +194,7 @@
       return true;
     }
     try {
-      var chat = chats().get(id), Cmd = window.require("WAWebCmd").Cmd;
+      var chat = chats().get(id), Cmd = window.require("WAWebCmd").Cmd; // 已登录
       if (chat) { (Cmd.openChatBottom || Cmd.openChatAt).call(Cmd, { chat: chat }); return true; }
     } catch (e) {}
     return false;

@@ -25,6 +25,9 @@ jobs:
         with:
           gradle-version: '8.14.3'
 
+      - name: 检查：没登录时不去读 WhatsApp 自己的数据
+        run: node windows/scripts/prepare.js
+
       - name: 编译
         run: |
           set -o pipefail

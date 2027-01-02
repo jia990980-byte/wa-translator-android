@@ -21,7 +21,7 @@ function fakeVpn() {
   });
   return new Promise((ok) => s.listen(0, '127.0.0.1', () => ok({ port: s.address().port, set(m) { mode = m; if (m !== 'ok') { for (const t of live) t.kill(m === 'hole'); live.clear(); } } })));
 }
-const LOOK = `(()=>{const g=(f)=>{try{return f()}catch(e){return '?'}};const app=document.getElementById('app');if(!app)return {页:document.title||'空'};const s=g(()=>window.require('WAWebSocketModel').Socket);
+const LOOK = `(()=>{const g=(f)=>{try{return f()}catch(e){return '?'}};const app=document.getElementById('app');if(!app)return {页:document.title||'空'};const s=g(()=>{const m=window.require('__debug').modulesMap.WAWebSocketModel;return m&&m.factoryFinished?window.require('WAWebSocketModel').Socket:{}});
 const r=document.querySelector('[data-ref]'),c=document.querySelector('#app canvas');const btn=r&&r.querySelector('button');const load=!!(r&&r.querySelector('svg circle,[role=progressbar],progress'));
 return {st:String(s.state),sm:String(s.stream),ref:r?r.dataset.ref:'',qr:!!c&&c.getBoundingClientRect().width>50,btn:btn?(btn.innerText||btn.getAttribute('aria-label')||'有按钮').slice(0,20):'',load,wat:[...document.querySelectorAll('.wsh-netbar,.wsh-boot>p')].map(x=>x.hidden||!x.offsetParent?'':x.innerText.replace(/\\n/g,' ').slice(0,40)).filter(Boolean).join('/'),m:window.__m||0,sick:document.documentElement.getAttribute('data-wat-sick')||''}})()`;
 // 号码登录：只用美国留给影视剧用的假号码（+1 202-555-01xx，永远不会分给真人），不会打扰任何人
@@ -38,14 +38,14 @@ const CASES = [
       app = await _electron.launch({ args: ['--no-sandbox', '--disable-gpu', APP], env: { ...process.env, XDG_CONFIG_HOME: home, https_proxy: url, http_proxy: url, no_proxy: 'localhost,127.0.0.1' }, timeout: 90000 });
       const page = () => app.windows().find((p) => /web\.whatsapp/.test(p.url()));
       const see = async () => { const p = page(); if (!p) return { 页: '没有 WhatsApp 页' }; return Promise.race([p.evaluate(LOOK).catch((e) => ({ 页: '读不到' })), z(4000).then(() => ({ 页: '没反应' }))]); };
+      const errs = []; const hook = (p) => p && p.on('console', (m) => { if (m.type() === 'error' && /Requiring|WAWeb/.test(m.text())) errs.push(m.text().slice(0, 160)); }); app.windows().filter((p) => !/waiting|background/.test(p.url())).forEach(hook); app.on('window', hook);
       let t0 = Date.now(), r = {}; while (Date.now() - t0 < 90000 && !(r.qr && r.ref)) { await z(1000); r = await see(); }
       log.push('二维码出来 ' + Math.round((Date.now() - t0) / 1000) + ' 秒'); await z(6000); await page().evaluate('window.__m=1');
       if (opt.quiet) await page().evaluate(`window.addEventListener('message',(e)=>{if(e.data&&e.data.__wat==='net-back')e.stopImmediatePropagation()},true)`);
       if (opt.num) { await page().getByText(/使用电话号码登录|改用电话号码|Log in with phone number/i).last().click(); await z(4000); }
-      log.push('登录页上有没有“我是谁”：' + await page().evaluate(`(()=>{const o={};try{const m=window.require('WAWebUserPrefsMeUser');for(const k of Object.keys(m))if(/^getMaybe/.test(k))try{o[k]=String(m[k]())}catch(e){o[k]='报错'}}catch(e){o.e=String(e).slice(0,60)}o.ls=Object.keys(localStorage).join(',').slice(0,400);return JSON.stringify(o)})()`));
       const shot = async (n) => { try { const b = await app.evaluate(async ({ BrowserWindow, session }) => (await BrowserWindow.getAllWindows().find((w) => w.webContents.session === session.fromPartition('persist:whatsapp')).webContents.capturePage()).toPNG().toString('base64')); fs.writeFileSync(path.join(OUT, n + '.png'), Buffer.from(b, 'base64')); } catch (e) { log.push('没拍到 ' + String(e).slice(0, 60)); } };
       let shots = 0;
-const KIND = `(()=>{try{return '连接 '+String(window.require('WAWebSocketModel').Socket.state)}catch(e){return '轻量登录页'}})()`;
+const KIND = `(()=>{try{const m=window.require('__debug').modulesMap;const f=(n)=>m[n]?(m[n].factoryFinished?'装好了':'没装好'):'没有';if(!m.WAWebSocketModel||!m.WAWebSocketModel.factoryFinished)return '轻量登录页（连接 '+f('WAWebSocketModel')+'，我是谁 '+f('WAWebUserPrefsMeUser')+'）';return '普通登录页 连接 '+String(window.require('WAWebSocketModel').Socket.state)+'（我是谁 '+f('WAWebUserPrefsMeUser')+'）'}catch(e){return '读不到 '+e}})()`;
       log.push(await page().evaluate(KIND));
       if (opt.ask) {
         if (opt.ask === 'idle') { await page().getByText(/使用电话号码登录/).last().click(); await z(200000); }
@@ -69,7 +69,8 @@ const KIND = `(()=>{try{return '连接 '+String(window.require('WAWebSocketModel
         if ((t > 5 && shots === 0) || (t > 45 && shots === 1) || (t > 120 && shots === 2)) { shots++; await shot(i + '_' + shots); log.push('   画面 ' + shots + '：' + await page().evaluate(`(()=>{const a=document.getElementById('app'),b=document.querySelector('.wsh-boot');return (a?a.innerText:'').replace(/\\s+/g,' ').slice(0,260)+' ｜进度条 '+!!(a&&a.querySelector('progress,[role=progressbar]'))+' ｜我们的提示 '+(b?b.innerText.replace(/\\n+/g,' '):'没有')})()`).catch(() => '读不到')); }
         await z(1000);
       }
-            if (how) log.push('结论：接上以后 ' + (good ? Math.round((good - back) / 1000) + ' 秒有新码' : '一直没有新码') + '；这中间旧码还露着 ' + stale + ' 秒');
+            log.push('WhatsApp 报错 ' + errs.length + ' 条' + (errs.length ? '，例如：' + errs[0] : ''));
+      if (how) log.push('结论：接上以后 ' + (good ? Math.round((good - back) / 1000) + ' 秒有新码' : '一直没有新码') + '；这中间旧码还露着 ' + stale + ' 秒');
     } catch (e) { log.push('出错 ' + String((e && e.stack) || e).slice(0, 500)); }
     try { await Promise.race([app.close(), z(5000)]); } catch (_) {}
     return '===== ' + name + '\n' + log.join('\n');

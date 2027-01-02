@@ -7,13 +7,13 @@ module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls
   const out = { ok: false, errors: waErrors, console: [] };
   const write = () => fs.writeFileSync(path.join(dir, 'status.json'), JSON.stringify(out, null, 1));
   fs.mkdirSync(dir, { recursive: true });
-  for (const w of [waWin, bgWin]) w.webContents.on('console-message', (e) => { if (/error|warning/.test(String(e.level)) && /wat|翻译|Uncaught|preload/i.test(e.message)) out.console.push(e.message.slice(0, 300)); });
+  for (const w of [waWin, bgWin]) w.webContents.on('console-message', (e) => { if (/error|warning/.test(String(e.level)) && /wat|翻译|Uncaught|preload|Requiring/i.test(e.message)) out.console.push(e.message.slice(0, 300)); });
   waWin.webContents.on('preload-error', (_, p, err) => out.errors.push('preload-error ' + p + ' ' + err.message));
   bgWin.webContents.on('preload-error', (_, p, err) => out.errors.push('preload-error ' + p + ' ' + err.message));
   try {
     await sleep(45000);
     out.wa = await waWin.webContents.executeJavaScript(`({
-      url: location.href, title: document.title, contentScript: document.documentElement.dataset.watContent || '',
+      url: location.href, title: document.title, light: (() => { try { return !window.require('__debug').modulesMap.WAWebSocketModel.factoryFinished; } catch (e) { return null; } })(), // 登录页是不是轻量版 contentScript: document.documentElement.dataset.watContent || '',
       pageHook: !!window.__watPageHook, notifyHook: !!window.__watNotify, sharedArrayBuffer: typeof SharedArrayBuffer, rail: !!document.querySelector('.wsh-rail'),
       crossOriginIsolated: self.crossOriginIsolated, loginQr: !!document.querySelector('canvas'),
       text: document.body.innerText.replace(/\\s+/g, ' ').slice(0, 300)
@@ -57,7 +57,7 @@ module.exports = async ({ dir, app, store, waWin, bgWin, openSettings, openCalls
       await sleep(1500);
       fs.writeFileSync(path.join(dir, name + '.png'), (await w.webContents.capturePage()).toPNG());
     }
-    if (out.console.some((x) => /WAWeb\w+/.test(x))) out.errors.push('没登录就去读了 WhatsApp 的数据');
+    if (out.console.some((x) => /WAWeb\w+|Requiring (unknown )?module/.test(x))) out.errors.push('没登录就去读了 WhatsApp 的数据');
     out.ok = !!(out.wa.contentScript && out.wa.pageHook && out.wa.rail && !out.errors.length);
   } catch (e) { out.errors.push(String((e && e.stack) || e)); }
   write();

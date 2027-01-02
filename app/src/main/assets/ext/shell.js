@@ -1384,9 +1384,16 @@
       i.textContent = n > 99 ? "99+" : n ? String(n) : "";
     });
   }
+  // WhatsApp 自己的数据：进到聊天以后才读。没登录、正在关联时就去要，会打乱它的加载，关联可能卡住
+  var entered = false;
+  function waIn(name) {
+    if (!entered) entered = !!document.getElementById("side");
+    if (!entered) throw new Error("还没登录好");
+    return window.require(name); // 已登录
+  }
   function unreadCount() {
     try {
-      var arr = window.require("WAWebChatCollection").ChatCollection.getModelsArray();
+      var arr = waIn("WAWebChatCollection").ChatCollection.getModelsArray();
       return arr.filter(function (c) { return !c.archive && (c.unreadCount > 0 || c.unreadCount === -1); }).length;
     } catch (e) {}
     var b = railButtons().find(function (x) { return /^(对话|Chats)$/i.test(x.label); });
@@ -1496,22 +1503,22 @@
   }
   function chatName(id) {
     try {
-      var c = window.require("WAWebChatCollection").ChatCollection.get(id);
+      var c = waIn("WAWebChatCollection").ChatCollection.get(id);
       var n = c && (c.formattedTitle || c.name || (c.contact && (c.contact.name || c.contact.pushname)));
       if (n) return n;
     } catch (e) {}
     try {
-      var p = window.require("WAWebContactCollection").ContactCollection.get(id);
+      var p = waIn("WAWebContactCollection").ContactCollection.get(id);
       if (p && (p.name || p.pushname || p.formattedName)) return p.name || p.pushname || p.formattedName;
     } catch (e) {}
     return /@c\.us$/.test(id) ? "+" + id.split("@")[0] : "";
   }
   function memoryCalls() {
     var out = [], seen = function (list) { for (var i = 0; i < list.length; i++) if (list[i] && list[i].type === "call_log") out.push(list[i]); };
-    try { seen(window.require("WAWebMsgCollection").MsgCollection.getModelsArray()); } catch (e) {}
-    try { seen(window.require("WAWebCollections").Msg.getModelsArray()); } catch (e) {}
+    try { seen(waIn("WAWebMsgCollection").MsgCollection.getModelsArray()); } catch (e) {}
+    try { seen(waIn("WAWebCollections").Msg.getModelsArray()); } catch (e) {}
     try {
-      window.require("WAWebChatCollection").ChatCollection.getModelsArray().forEach(function (c) {
+      waIn("WAWebChatCollection").ChatCollection.getModelsArray().forEach(function (c) {
         if (c.msgs && c.msgs.getModelsArray) seen(c.msgs.getModelsArray());
       });
     } catch (e) {}
@@ -1678,7 +1685,7 @@
 
   function myNumber() {
     try {
-      var me = window.require("WAWebUserPrefsMeUser");
+      var me = waIn("WAWebUserPrefsMeUser");
       var w = (me.getMaybeMePnUser && me.getMaybeMePnUser()) || (me.getMaybeMeUser && me.getMaybeMeUser());
       return w && w.user ? "+" + w.user : "";
     } catch (e) { return ""; }
@@ -2738,7 +2745,7 @@
   }
   setInterval(function () {
     var st = "";
-    try { st = String(window.require("WAWebSocketModel").Socket.state || ""); } catch (e) {}
+    try { st = String(waIn("WAWebSocketModel").Socket.state || ""); } catch (e) {}
     var bad = !!st && st !== "CONNECTED" && !!document.getElementById("side");
     if (!bad) { badSince = 0; return dropOffline(); }
     if (!badSince) badSince = Date.now();
