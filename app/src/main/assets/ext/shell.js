@@ -196,6 +196,7 @@
     // 电脑上：弹窗打开时键盘不能还停在聊天输入框里。手机上：长的面板要把键盘收起来，不然挡住一半；关掉时再放回去
     var typing = DESK || opts.tall || opts.full ? document.activeElement : null;
     if (typing && typing.blur) typing.blur();
+    if (!DESK && typing && N.hideKeyboard) { N.hideKeyboard(); setTimeout(function () { N.hideKeyboard(); }, 300); } // 点按钮时安卓会自己又把键盘弹出来
     s.close = function (silent) {
       var i = sheets.indexOf(s);
       if (i < 0) return;
