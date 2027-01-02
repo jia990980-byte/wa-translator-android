@@ -2223,10 +2223,34 @@
   // 手机：放进 WhatsApp 的界面那一层，这样它的菜单会盖在我们的按钮上面，不会反过来
   function layerOf() { return document.querySelector("#app .app-wrapper-web") || document.body; }
   var aiTool = null, sumTool = null, footWatch = null, footSeen = null;
+  var aboveSeen = null, aboveKids = null, aboveSize = null;
+  function watchAbove(k) {
+    aboveSeen = k;
+    if (aboveKids) { aboveKids.disconnect(); aboveSize.disconnect(); }
+    aboveSize = new ResizeObserver(placeBar);
+    aboveKids = new MutationObserver(function () {
+      aboveSize.disconnect();
+      if (k.firstElementChild) aboveSize.observe(k.firstElementChild);
+      placeBar();
+    });
+    aboveKids.observe(k, { childList: true, subtree: true });
+  }
   function placeBar() {
     if (!compEl || compEl.hidden || !footSeen || !footSeen.isConnected) return;
     html.style.setProperty("--wsh-comp", compEl.offsetHeight + "px");
-    compEl.style.bottom = Math.round(window.innerHeight - footSeen.getBoundingClientRect().top) + "px";
+    // WhatsApp 自己浮在输入框上面的东西。正在回复的那句、网址预览是贴着输入框的：我们这排按钮放到它上面；
+    // 新客户的“拉黑 / 关闭”这种卡片：卡片往上让，别被这排按钮压住
+    var up = 0;
+    Array.prototype.forEach.call(footSeen.children, function (k) {
+      if (k.dataset.watAbove == null) k.dataset.watAbove = getComputedStyle(k).position === "absolute" && !k.offsetHeight ? "1" : "";
+      if (k.dataset.watAbove !== "1") return;
+      if (aboveSeen !== k) watchAbove(k);
+      var pp = k.querySelector('[data-testid="popup_panel"]');
+      if (pp) up = Math.round(pp.getBoundingClientRect().height);
+      var v = pp ? "2" : "1";
+      if (k.dataset.watSide !== v) k.dataset.watSide = v;
+    });
+    compEl.style.bottom = Math.round(window.innerHeight - footSeen.getBoundingClientRect().top) + up + "px";
   }
   function phoneCompose(box, footer) {
     if (!box || !footer || popupOpen()) {
@@ -2254,7 +2278,7 @@
     var from = !cinfo.lang ? "译成" : cinfo.remembered ? "译成，已记住" : "译成，自动";
     var to = cinfo.lang ? short(cinfo.lang) : "选语言";
     if (!DESK) {
-      var send = settings().enterTranslate !== false, say = send ? "译成" + (cinfo.lang ? short(cinfo.lang) : "…") : "发原文";
+      var send = settings().enterTranslate !== false, say = !send ? "发原文" : cinfo.lang ? "译成" + short(cinfo.lang) : "选语言";
       if (compLang.dataset.v !== say) {
         compLang.dataset.v = say;
         compLang.textContent = "";

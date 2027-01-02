@@ -29,6 +29,7 @@ html.wat-mobile body {
   --ptt-waveform-incoming-unplayed: #c2cad8 !important; --ptt-waveform-incoming-played: var(--p-blue) !important; --ptt-waveform-outgoing-unplayed: #a3bbe8 !important; --ptt-waveform-outgoing-played: #2f66d8 !important;
   --ptt-thumb-incoming-unplayed: var(--p-blue) !important; --ptt-thumb-incoming-played: var(--p-blue) !important; --ptt-thumb-outgoing-unplayed: #2f66d8 !important; --ptt-thumb-outgoing-played: var(--p-blue) !important; --ptt-green: var(--p-blue) !important; --ptt-blue: #1b8cff !important;
   --audio-track-incoming: #e2e7ef !important; --audio-track-outgoing: #b7cbf0 !important; --audio-progress-outgoing: #2f66d8 !important; --audio-progress-incoming: var(--p-blue) !important; --audio-progress-played-outgoing: #2f66d8 !important; --audio-progress-played-incoming: var(--p-blue) !important;
+  --message-selection-highlight: rgba(40, 102, 220, .11) !important;
   --WDS-systems-chat-background-wallpaper: var(--p-chat) !important; --WDS-systems-chat-foreground-wallpaper: transparent !important; --WDS-systems-chat-surface-tray: var(--p-chat) !important;
 }
 
@@ -88,6 +89,7 @@ html.wat-mobile #main .wat-translation { padding: 0 !important; border: 0 !impor
 html.wat-mobile #main .wat-slot:not([data-top]) .wat-translation::after { content: ""; display: inline-block; width: 50px; height: 1px; }
 html.wat-mobile #main [data-wat-dir="out"] .wat-slot:not([data-top]) .wat-translation::after { width: 72px; }
 /* 有中文的消息，外文后面不用再给时间留空（以前留出来一大截空白） */
+html.wat-mobile #main [data-testid="author"] { padding-left: 4px; } /* 群里发言人的名字和正文左边对齐 */
 html.wat-mobile #main .copyable-text[data-wat-tr] [data-testid="selectable-text"] + span { display: none !important; }
 /* 语音消息：「转文字」和时间在同一行；转出来的字和别的消息一样大 */
 html.wat-mobile #main .wat-slot.wat-voice { margin: -4px 8px 0 11px !important; padding: 0 0 6px; }
@@ -104,9 +106,19 @@ html.wat-mobile #main [data-testid="forwarded-header"] { font-size: 11.5px !impo
 html.wat-mobile #main [data-testid="forwarded-header"] * { font-style: normal !important; }
 html.wat-mobile #main [aria-label="转发影音内容"], html.wat-mobile #main [aria-label="Forward media"] { background: rgba(214, 222, 235, .7) !important; box-shadow: none !important; }
 
+/* 长按一条消息＝弹出 WhatsApp 的菜单（回复、复制、转发、删除），不是选中几个字；点一下时不再冒出小箭头和笑脸 */
+html.wat-mobile #main [data-testid="msg-container"], html.wat-mobile #main [data-testid="msg-container"] *, html.wat-mobile #side [role="row"] * { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none; }
+html.wat-mobile #main [data-testid="icon-down-context"], html.wat-mobile #main [data-testid="reaction-entry-point"] { display: none !important; }
+/* 多选转发、删除时，左边出勾选框，右边我的消息不再被切掉 */
+html.wat-mobile #main [data-testid="conversation-panel-messages"] > [tabindex="0"] { box-sizing: border-box !important; width: 100% !important; }
+
 /* 日期和系统提示：安静一点，不抢眼 */
 html.wat-mobile #main [data-testid="conversation-panel-messages"] > [tabindex="0"] > [tabindex="-1"] > div, html.wat-mobile #main .copyable-area > span > div > div > div { border-radius: 13px !important; box-shadow: none !important; padding: 4px 13px !important; }
 html.wat-mobile #main [data-testid="conversation-panel-messages"] > [tabindex="0"] > [tabindex="-1"] > div > span, html.wat-mobile #main .copyable-area > span > div > div > div > span { font-size: 12px !important; line-height: 17px !important; font-weight: 500 !important; }
+/* “2 条未读消息”：原来是一整条灰带子，改成小药丸 */
+html.wat-mobile #main [data-testid="conversation-panel-messages"] > [tabindex="0"] > div { background-color: transparent !important; }
+html.wat-mobile #main [data-testid="conversation-panel-messages"] > [tabindex="0"] > div > span[aria-live] { height: auto !important; padding: 4px 14px !important; border-radius: 13px !important; background: var(--p-soft) !important; }
+html.wat-mobile #main [data-testid="conversation-panel-messages"] > [tabindex="0"] > div > span[aria-live] > span { font-size: 12px !important; line-height: 17px !important; font-weight: 600 !important; color: var(--p-blue) !important; }
 [data-wat-quiet], [data-wat-ad], html.wat-mobile #side [data-testid="qp_chat_list_banner"], html.wat-mobile #side [data-testid="chatlist_calling_activation_banner"], html.wat-mobile #side [data-testid="chatlist_sharable_event_activation_banner"], html.wat-mobile #side [data-testid="privacy_screen_upsell_banner"],
 html.wat-mobile #side [data-testid="chat_list_notifications_banner"], html.wat-mobile #side [data-testid="not_receiving_notifications_banner"], html.wat-mobile #side [data-testid="post_call_notifications_upsell_banner"] { display: none !important; }
 html.wat-mobile #main [data-testid="msg-notification-container"], html.wat-mobile #main [data-testid="msg-notification-container"] > div { box-shadow: none !important; background: transparent !important; }
@@ -115,6 +127,7 @@ html.wat-mobile #main [data-testid="msg-notification-container"] * { font-size: 
 
 /* ---------- 输入框上面的一排小按钮 ---------- */
 html.wat-mobile .wsh-compose.wsh-quick { background: transparent; border: 0; z-index: 300; }
+html.wat-mobile.wsh-composing #main footer > [data-wat-above="1"][data-wat-side="1"] { top: calc(-1 * var(--wsh-comp, 46px)) !important; }
 .wsh-quick .wsh-q-row { display: flex; gap: 8px; padding: 5px 10px 7px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .wsh-quick .wsh-q-row::-webkit-scrollbar { display: none; }
 .wsh-quick .wsh-q { position: relative; flex: none; height: 34px; display: flex; align-items: center; gap: 5px; padding: 0 13px 0 11px; border-radius: 17px; background: var(--p-card); color: #35425a; font-size: 13.5px; font-weight: 600; white-space: nowrap; box-shadow: 0 1px 3px rgba(22, 44, 84, .10); }

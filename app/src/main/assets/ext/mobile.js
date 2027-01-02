@@ -663,8 +663,27 @@
   };
 
   // 手机返回键：面板 → 菜单 → 资料页/抽屉 → 关闭聊天 → 退到后台
+  // 手指点一下消息，网页会当成“鼠标移上来”，冒出小箭头和笑脸，又乱又费电。长按就有菜单，不用它们
+  ["mouseover", "mouseenter"].forEach(function (t) {
+    window.addEventListener(t, function (e) {
+      var x = e.target;
+      if (x && x.closest && x.closest('#main [data-testid="conversation-panel-messages"]')) e.stopImmediatePropagation();
+    }, true);
+  });
+  // WhatsApp 自己弹出来的小菜单（长按消息、长按客户、三个点）：返回键先关它们。消息的菜单和表情条是两个，一起关
+  function waMenus() {
+    return Array.prototype.filter.call(document.querySelectorAll('[role="menu"]'), function (m) { return !m.closest(".wsh-mask, .wat-sheet-mask, .wat-gear-menu") && m.getBoundingClientRect().height > 20; }).length;
+  }
+  function esc() { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true })); }
+  function closeMenus(n) {
+    if (!waMenus()) return false;
+    esc();
+    if (n < 4) setTimeout(function () { closeMenus(n + 1); }, 40);
+    return true;
+  }
   window.__watBack = function () {
     if (closeViewer()) return "ok";
+    if (closeMenus(0)) return "ok";
     if (closeSheet()) return "ok";
     if (closeGearMenu()) return "ok";
     if (html.classList.contains("wat-more-open")) { setMore(false); return "ok"; }
@@ -687,7 +706,7 @@
       if (tg) { tg.click(); return "ok"; }
     }
     if (chatOpen) {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", keyCode: 27, which: 27, bubbles: true }));
+      esc();
       return "ok";
     }
     return "";
