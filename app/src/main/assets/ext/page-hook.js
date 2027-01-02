@@ -79,6 +79,58 @@
     post(out);
   });
 
+  // ---------- 点开才下载的部分（动态、表情、看大图、设置…） ----------
+  // 这些页面点开时，WhatsApp 才去下载它们的代码。VPN 抖一下、那几秒没下成，它就再也不试了：一直转圈，只有刷新整个页面才好。
+  // 这里替它一直试：没下成先不告诉它，隔几秒再要一次，网一通马上要。下好了它自己就接着往下走
+  const GAPS = [600, 1500, 3000, 5000, 8000], waiting = new Set();
+  function again(n, fn) {
+    const go = () => { clearTimeout(t); waiting.delete(go); fn(); };
+    const t = setTimeout(go, GAPS[n] || 10000);
+    waiting.add(go);
+  }
+  window.addEventListener("online", () => [...waiting].forEach((go) => go()));
+  {
+    const X = XMLHttpRequest.prototype, open = X.open, send = X.send;
+    X.open = function (method, url) {
+      const r = open.apply(this, arguments);
+      if (!/\/ajax\/bootloader-endpoint\//.test(String(url)) || this.__watTry !== undefined) return r;
+      const x = this, args = arguments;
+      x.__watTry = 0;
+      x.addEventListener("readystatechange", (e) => { // 排在网页自己的处理前面
+        if (x.readyState !== 4) return;
+        clearTimeout(x.__watLate);
+        if (![0, 502, 503, 504].includes(x.status) || x.__watTry >= 40) return;
+        e.stopImmediatePropagation();
+        again(x.__watTry++, () => { open.apply(x, args); X.send.call(x); });
+      });
+      return r;
+    };
+    X.send = function () {
+      if (this.__watTry !== undefined) {
+        clearTimeout(this.__watLate);
+        this.__watLate = setTimeout(() => this.abort(), 20000); // 连上了却一直没回音，也重来
+      }
+      return send.apply(this, arguments);
+    };
+  }
+  window.addEventListener("error", (e) => {
+    const s = e.target;
+    if (!s || s.nodeType !== 1 || !/^(SCRIPT|LINK)$/.test(s.tagName) || document.readyState === "loading" || !/\/rsrc\.php\//.test(s.src || s.href || "")) return;
+    const o = s.__watOf || s, n = s.__watTry || 0;
+    if (n >= 30) { if (o !== s && o.onerror) o.onerror(e); return; }
+    e.stopImmediatePropagation();
+    again(n, () => {
+      const c = document.createElement(s.tagName);
+      for (const a of s.attributes) c.setAttribute(a.name, a.value);
+      if (s.tagName === "SCRIPT") { c.async = true; if (s.nonce) c.nonce = s.nonce; }
+      c.__watOf = o;
+      c.__watTry = n + 1;
+      c.onload = (ev) => { if (o.onload) o.onload(ev); };
+      if (o.isConnected) o.after(c); else document.head.appendChild(c);
+      if (s !== o) s.remove();
+    });
+  }, true);
+
   // ---------- 网通了马上重连 ----------
   // 断线以后 WhatsApp 自己会重试，但间隔越来越长，最久要好几分钟。VPN 重新接上、换了节点，网页并不知道网已经好了，
   // 所以网一通就催它马上连（和 WhatsApp 页面上「立即重新连接」是同一个动作）

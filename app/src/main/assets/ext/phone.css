@@ -226,6 +226,7 @@ html.wat-mobile .wsh-row-s { font-size: 12.5px; line-height: 18px; margin-top: 0
 html.wat-mobile .wsh-row-v { font-size: 13px; }
 html.wat-mobile .wsh-row > .wsh-ic:first-child:not(.wsh-sq) { width: 36px; height: 36px; border-radius: 11px; background: var(--c6b); color: var(--c6); }
 html.wat-mobile .wsh-row > .wsh-sq { width: 36px; }
+html.wat-mobile .wsh-row > .wsh-sq.c1 { color: var(--c1); } html.wat-mobile .wsh-row > .wsh-sq.c2 { color: var(--c2); } html.wat-mobile .wsh-row > .wsh-sq.c3 { color: var(--c3); } html.wat-mobile .wsh-row > .wsh-sq.c4 { color: var(--c4); } html.wat-mobile .wsh-row > .wsh-sq.c5 { color: var(--c5); } html.wat-mobile .wsh-row > .wsh-sq.c6 { color: var(--c6); } 
 .wsh-sq { position: relative; flex: none; width: 36px; height: 36px; border-radius: 11px; display: inline-flex; align-items: center; justify-content: center; }
 .wsh-sq.c1 { background: var(--c1b); color: var(--c1); } .wsh-sq.c2 { background: var(--c2b); color: var(--c2); } .wsh-sq.c3 { background: var(--c3b); color: var(--c3); }
 .wsh-sq.c4 { background: var(--c4b); color: var(--c4); } .wsh-sq.c5 { background: var(--c5b); color: var(--c5); } .wsh-sq.c6 { background: var(--c6b); color: var(--c6); }
@@ -351,3 +352,11 @@ html.wat-mobile .wat-cv-other { font-size: 13px; line-height: 19px; color: var(-
 html.wat-mobile .wat-cv-other.wat-cv-miss { color: #c8102e; }
 html.wat-mobile .wat-cv-tip { padding: 8px 16px 10px; background: transparent; font-size: 12px; line-height: 17px; color: var(--p-sub); }
 html.wat-mobile body.dark .wat-cv-err { background: #421c22; color: #ff9d92; }
+
+/* 刚才被手机停掉过 */
+.wsh-nap { position: fixed; left: 10px; right: 10px; top: calc(8px + env(safe-area-inset-top)); z-index: 2750; display: flex; align-items: center; gap: 8px; padding: 13px 8px 13px 16px; border-radius: 20px; background: #fff1d6; color: #3a2600; font-family: var(--wsh-font); box-shadow: 0 10px 30px rgba(60, 40, 0, .2); }
+.wsh-nap b { display: block; font-size: 15px; line-height: 21px; font-weight: 700; }
+.wsh-nap span { display: block; font-size: 13px; line-height: 18px; color: #805200; }
+.wsh-nap button { font-family: inherit; border: 0; }
+.wsh-nap .wsh-nap-b { flex: none; height: 36px; padding: 0 15px; border-radius: 18px; background: #b25e00; color: #fff; font-size: 14px; font-weight: 700; }
+.wsh-nap .wsh-nap-x { flex: none; width: 34px; height: 36px; display: flex; align-items: center; justify-content: center; background: transparent; color: #805200; }

@@ -102,11 +102,11 @@ final class LockTest {
         else if (off) verdict = "“客户新消息”这类通知被关掉了。点“打开通知设置”打开。";
         else if (secret) verdict = "手机设置成了锁屏不显示通知。点“打开通知设置”改成显示。";
         else if (dnd) verdict = "手机开着勿扰模式，关掉再测。";
-        else if (one == 0) verdict = "锁屏后软件被手机暂停或关掉了，提醒根本没发出来。点“应用启动管理”，关掉自动管理，三个开关全打开。";
-        else if (late1 > 20) verdict = "锁屏后手机让软件睡着了，提醒晚了 " + late1 + " 秒才发。做 ① ②，并打开“锁屏时保持接收”。";
+        else if (one == 0) verdict = "锁屏后软件被手机暂停或关掉了，提醒根本没发出来。去做第 3 步「" + Brand.mine().title + "」。";
+        else if (late1 > 20) verdict = "锁屏后手机让软件睡着了，提醒晚了 " + late1 + " 秒才发。把 3 步都做完再试。";
         else if (!shown) verdict = "提醒发出去了，但被手机拦掉了。点“打开通知设置”，把通知全部打开。";
-        else if (two == 0) verdict = "提醒能发，但网页在后台停了，新消息进不来。点“应用启动管理”设置三个开关。";
-        else if (late2 > 25) verdict = "提醒能发，但网页在后台被暂停了（晚了 " + late2 + " 秒）。做 ① ②。";
+        else if (two == 0) verdict = "提醒能发，但网页在后台停了，新消息进不来。去做第 3 步「" + Brand.mine().title + "」。";
+        else if (late2 > 25) verdict = "提醒能发，但网页在后台被暂停了（晚了 " + late2 + " 秒）。把 3 步都做完再试。";
         else if (!pageOk) verdict = "提醒能发，问题在网络：" + page(late2, socket) + "。";
         else verdict = "提醒已经正常发出，就在通知栏里。如果锁屏上没看到，是手机没让它显示在锁屏上：点“打开通知设置”，打开“锁屏通知”和“横幅”；再到手机设置 → 通知和状态栏，打开“通知亮屏提示”。";
 
@@ -115,7 +115,7 @@ final class LockTest {
         line(b, banner, "新消息带横幅和声音");
         line(b, !secret, "锁屏允许显示通知");
         line(b, !dnd, "没开勿扰模式");
-        line(b, free, "① 允许后台运行");
+        line(b, free, "允许后台运行");
         line(b, one > 0 && late1 <= 20 && shown, one == 0 ? "测试提醒 ①：没发出来" : "测试提醒 ①：锁屏后 " + (one - start) / 1000 + " 秒发出" + (shown ? "" : "，被拦掉了") + (p.getBoolean("locked", true) ? "" : "（那时屏幕还没锁）"));
         line(b, pageOk, two == 0 ? "测试提醒 ②：网页没有反应" : "测试提醒 ②：" + page(late2, socket));
         b.append("手机：").append(Build.BRAND).append(' ').append(Build.MODEL).append("，Android ").append(Build.VERSION.RELEASE);

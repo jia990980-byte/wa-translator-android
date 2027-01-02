@@ -19,7 +19,7 @@ public class CallsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().setStatusBarColor(android.graphics.Color.WHITE);
+        getWindow().setStatusBarColor(Ui.PAPER);
         getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -41,10 +41,11 @@ public class CallsActivity extends Activity {
             }
         }, "WatShare");
         // 手机上换成和聊天界面一致的蓝色（电脑版还是原来的颜色）
-        String colors = "<style>:root{--bg:#f2f3f6;--ink:#14161a;--sub:#6b7280;--line:#e6e8ed;--jade:#1b66f5;--jade2:#3d82ff;--mint:#e8f0fe;--field:#f3f4f7;--deep:#14316b}"
-            + ".intro{background:#fff;color:#6b7280;padding:12px 20px 14px;border-radius:0 0 22px 22px}"
-            + ".empty .b2{background:#1b66f5;color:#fff}.chev{border-color:#a3a9b4}#toast{background:#14161a}"
-            + "@media (prefers-color-scheme: dark){:root{--bg:#101216;--card:#1b1e24;--ink:#e9ebf0;--sub:#9aa1ad;--line:#2a2e37;--mint:#1c2b4a;--field:#22262e}.intro{background:#1b1e24;color:#9aa1ad}}"
+        String colors = "<style>:root{--bg:#f4f6fa;--ink:#10192b;--sub:#69758a;--line:#e7ebf2;--jade:#1b66f5;--jade2:#1b66f5;--mint:#eaf1ff;--field:#f1f4f9;--deep:#1450c4}"
+            + "body{font-size:14.5px}.intro{background:none;color:#69758a;padding:0 22px 4px;border-radius:0}main{padding:8px 14px 32px}"
+            + ".say{border-radius:6px 17px 17px 17px}.say.mine{background:#d7e5ff;border-radius:17px 6px 17px 17px}.say .zh{font-size:15.5px;line-height:1.5}"
+            + ".empty .b2{background:#d7e5ff;color:#1450c4}.chev{border-color:#a3a9b4}#toast{background:#10192b}.name{font-weight:600}.ava{width:46px;height:46px;font-weight:600}"
+            + "@media (prefers-color-scheme: dark){:root{--bg:#0c1017;--card:#161d28;--ink:#e9edf5;--sub:#8f9bb0;--line:#232b38;--mint:#1a2a49;--field:#212a38}.say.mine{background:#1c3a70}}"
             + "</style></head>";
         String html = asset("ext/calls.html").replace("</head>", colors).replace("<script src=\"calls.js\"></script>",
             "<script>" + asset("ext/shim.js") + "\nwindow.chrome = window.__watShim;\nwindow.chrome.tabs = { create: function(){} };\n</script>\n<script>" + asset("ext/calls.js") + "</script>");

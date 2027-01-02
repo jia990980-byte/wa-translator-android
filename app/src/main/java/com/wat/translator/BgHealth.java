@@ -63,6 +63,43 @@ final class BgHealth {
         p.edit().putBoolean("running", true).putLong("alive", System.currentTimeMillis()).apply();
     }
 
+    /** App 不在了，又不是自己关的：是被手机关掉，或者手机重启过。只报一次 */
+    static synchronized boolean gone(Context c, boolean boot) {
+        SharedPreferences p = sp(c);
+        if (!p.getBoolean("running", false)) return false;
+        p.edit().putBoolean("running", false).apply();
+        if (!boot) add(c, "killed", Math.max(1, (System.currentTimeMillis() - p.getLong("alive", 0)) / 1000));
+        return true;
+    }
+
+    /** 最近一天被手机暂停、关掉过没有；since 之前的不算（那以后才去手机里设置的） */
+    static synchronized boolean stoppedByPhone(Context c, long since) {
+        try {
+            JSONArray a = new JSONArray(sp(c).getString("events", "[]"));
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.getJSONObject(i);
+                long at = o.getLong("at");
+                if (at < since || System.currentTimeMillis() - at > DAY) continue;
+                if (("paused".equals(o.getString("k")) && o.getLong("s") > 180) || "killed".equals(o.getString("k"))) return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    /** 刚才被手机暂停了多久（分钟）；没有、或者说过了，就是 0 */
+    static synchronized int justPaused(Context c) {
+        SharedPreferences p = sp(c);
+        try {
+            JSONArray a = new JSONArray(p.getString("events", "[]"));
+            if (a.length() == 0) return 0;
+            JSONObject o = a.getJSONObject(a.length() - 1);
+            long at = o.getLong("at"), now = System.currentTimeMillis();
+            if (!"paused".equals(o.getString("k")) || o.getLong("s") < 300 || now - at > 120_000 || now - p.getLong("said", 0) < 12 * 3600_000L) return 0;
+            p.edit().putLong("said", now).apply();
+            return (int) (o.getLong("s") / 60);
+        } catch (Exception e) { return 0; }
+    }
+
     /** 正常结束（用户关掉提醒、划掉 App） */
     static synchronized void stopped(Context c) {
         tickAt = offlineAt = 0;

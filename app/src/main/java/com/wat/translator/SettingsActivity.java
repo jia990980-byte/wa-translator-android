@@ -28,15 +28,55 @@ public class SettingsActivity extends Activity {
     private TextView testOut, a11yState;
     private EditText key, ws;
     private RadioGroup region, model;
-    private CompoundButton numCheck, callVoice, callLog, bgNotify, wakeLock, smartArabic;
-    private Button battery;
-    private TextView health;
+    private CompoundButton numCheck, callVoice, callLog, bgNotify, smartArabic;
+    private Check cPerm, cBattery, cBrand;
+    private TextView health, healthMore;
     private RadioGroup voice, proxyType;
     private CompoundButton proxyOn;
     private EditText proxyHost, proxyPort, proxyUser, proxyPass;
     private TextView proxyOut;
 
     private static final int INK = Ui.INK, SUB = Ui.SUB;
+
+    /** 提醒要过的一关：左边打勾或感叹号，右边「去打开」 */
+    private final class Check {
+        final LinearLayout row;
+        private final TextView mark, sub, act;
+
+        Check(String title, View.OnClickListener go) {
+            row = new LinearLayout(SettingsActivity.this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(12), 0, dp(12));
+            mark = Ui.bold(SettingsActivity.this, "", 14, Color.WHITE);
+            mark.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams m = new LinearLayout.LayoutParams(dp(24), dp(24));
+            m.rightMargin = dp(12);
+            row.addView(mark, m);
+            LinearLayout t = new LinearLayout(SettingsActivity.this);
+            t.setOrientation(LinearLayout.VERTICAL);
+            t.addView(text(title, 15.5f, INK));
+            sub = text("", 13, SUB);
+            t.addView(sub);
+            row.addView(t, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            act = Ui.bold(SettingsActivity.this, "去打开", 14, Color.WHITE);
+            act.setGravity(Gravity.CENTER);
+            act.setBackground(Ui.ripple(Ui.round(SettingsActivity.this, Ui.JADE, 17), 0x40FFFFFF));
+            act.setPadding(dp(15), 0, dp(15), 0);
+            act.setOnClickListener(go);
+            LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34));
+            a.leftMargin = dp(10);
+            row.addView(act, a);
+        }
+
+        void set(boolean ok, String how, String button) {
+            mark.setText(ok ? "✓" : "!");
+            mark.setBackground(Ui.round(SettingsActivity.this, ok ? 0xFF17A05A : 0xFFE8861A, 12));
+            sub.setText(how);
+            sub.setVisibility(how.isEmpty() ? View.GONE : View.VISIBLE);
+            act.setText(button);
+            act.setVisibility(button.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+    }
 
     /** 一个分组卡片：图标、标题、当前状态，点开看详细设置 */
     private static final class Group { LinearLayout card, body; TextView sub; ImageView arrow; }
@@ -46,13 +86,15 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        getWindow().setStatusBarColor(android.graphics.Color.WHITE);
+        getWindow().setStatusBarColor(Ui.PAPER);
         getWindow().getDecorView().setSystemUiVisibility(android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(Ui.PAPER);
-        page.addView(Ui.topBar(this, "设置", v -> { save(); finish(); }), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
+        final String only = getIntent().getStringExtra("only"); // 只看其中一页
+        String name = "ali".equals(only) ? "阿里云账号" : "call".equals(only) ? "通话同传" : "proxy".equals(only) ? "静态 IP（代理）" : "notify".equals(only) ? "新消息提醒" : "设置";
+        page.addView(Ui.topBar(this, name, v -> { save(); finish(); }), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
 
         LinearLayout scrollBody = new LinearLayout(this);
         scrollBody.setOrientation(LinearLayout.VERTICAL);
@@ -159,66 +201,41 @@ public class SettingsActivity extends Activity {
         // 新消息提醒
         gNotify = group(R.drawable.ic_bell, Ui.MANGO, "新消息提醒", true);
         LinearLayout cn = gNotify.body;
-        bgNotify = Ui.toggle(this, "后台接收消息提醒", "通知栏会一直有条小通知");
-        bgNotify.setOnCheckedChangeListener((v, on) -> refresh());
+        health = notice("", Ui.MINT, INK);
+        health.setTextSize(15);
+        cn.addView(health, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        bgNotify = Ui.toggle(this, "客户发来消息就提醒", "锁屏、用别的 App 时也提醒");
+        bgNotify.setOnCheckedChangeListener((v, on) -> { Prefs.sp(this).edit().putBoolean("bgNotify", on).apply(); refresh(); refreshBackground(); });
         cn.addView(bgNotify);
-        cn.addView(step("!", "锁屏也要收消息：① ② 都做一次，VPN 软件也要做 ②。"));
-        battery = Ui.button(this, "① 允许后台运行", false);
-        battery.setOnClickListener(v -> {
-            // 通知本身被关掉了：先带去打开通知
-            android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) {
-                try { startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName())); return; } catch (Exception ignored) {}
-            }
+        cPerm = new Check("允许发通知", v -> openNotifySettings(MsgNotify.CH));
+        cn.addView(cPerm.row);
+        cBattery = new Check("允许后台运行", v -> {
             try {
                 startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, android.net.Uri.parse("package:" + getPackageName())));
             } catch (Exception e) {
                 try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); } catch (Exception ignored) {}
             }
         });
-        cn.addView(battery, full(44, 12));
-        Button launch = Ui.button(this, "② 应用启动管理（荣耀/华为）", false);
-        launch.setOnClickListener(v -> openLaunchManager());
-        cn.addView(launch, full(44, 8));
-        cn.addView(step("!", "② 里找到 WA翻译助手，关掉「自动管理」，三个开关都打开。清理后台时别划掉本 App。"));
-        wakeLock = Ui.toggle(this, "锁屏时保持接收", "更稳，多耗点电");
-        wakeLock.setChecked(Prefs.sp(this).getBoolean("wakeLock", true));
-        wakeLock.setOnCheckedChangeListener((v, on) -> Prefs.sp(this).edit().putBoolean("wakeLock", on).apply());
-        cn.addView(wakeLock);
-        health = notice("", Ui.MINT, INK);
-        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        hl.topMargin = dp(10);
-        cn.addView(health, hl);
-        Button testNotify = Ui.button(this, "试一下提醒", false);
-        testNotify.setOnClickListener(v -> {
-            android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            if (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled()) {
-                Toast.makeText(this, "手机没有允许本 App 发通知，请在这里打开", Toast.LENGTH_LONG).show();
-                openNotifySettings(null);
-                return;
-            }
-            Prefs.sp(this).edit().putBoolean("bgNotify", bgNotify.isChecked()).apply();
-            MsgNotify.incoming(this, "test", 0, null, "测试客户", "Hello, how much is this suitcase?", null);
-        });
-        cn.addView(testNotify, full(44, 8));
-        Button banner = Ui.button(this, "提醒的横幅和声音", false);
-        banner.setOnClickListener(v -> { MsgNotify.channel(this); openNotifySettings(MsgNotify.CH); });
-        cn.addView(banner, full(44, 8));
-        cn.addView(step("!", "点「试一下提醒」没弹出来，就在上面把「横幅」打开。"));
-        Button lockTest = Ui.button(this, "锁屏测试（点完马上锁屏）", false);
+        cn.addView(cBattery.row);
+        cBrand = new Check(Brand.mine().title, v -> openLaunchManager());
+        cn.addView(cBrand.row);
+        cn.addView(text("VPN 软件也要这样打开一遍。VPN 在后台一停，消息就进不来。清理后台时别划掉本 App。", 13, SUB));
+        Button lockTest = Ui.button(this, "试一下：点完马上锁屏", false);
         lockTest.setOnClickListener(v -> {
             if (!bgNotify.isChecked()) {
-                Toast.makeText(this, "请先打开上面的「后台接收消息提醒」", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, "先打开上面的提醒开关", Toast.LENGTH_LONG).show();
                 return;
             }
             save();
             KeepAlive.start(this);
             LockTest.start(this);
-            Toast.makeText(this, "现在马上按电源键锁屏，40 秒后解锁，这里会弹出结果", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "现在按电源键锁屏，40 秒后解锁，这里会说结果", Toast.LENGTH_LONG).show();
             showLockReport();
         });
-        cn.addView(lockTest, full(44, 10));
-        cn.addView(step("!", "锁屏 40 秒再解锁，会弹出结果。"));
+        cn.addView(lockTest, full(46, 14));
+        healthMore = text("", 12.5f, SUB);
+        healthMore.setPadding(dp(2), dp(12), 0, 0);
+        cn.addView(healthMore);
 
         // 网络代理（静态 IP）
         gProxy = group(R.drawable.ic_globe, Ui.GRAPE, "静态 IP（代理）", true);
@@ -278,11 +295,14 @@ public class SettingsActivity extends Activity {
 
         setContentView(page);
         load();
-        if (!Prefs.configured(this)) setOpen(gAli, true, false);
-        if (getIntent().getBooleanExtra("openNotify", false)) {
-            setOpen(gNotify, true, false);
-            sv.post(() -> sv.smoothScrollTo(0, root.getTop() + gNotify.card.getTop()));
-        }
+        Group one = "ali".equals(only) ? gAli : "call".equals(only) ? gCall : "proxy".equals(only) ? gProxy : "notify".equals(only) ? gNotify : null;
+        if (one != null) {
+            for (int i = 0; i < root.getChildCount(); i++) root.getChildAt(i).setVisibility(root.getChildAt(i) == one.card ? View.VISIBLE : View.GONE);
+            one.card.getChildAt(0).setVisibility(View.GONE);
+            one.body.setPadding(dp(16), dp(16), dp(16), dp(18));
+            setOpen(one, true, false);
+            foot.setVisibility(View.GONE);
+        } else if (!Prefs.configured(this)) setOpen(gAli, true, false);
         refresh();
         if (getIntent().getBooleanExtra("wat_demo", false)) { // 只用于截图：打开示例悬浮窗
             InterpA11y.showDemo();
@@ -338,35 +358,29 @@ public class SettingsActivity extends Activity {
     }
 
     /** 每个分组标题下面那行：现在是什么状态 */
-    /** 荣耀、华为的「应用启动管理」；进不去就打开本 App 的系统设置页 */
+    /** 手机自己的「后台管理」那一页：每个牌子不一样 */
     private void openLaunchManager() {
-        String[][] pages = {
-            { "com.hihonor.systemmanager", "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity" },
-            { "com.hihonor.systemmanager", "com.hihonor.systemmanager.appcontrol.activity.StartupAppControlActivity" },
-            { "com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity" },
-            { "com.huawei.systemmanager", "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity" },
-        };
-        for (String[] pg : pages) {
-            try {
-                startActivity(new Intent().setClassName(pg[0], pg[1]));
-                Toast.makeText(this, "找到 WA翻译助手 → 关掉「自动管理」→ 三个开关都打开", Toast.LENGTH_LONG).show();
-                return;
-            } catch (Exception ignored) {}
-        }
-        Toast.makeText(this, "请到：手机设置 → 应用 → 应用启动管理 → WA翻译助手 → 三个开关都打开", Toast.LENGTH_LONG).show();
-        try {
-            startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:" + getPackageName())));
-        } catch (Exception ignored) {}
+        Brand b = Brand.mine();
+        Prefs.sp(this).edit().putLong("brandAt", System.currentTimeMillis()).apply();
+        b.open(this);
+        Toast.makeText(this, b.how, Toast.LENGTH_LONG).show();
     }
 
-    /** 电池有没有放开、最近后台有没有被暂停 */
+    /** 提醒能不能收到：差哪一步就说哪一步 */
     private void refreshBackground() {
-        if (battery == null) return;
-        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
-        boolean free = pm.isIgnoringBatteryOptimizations(getPackageName());
-        battery.setText(free ? "① 允许后台运行  ✓ 已允许" : "① 允许后台运行");
+        if (cPerm == null) return;
+        boolean perm = NotifyState.allowed(this), bat = NotifyState.battery(this), brand = NotifyState.brand(this);
+        long at = Prefs.sp(this).getLong("brandAt", 0);
+        cPerm.set(perm, perm ? "" : "现在被关着，什么提醒都弹不出来", perm ? "" : "去打开");
+        cBattery.set(bat, bat ? "" : "弹出来的窗口里点「允许」", bat ? "" : "去打开");
+        cBrand.set(brand, brand ? "已经设过，要改再点" : (at > 0 ? "设过了，可后来还是被手机停掉过。再进去看一眼：" : "") + Brand.mine().how, brand ? "再看看" : "去打开");
+        int left = (perm ? 0 : 1) + (bat ? 0 : 1) + (brand ? 0 : 1);
+        boolean on = bgNotify.isChecked(), good = on && left == 0;
+        health.setText(!on ? "提醒关着，客户发来消息不会响。" : good ? "能正常提醒，锁屏也收得到。" : "还差 " + left + " 步。做完以后，锁屏、用别的 App 时也收得到。");
+        health.setTextColor(good ? 0xFF0B6B3C : 0xFF7A4A00);
+        health.setBackground(Ui.round(this, good ? 0xFFE1F5E8 : 0xFFFFF1D6, 14));
         String test = LockTest.report(this);
-        health.setText(BgHealth.summary(this) + (test == null ? "" : "\n\n上次锁屏测试\n" + test));
+        healthMore.setText(BgHealth.summary(this) + (test == null ? "" : "\n\n上次试的结果\n" + test));
     }
 
     /** 打开手机系统里本 App 的通知设置（channel 不为空就直接到那一类） */
@@ -393,8 +407,9 @@ public class SettingsActivity extends Activity {
         gLog.sub.setText(n > 0 ? n + " 次通话" : "还没有记录");
         android.app.NotificationManager nm = (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         boolean blocked = Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled();
-        gNotify.sub.setText(!bgNotify.isChecked() ? "已关闭" : blocked ? "手机没有允许通知，点开看" : "已开启");
-        gNotify.sub.setTextColor(bgNotify.isChecked() && blocked ? Ui.BAD : SUB);
+        boolean good = "ok".equals(NotifyState.of(this));
+        gNotify.sub.setText(!bgNotify.isChecked() ? "已关闭" : blocked ? "手机没有允许通知，点开看" : good ? "正常" : "还要设置一下，点开看");
+        gNotify.sub.setTextColor(bgNotify.isChecked() && !good ? Ui.BAD : SUB);
         gProxy.sub.setText(proxyOn.isChecked() && proxyHost.getText().length() > 0
             ? "使用中：" + proxyHost.getText() : (proxyOn.isChecked() ? "已打开，还没填地址" : "没有使用"));
         gNum.sub.setText("对不上会提醒");
@@ -428,17 +443,17 @@ public class SettingsActivity extends Activity {
     private void showLockReport() {
         later.removeCallbacksAndMessages(null);
         long wait = LockTest.waitMs(this);
-        if (wait < 0 || battery == null || isFinishing()) return;
+        if (wait < 0 || cPerm == null || isFinishing()) return;
         if (wait > 0) { later.postDelayed(this::showLockReport, wait + 200); return; }
         String result = LockTest.report(this);
         if (result == null) return;
         LockTest.seen(this);
         refreshBackground();
         new android.app.AlertDialog.Builder(this)
-            .setTitle("锁屏测试结果")
+            .setTitle("试的结果")
             .setMessage(result)
             .setPositiveButton("打开通知设置", (d, w) -> openNotifySettings(null))
-            .setNeutralButton("应用启动管理", (d, w) -> openLaunchManager())
+            .setNeutralButton(Brand.mine().title, (d, w) -> openLaunchManager())
             .setNegativeButton("知道了", null)
             .show();
     }

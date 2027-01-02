@@ -1779,6 +1779,7 @@
     });
     return card;
   }
+  function openPage(k) { if (N.openPage) N.openPage(k); else N.openSettings(); }
   function online() { try { return String(waIn("WAWebSocketModel").Socket.state) === "CONNECTED"; } catch (e) { return false; } }
   // 手机上的「我的」
   function renderMe(root) {
@@ -1789,14 +1790,14 @@
     m.append(el("b", "", num.replace(/^\+86(\d{3})(\d{4})(\d{4})$/, "+86 $1 $2 $3") || "WA翻译助手"), st);
     var face = picOf(num.slice(1)) ? ava("", num.slice(1)) : el("span", "wsh-logo");
     top.append(face, m);
-    var plans = btn("wsh-hero-p", "", function () { N.openSettings(); });
+    var plans = btn("wsh-hero-p", "", function () { openPage("ali"); });
     ["文字翻译", "通话翻译"].forEach(function (x) {
       var p = el("span", ok ? "" : "no");
       p.append(el("small", "", x), el("b", "", ok ? "已开通" : "未设置"));
       plans.appendChild(p);
     });
     hero.append(top, plans);
-    if (!ok) hero.appendChild(btn("wsh-hero-b", "填阿里云账号，开通翻译", function () { N.openSettings(); }));
+    if (!ok) hero.appendChild(btn("wsh-hero-b", "填阿里云账号，开通翻译", function () { openPage("ali"); }));
     root.appendChild(hero);
 
     var tiles = el("div", "wsh-tiles");
@@ -1812,11 +1813,12 @@
     root.appendChild(inkRows([
       { icon: "globe", ink: "c1", title: "翻译", value: short(set.incomingLang || "zh-CN") + "，" + engineName(), fn: function () { go("me", "tr"); } },
       { icon: "palette", ink: "c2", title: "外观", value: "颜色、字号、背景", fn: function () { go("me", "look"); } },
-      { icon: "bell", ink: "c5", title: "新消息提醒", value: bell === "ok" ? "正常" : bell ? "要设置" : "", bad: !!bell && bell !== "ok", fn: function () { if (N.openNotifySettings) N.openNotifySettings(); else N.openSettings(); } }
+      { icon: "phone", ink: "c4", title: "通话同传", value: "声音、官方 WhatsApp", fn: function () { openPage("call"); } },
+      { icon: "bell", ink: "c5", title: "新消息提醒", value: bell === "ok" ? "正常" : bell ? "要设置" : "", bad: !!bell && bell !== "ok", fn: function () { openPage("notify"); } }
     ]));
     root.appendChild(inkRows([
-      { icon: "shield", ink: "c6", title: "账号、代理和静态 IP", fn: function () { N.openSettings(); } },
-      { icon: "save", ink: "c4", title: "备份客户资料", value: "换手机时用", fn: sheetBackup },
+      { icon: "shield", ink: "c6", title: "静态 IP（代理）", value: settings().proxyOn ? "使用中" : "", fn: function () { openPage("proxy"); } },
+      { icon: "save", ink: "c3", title: "备份客户资料", value: "换手机时用", fn: sheetBackup },
       { icon: "update", ink: "c1", title: "检查更新", value: "现在 " + N.version(), fn: function () { window.open("https://github.com/jia990980-byte/wa-translator-android/releases/latest", "_blank"); } }
     ]));
 
@@ -2082,7 +2084,7 @@
         valueSelect(set.outgoingLang || "auto", [["auto", "自动"]].concat(langs), function (v) { put("outgoingLang", v); })),
       inTo = setRow("bubble", DESK ? "接收语言" : "收到的翻译成", "",
         valueSelect(set.incomingLang || "zh-CN", langs, function (v) { put("incomingLang", v); })),
-      engine = setRow("engine", "翻译引擎", "", el("span", "wsh-row-v", engineName()), function () { N.openSettings(); }),
+      engine = setRow("engine", "翻译引擎", "", el("span", "wsh-row-v", engineName()), function () { openPage("ali"); }),
       swap = setRow("cash", "报价自动换成客户货币", "发送前让你确认", sw("报价自动换成客户货币", S.priceConvert, function (v) { save("priceConvert", v); })),
       mark = setRow("trend", "报价上浮", "客户只看到最终价格",
         valueSelect(String(S.markup || 0), [["0", "不上浮"], ["3", "3%"], ["5", "5%"], ["10", "10%"]], function (v) { save("markup", +v); })),
@@ -2904,6 +2906,26 @@
     }
     offEl.style.top = Math.round(head.getBoundingClientRect().bottom) + "px";
   }, 1000);
+
+  // ---------- 刚才在后台被手机停掉过：说清楚为什么没提醒，点一下去设置 ----------
+  var napEl = null;
+  function dropNap() { if (napEl) napEl.remove(); napEl = null; }
+  if (!DESK && N.justPaused) document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState !== "visible") return;
+    setTimeout(function () {
+      var min = document.getElementById("side") ? Number(N.justPaused()) || 0 : 0;
+      if (!min || napEl) return;
+      napEl = el("div", "wsh-nap");
+      var t = el("div", "wsh-row-m");
+      t.append(el("b", "", "刚才手机把软件停了 " + (min >= 60 ? Math.floor(min / 60) + " 小时" + (min % 60 ? " " + (min % 60) + " 分钟" : "") : min + " 分钟")), el("span", "", "这段时间收不到提醒。去设置一次，以后就不会停了"));
+      var x = btn("wsh-nap-x", "", dropNap);
+      x.appendChild(icon("close", 16));
+      x.setAttribute("aria-label", "知道了");
+      napEl.append(t, btn("wsh-nap-b", "去设置", function () { dropNap(); openPage("notify"); }), x);
+      document.body.appendChild(napEl);
+      setTimeout(dropNap, 20000);
+    }, 1500);
+  });
 
   // ---------- 还没进到聊天时（扫码登录、一直转圈、网页出错）也要能进设置 ----------
   // WhatsApp 的登录页会盖住整个窗口，右边的工具栏和底部标签这时都看不到，所以单独放一个浮在最上面的入口

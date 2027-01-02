@@ -23,7 +23,7 @@ final class Ui {
     // JADE / MINT / DEEP 是早先绿色版留下的名字，现在是和聊天界面一致的蓝色
     static final int DEEP = 0xFF14316B, JADE = 0xFF1B66F5, JADE2 = 0xFF3D82FF, MINT = 0xFFE8F0FE,
         MANGO = 0xFFF29D1F, CORAL = 0xFFF0655A, SKY = 0xFF2F94D4, GRAPE = 0xFF7A63E8, SLATE = 0xFF5B7C77,
-        PAPER = 0xFFF2F3F6, INK = 0xFF14161A, SUB = 0xFF6B7280, FIELD = 0xFFF3F4F7, LINE = 0xFFE6E8ED,
+        PAPER = 0xFFF4F6FA, INK = 0xFF10192B, SUB = 0xFF69758A, FIELD = 0xFFF1F4F9, LINE = 0xFFE7EBF2,
         OK = 0xFF087F5B, BAD = 0xFFD0433A, WARN = 0xFFC2610C;
 
     static int dp(Context c, float v) { return Math.round(v * c.getResources().getDisplayMetrics().density); }
@@ -80,7 +80,7 @@ final class Ui {
         b.setMinimumHeight(0);
         b.setPadding(dp(c, 14), 0, dp(c, 14), 0);
         b.setTextColor(primary ? Color.WHITE : JADE);
-        b.setBackground(ripple(primary ? grad(c, JADE, JADE2, 26) : round(c, MINT, 26), primary ? 0x40FFFFFF : 0x221B66F5));
+        b.setBackground(ripple(round(c, primary ? JADE : MINT, 26), primary ? 0x40FFFFFF : 0x221B66F5));
         return b;
     }
 
@@ -175,7 +175,8 @@ final class Ui {
     static ImageView tile(Context c, int icon, int color) {
         ImageView v = new ImageView(c);
         v.setImageResource(icon);
-        v.setBackground(round(c, color, 13));
+        v.setImageTintList(ColorStateList.valueOf(color));
+        v.setBackground(round(c, (color & 0xFFFFFF) | 0x22000000, 12)); // 浅底、同色图标，和网页里的一样
         int p = dp(c, 9);
         v.setPadding(p, p, p, p);
         return v;
@@ -189,20 +190,20 @@ final class Ui {
         return v;
     }
 
-    /** 白色顶栏：返回 + 标题 */
-    static LinearLayout topBar(Context c, String title, android.view.View.OnClickListener back) {
-        LinearLayout bar = new LinearLayout(c);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackgroundColor(Color.WHITE);
-        bar.setPadding(dp(c, 6), 0, dp(c, 16), 0);
+    /** 顶栏：左边返回，标题在正中间 */
+    static android.widget.FrameLayout topBar(Context c, String title, android.view.View.OnClickListener back) {
+        android.widget.FrameLayout bar = new android.widget.FrameLayout(c);
+        bar.setBackgroundColor(PAPER);
+        TextView t = bold(c, title, 17, INK);
+        t.setGravity(Gravity.CENTER);
+        bar.addView(t, new android.widget.FrameLayout.LayoutParams(-1, -1));
         ImageView b = icon(c, R.drawable.ic_back, INK);
         b.setContentDescription("返回");
         b.setBackground(ripple(round(c, Color.TRANSPARENT, 22), 0x22000000));
         b.setOnClickListener(back);
-        bar.addView(b, new LinearLayout.LayoutParams(dp(c, 44), dp(c, 44)));
-        TextView t = bold(c, title, 18, INK);
-        t.setPadding(dp(c, 6), 0, 0, 0);
-        bar.addView(t);
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(dp(c, 44), dp(c, 44), Gravity.CENTER_VERTICAL);
+        lp.leftMargin = dp(c, 6);
+        bar.addView(b, lp);
         return bar;
     }
 

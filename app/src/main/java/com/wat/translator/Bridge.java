@@ -55,6 +55,7 @@ final class Bridge {
         o.put("aliVoice", Prefs.sp(c).getString("aliVoice", "Tina"));
         o.put("numberCheck", Prefs.numberCheck(c));
         o.put("callLog", Prefs.sp(c).getBoolean("callLog", true));
+        o.put("proxyOn", Prefs.sp(c).getBoolean("proxyOn", false) && !NetProxy.host(c).isEmpty()); // 只说开没开，地址不给网页
         o.put("deepgramKey", "");
         return o;
     }
@@ -310,9 +311,25 @@ final class Bridge {
     @JavascriptInterface
     public String docsUrl() { return DocsActivity.url(ctx).isEmpty() ? "" : "1"; }
 
+    /** 新消息提醒现在行不行：ok 正常；off 自己关了；perm 没允许通知；bat 没允许后台运行；bg 手机会在后台把 App 停掉 */
+    @JavascriptInterface
+    public String notifyState() { return NotifyState.of(ctx); }
+
+    /** 刚才在后台被手机暂停了几分钟（只说一次） */
+    @JavascriptInterface
+    public int justPaused() { return BgHealth.justPaused(ctx); }
+
+    /** 打开设置里的某一页：ali 阿里云账号，call 通话同传，proxy 静态 IP，notify 提醒 */
+    @JavascriptInterface
+    public void openPage(String name) {
+        android.content.Intent i = new android.content.Intent(ctx, SettingsActivity.class).putExtra("only", name);
+        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+        ctx.startActivity(i);
+    }
+
     @JavascriptInterface
     public void openNotifySettings() {
-        android.content.Intent i = new android.content.Intent(ctx, SettingsActivity.class).putExtra("openNotify", true);
+        android.content.Intent i = new android.content.Intent(ctx, SettingsActivity.class).putExtra("only", "notify");
         i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
         ctx.startActivity(i);
     }

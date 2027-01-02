@@ -104,18 +104,20 @@ public class DocsActivity extends Activity {
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
-        getWindow().setStatusBarColor(Color.WHITE);
+        getWindow().setStatusBarColor(Ui.PAPER);
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(Color.WHITE);
 
-        LinearLayout top = Ui.topBar(this, "单证", v -> finish());
-        View space = new View(this);
-        top.addView(space, new LinearLayout.LayoutParams(0, 1, 1));
-        top.addView(action("刷新", v -> web.reload()));
-        top.addView(action("网址", v -> askUrl()));
+        FrameLayout top = Ui.topBar(this, "单证", v -> finish());
+        LinearLayout acts = new LinearLayout(this);
+        acts.addView(action("刷新", v -> web.reload()));
+        acts.addView(action("网址", v -> askUrl()));
+        FrameLayout.LayoutParams right = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.END);
+        right.rightMargin = Ui.dp(this, 8);
+        top.addView(acts, right);
         page.addView(top, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 56)));
 
         bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);

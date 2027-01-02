@@ -185,6 +185,13 @@
     nv.beat(st);
   }
   if (window.WatNative) setInterval(function () { try { scanNew(); } catch (e) {} try { beat(); } catch (e) {} }, 1500);
+  // App 在后台被叫醒：没连着就马上重连，连着就看一眼有没有漏掉的消息
+  window.__watPoke = function () {
+    beatAt = 0;
+    try { beat(); } catch (e) {}
+    try { var s = window.__watHas("WAWebSocketModel").Socket; if (/^(TIMEOUT|OPENING)$/.test(String(s.state)) && document.getElementById("side")) { window.dispatchEvent(new Event("online")); if (s.poke) s.poke(); } } catch (e) {}
+    try { scanNew(); } catch (e) {}
+  };
   // 点提醒打开那个聊天：先点聊天列表里那一行（和你手点一样），列表里没有再调网页内部接口
   window.__watOpenChat = function (id, title) {
     var spans = document.querySelectorAll("#pane-side span[title]");

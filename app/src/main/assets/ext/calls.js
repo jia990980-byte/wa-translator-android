@@ -39,13 +39,14 @@
     return head + (sum ? "\n\n【AI 总结】\n" + sum : "") + "\n\n【双语字幕】\n" + lines + "\n" + (rec.tech ? "\n（同传情况：" + rec.tech + "）\n" : "");
   }
 
-  const COLORS = ["#0e9f78", "#2f94d4", "#7a63e8", "#f0655a", "#f29d1f", "#5b7c77"];
+  const COLORS = [["#dcebff", "#1450c4"], ["#ebe4ff", "#5b39c4"], ["#d6f3ef", "#0b6f68"], ["#ffecd2", "#9a5200"], ["#ffe1e4", "#b3263a"], ["#dff3dc", "#22712f"]];
   function avatar(rec) {
     const key = rec.name || rec.pn || rec.id || "?";
     let h = 0;
     for (const c of String(key)) h = (h * 31 + c.codePointAt(0)) >>> 0;
     const a = el("div", "ava", rec.name ? Array.from(rec.name.trim())[0].toUpperCase() : "客");
-    a.style.background = COLORS[h % COLORS.length];
+    a.style.background = COLORS[h % COLORS.length][0];
+    a.style.color = COLORS[h % COLORS.length][1];
     return a;
   }
 

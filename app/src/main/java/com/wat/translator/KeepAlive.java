@@ -32,6 +32,7 @@ public class KeepAlive extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable tick = new Runnable() {
         @Override public void run() {
+            Silence.play(KeepAlive.this, !MainActivity.visible);
             BgHealth.tick(KeepAlive.this);
             watch();
             handler.postDelayed(this, 30_000);
@@ -125,6 +126,8 @@ public class KeepAlive extends Service {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(tick);
+        Silence.play(this, false);
+        WakeUp.plan(this, false);
         try { ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(ID_OFF); } catch (Exception ignored) {}
         hold(false);
         BgHealth.stopped(this);
@@ -157,18 +160,27 @@ public class KeepAlive extends Service {
         }
     }
 
+    static boolean running() { return on; }
+
+    /** 切到后台、回到前台：马上换，不等 30 秒 */
+    static void seen(Context c, boolean visible) { if (on) Silence.play(c.getApplicationContext(), !visible); }
+
     static void stop(Context c) { on = false; c.stopService(new Intent(c, KeepAlive.class)); }
 
     /** 主界面被划掉或被系统关掉：网页没了，收不到消息了。停掉常驻通知，并提醒用户重新打开 */
     static void lost(Context c) {
         if (!on) return;
         stop(c);
+        tell(c, "App 被关掉了");
+    }
+
+    static void tell(Context c, String what) {
         MsgNotify.channel(c);
         PendingIntent pi = PendingIntent.getActivity(c, 4, new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, MsgNotify.CH) : new Notification.Builder(c);
         b.setSmallIcon(R.drawable.ic_stat).setColor(0xFF2B6CF0)
-            .setContentTitle("新消息提醒已停止")
-            .setContentText("App 被关掉了，点这里重新打开，继续接收客户消息")
+            .setContentTitle("现在收不到客户消息")
+            .setContentText(what + "，点这里打开，继续接收")
             .setAutoCancel(true)
             .setContentIntent(pi);
         try { ((NotificationManager) c.getSystemService(NOTIFICATION_SERVICE)).notify(ID_LOST, b.build()); } catch (Exception ignored) {}
@@ -194,7 +206,7 @@ public class KeepAlive extends Service {
         }
         Notification n = ongoing();
         try {
-            if (Build.VERSION.SDK_INT >= 29) startForeground(ID_ON, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+            if (Build.VERSION.SDK_INT >= 29) startForeground(ID_ON, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC | ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
             else startForeground(ID_ON, n);
             on = true;
             nm.cancel(ID_LOST);
@@ -202,6 +214,7 @@ public class KeepAlive extends Service {
             BgHealth.started(this);
             handler.removeCallbacks(tick);
             handler.post(tick);
+            WakeUp.plan(this, true);
         } catch (Exception e) {
             stopSelf();
         }

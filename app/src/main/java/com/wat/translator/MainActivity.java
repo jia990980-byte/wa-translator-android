@@ -530,8 +530,8 @@ public class MainActivity extends Activity {
         Prefs.sp(this).edit().putBoolean("askedBg", true).apply();
         new android.app.AlertDialog.Builder(this)
             .setTitle("让锁屏时也能收到消息")
-            .setMessage("手机默认会暂停后台的 App，锁屏或切到别的 App 时就收不到客户消息。\n\n要在手机里放开两个地方，点「去设置」，照着 ①② 两个按钮做一遍就行。")
-            .setPositiveButton("去设置", (d, w) -> startActivity(new Intent(this, SettingsActivity.class).putExtra("openNotify", true)))
+            .setMessage("手机默认会把后台的 App 停掉，锁屏、用别的 App 时就收不到客户消息。\n\n点「去设置」，照着做 3 步，只用做一次。")
+            .setPositiveButton("去设置", (d, w) -> startActivity(new Intent(this, SettingsActivity.class).putExtra("only", "notify")))
             .setNegativeButton("以后再说", null)
             .show();
     }
@@ -557,8 +557,19 @@ public class MainActivity extends Activity {
         super.onStop();
     }
 
+    private static java.lang.ref.WeakReference<MainActivity> now = new java.lang.ref.WeakReference<>(null);
+
+    /** 在后台被闹钟叫醒：让网页看一眼还连着没有，没连着马上重连，再把新消息报上来 */
+    static void poke() {
+        final MainActivity a = now.get();
+        if (a == null || a.webGone) return;
+        a.web.evaluateJavascript("window.__watPoke && window.__watPoke()", null);
+    }
+
     private void setSeen(boolean seen) {
+        now = new java.lang.ref.WeakReference<>(this);
         visible = seen;
+        KeepAlive.seen(this, seen);
         if (!webGone) web.evaluateJavascript("window.__watHidden && window.__watHidden(" + !seen + ")", null);
     }
 
